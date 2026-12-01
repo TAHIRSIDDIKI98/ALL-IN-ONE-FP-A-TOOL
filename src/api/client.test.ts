@@ -2042,6 +2042,915 @@ describe('WI-0019 browser API client (relative URLs, typed errors, string money)
     expect(calls[5]?.url).toBe(`/api/companies/${companyId}/consolidation/fx-revaluation`);
     expect(calls[6]?.url).toBe(`/api/companies/${companyId}/consolidation/runs`);
   });
+
+  it('calls all 6 M3 AI intelligence endpoints with string-only Zod validation and typed 429/403 errors (WI-R6)', async () => {
+    const companyId = String(COMPANY['companyId']);
+    const policyId = '55555555-5555-4555-8555-555555555555';
+    const commentaryId = '66666666-6666-4666-8666-666666666666';
+    const periodId = '77777777-7777-4777-8777-777777777777';
+    const userId = '88888888-8888-4888-8888-888888888888';
+
+    const samplePolicy = {
+      id: policyId,
+      companyId,
+      aiEnabled: false,
+      consentNoticeVersion: 'v1',
+      consentRecordedAt: null,
+      consentRecordedBy: null,
+      maxRequestsPerHour: 60,
+      updatedAt: '2026-11-28T00:00:00.000Z',
+    };
+    const sampleCommentary = {
+      id: commentaryId,
+      companyId,
+      periodId,
+      statementLineKey: 'pl.revenue',
+      versionNo: 1,
+      status: 'ai_draft',
+      provenance: 'deterministic_fallback',
+      disclosure: 'AI-drafted — verify before use',
+      sentences: [
+        {
+          text: 'Revenue for P12 is 12500.00 [cite:statement:pl.revenue:P12].',
+          citationKeys: ['statement:pl.revenue:P12'],
+        },
+      ],
+      citationCoveragePct: '100.00%',
+      createdAt: '2026-11-28T00:00:00.000Z',
+      approvedAt: null,
+    };
+
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (req.url.endsWith('/ai/policy')) {
+        const isPut = req.method === 'PUT';
+        return {
+          status: 200,
+          body: {
+            ...samplePolicy,
+            aiEnabled: isPut,
+            consentRecordedAt: isPut ? '2026-11-28T01:00:00.000Z' : null,
+            consentRecordedBy: isPut ? userId : null,
+          },
+        };
+      }
+      if (req.url.endsWith('/ai/commentary/generate')) {
+        return {
+          status: 201,
+          body: {
+            commentary: sampleCommentary,
+            mode: 'deterministic_fallback',
+            redactionCount: 0,
+          },
+        };
+      }
+      if (req.url.endsWith('/transition')) {
+        return {
+          status: 200,
+          body: {
+            ...sampleCommentary,
+            status: 'approved',
+            approvedAt: '2026-11-28T02:00:00.000Z',
+          },
+        };
+      }
+      if (req.url.endsWith('/ai/nlq')) {
+        return {
+          status: 200,
+          body: {
+            intent: 'statement_metric',
+            targetKeys: ['pl.revenue'],
+            periodCode: 'P12',
+            fiscalYear: 2026,
+            answerText: 'Revenue (P12): 12500.00 [cite:statement:pl.revenue:P12]',
+            facts: [
+              {
+                citationKey: 'statement:pl.revenue:P12',
+                statementLineKey: 'pl.revenue',
+                periodCode: 'P12',
+                label: 'Revenue',
+                value: '12500.00',
+                basis: 'YTD',
+              },
+            ],
+            rejectedReason: null,
+          },
+        };
+      }
+      return {
+        status: 200,
+        body: {
+          valid: true,
+          normalizedFormula: '(pl.revenue - pl.cogs) / pl.revenue * 100',
+          referencedKeys: ['pl.revenue', 'pl.cogs'],
+          value: '60.00',
+          errorCode: null,
+        },
+      };
+    });
+
+    const client = createApiClient({ getToken: () => 'token-123', fetchImpl });
+    const policy = await client.getAiPolicy(companyId);
+    const updatedPolicy = await client.updateAiPolicy(companyId, { aiEnabled: true });
+    const generated = await client.generateAiCommentary(companyId, {
+      periodCode: 'P12',
+      statementLineKey: 'pl.revenue',
+      basis: 'YTD',
+    });
+    const approved = await client.transitionNarrativeCommentary(companyId, commentaryId, {
+      targetStatus: 'approved',
+    });
+    const nlq = await client.runAiNlq(companyId, {
+      question: 'What is Revenue in P12?',
+      periodCode: 'P12',
+    });
+    const formula = await client.evaluateGuardedFormula(companyId, {
+      expression: '(pl.revenue - pl.cogs) / pl.revenue * 100',
+      periodCode: 'P12',
+      currencyScale: 2,
+    });
+
+    expect(policy.aiEnabled).toBe(false);
+    expect(updatedPolicy.aiEnabled).toBe(true);
+    expect(generated.commentary.disclosure).toBe('AI-drafted — verify before use');
+    expect(approved.status).toBe('approved');
+    expect(nlq.facts[0]?.value).toBe('12500.00');
+    expect(formula.value).toBe('60.00');
+
+    expect(calls[0]?.url).toBe(`/api/companies/${companyId}/ai/policy`);
+    expect(calls[1]?.method).toBe('PUT');
+    expect(calls[2]?.url).toBe(`/api/companies/${companyId}/ai/commentary/generate`);
+    expect(calls[3]?.url).toBe(`/api/companies/${companyId}/ai/commentary/${commentaryId}/transition`);
+    expect(calls[4]?.url).toBe(`/api/companies/${companyId}/ai/nlq`);
+    expect(calls[5]?.url).toBe(`/api/companies/${companyId}/ai/formula/evaluate`);
+
+    const { fetchImpl: rateLimitFetch } = fakeFetch(() => ({
+      status: 429,
+      body: {
+        error: {
+          code: 'RATE_LIMITED',
+          userMessage: 'AI rate limit exceeded.',
+          details: {},
+        },
+      },
+    }));
+    const limitedClient = createApiClient({ getToken: () => 'token-123', fetchImpl: rateLimitFetch });
+    await expect(
+      limitedClient.generateAiCommentary(companyId, { periodCode: 'P12', statementLineKey: 'pl.revenue' }),
+    ).rejects.toMatchObject({ code: 'RATE_LIMITED', httpStatus: 429 });
+
+    const { fetchImpl: forbiddenFetch } = fakeFetch(() => ({
+      status: 403,
+      body: {
+        error: {
+          code: 'TENANT_FORBIDDEN',
+          userMessage: 'Only company owners can update AI policy configuration.',
+          details: {},
+        },
+      },
+    }));
+    const forbiddenClient = createApiClient({ getToken: () => 'token-123', fetchImpl: forbiddenFetch });
+    await expect(forbiddenClient.updateAiPolicy(companyId, { aiEnabled: true })).rejects.toMatchObject({
+      code: 'TENANT_FORBIDDEN',
+      httpStatus: 403,
+    });
+  });
+
+  it('unwraps and Zod-validates M3 CapEx client methods and surfaces typed 403/409 envelopes (WI-0049C)', async () => {
+    const companyId = String(COMPANY['companyId']);
+    const assetId = '44444444-4444-4444-8444-444444444444';
+    const scenarioId = '55555555-5555-4555-8555-555555555555';
+    const planVersionId = '66666666-6666-4666-8666-666666666666';
+    const eventId = '77777777-7777-4777-8777-777777777777';
+
+    const sampleAsset = {
+      id: assetId,
+      companyId,
+      assetCode: 'AST-001',
+      description: 'Server Rack Alpha',
+      assetClass: 'it_hardware' as const,
+      entityCode: 'ENT-1',
+      departmentCode: null,
+      inServicePeriodCode: 'P01',
+      usefulLifeMonths: 12,
+      method: 'straight_line' as const,
+      costGross: '12000.00',
+      salvageValue: '0.00',
+      accumDeprOpening: '0.00',
+      disposalPeriodCode: null,
+      disposalProceeds: '0.00',
+    };
+
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (req.url.endsWith('/capex/assets') && req.method === 'GET') {
+        return { status: 200, body: { assets: [sampleAsset] } };
+      }
+      if (req.url.endsWith('/capex/assets') && req.method === 'POST') {
+        return { status: 200, body: sampleAsset };
+      }
+      if (req.url.endsWith('/capex/schedule')) {
+        return {
+          status: 200,
+          body: {
+            summaries: [
+              {
+                assetId,
+                assetCode: 'AST-001',
+                lines: [
+                  {
+                    periodCode: 'P01',
+                    costGross: '12000.00',
+                    salvageValue: '0.00',
+                    openingNbv: '12000.00',
+                    depreciationAmount: '1000.00',
+                    accumDeprEnding: '1000.00',
+                    nbvEnding: '11000.00',
+                    capexCashOutflow: '12000.00',
+                    disposalProceeds: '0.00',
+                    disposalGainLoss: '0.00',
+                    active: true,
+                  },
+                ],
+                totalDepreciation: '1000.00',
+                finalNbv: '11000.00',
+              },
+            ],
+          },
+        };
+      }
+      return {
+        status: 201,
+        body: {
+          eventId,
+          driversCount: 4,
+          lineCount: 48,
+          totalDepreciation: '12000.00',
+          scenarioId,
+          planVersionId,
+        },
+      };
+    });
+
+    const client = createApiClient({ getToken: () => 'token-123', fetchImpl });
+    const created = await client.createCapexAsset(companyId, sampleAsset);
+    const listed = await client.listCapexAssets(companyId);
+    const schedules = await client.computeCapexSchedule(companyId, {
+      periods: ['P01'],
+      currencyDecimals: 2,
+    });
+    const committed = await client.commitCapexSchedule(companyId, {
+      scenarioId,
+      currencyDecimals: 2,
+    });
+
+    expect(created.assetCode).toBe('AST-001');
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.costGross).toBe('12000.00');
+    expect(schedules).toHaveLength(1);
+    expect(schedules[0]?.totalDepreciation).toBe('1000.00');
+    expect(committed.lineCount).toBe(48);
+    expect(committed.totalDepreciation).toBe('12000.00');
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      `POST /api/companies/${companyId}/capex/assets`,
+      `GET /api/companies/${companyId}/capex/assets`,
+      `POST /api/companies/${companyId}/capex/schedule`,
+      `POST /api/companies/${companyId}/capex/commit`,
+    ]);
+
+    const { fetchImpl: lockFetch } = fakeFetch(() => ({
+      status: 409,
+      body: {
+        error: {
+          code: 'MODEL_VERSION_LOCKED',
+          userMessage: 'Locked version cannot accept CapEx commits.',
+          details: {},
+        },
+      },
+    }));
+    const lockedClient = createApiClient({ getToken: () => 'token-123', fetchImpl: lockFetch });
+    await expect(
+      lockedClient.commitCapexSchedule(companyId, { scenarioId, currencyDecimals: 2 }),
+    ).rejects.toMatchObject({ code: 'MODEL_VERSION_LOCKED', httpStatus: 409 });
+  });
+
+  it('serializes and validates M3 Treasury client methods and surfaces typed 422/403 envelopes (WI-0050C)', async () => {
+    const companyId = String(COMPANY['companyId']);
+    const scenarioId = '55555555-5555-4555-8555-555555555555';
+    const planVersionId = '66666666-6666-4666-8666-666666666666';
+
+    const sampleWeeks = Array.from({ length: 13 }, (_, idx) => ({
+      weekIndex: idx + 1,
+      weekLabel: `W${String(idx + 1).padStart(2, '0')}`,
+      cashReceipts: '10000.00',
+      cashDisbursements: '12000.00',
+      openingCash: '125000.00',
+      netOperatingCashflow: '-2000.00',
+      preFinancingEndingCash: '123000.00',
+      revolverDraw: '0.00',
+      revolverPaydown: '0.00',
+      endingCash: '123000.00',
+      revolverDrawnEnding: '0.00',
+      covenantBreach: false,
+    }));
+
+    const facilityBody = {
+      facilityName: 'Silicon Revolver',
+      commitmentLimit: '100000.00',
+      currentDrawn: '0.00',
+      interestRatePct: '6.5000',
+      minCashBuffer: '25000.00',
+    };
+
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (req.method === 'GET' && req.url.includes('/treasury/forecast')) {
+        return {
+          status: 200,
+          body: {
+            companyId,
+            scenarioId,
+            planVersionId,
+            openingCash: '125000.00',
+            openingCashPeriodCode: 'P12',
+            hasPostedCash: true,
+            hasPersistedFacility: true,
+            hasPersistedWeeks: true,
+            facility: facilityBody,
+            rows: sampleWeeks,
+            breaches: [],
+            runway: {
+              cashBalance: '125000.00',
+              averageMonthlyBurn: '8666.67',
+              runwayMonths: 14.4,
+              runwayDisplay: '14.4 months',
+            },
+          },
+        };
+      }
+      if (req.url.endsWith('/treasury/facility')) {
+        return { status: 200, body: facilityBody };
+      }
+      return {
+        status: 200,
+        body: { ok: true, scenarioId, planVersionId, savedCount: 13 },
+      };
+    });
+
+    const client = createApiClient({ getToken: () => 'token-123', fetchImpl });
+    const forecast = await client.getTreasuryForecast(companyId, { scenarioId });
+    const savedFacility = await client.saveCreditFacility(companyId, facilityBody);
+    const savedWeeks = await client.saveWeeklyCashLines(companyId, {
+      scenarioId,
+      planVersionId,
+      lines: sampleWeeks.map((w) => ({
+        weekIndex: w.weekIndex,
+        weekLabel: w.weekLabel,
+        cashReceipts: w.cashReceipts,
+        cashDisbursements: w.cashDisbursements,
+      })),
+    });
+
+    expect(forecast.openingCash).toBe('125000.00');
+    expect(forecast.rows).toHaveLength(13);
+    expect(savedFacility.commitmentLimit).toBe('100000.00');
+    expect(savedWeeks.savedCount).toBe(13);
+    expect(calls[0]?.url).toBe(`/api/companies/${companyId}/treasury/forecast?scenarioId=${scenarioId}`);
+    expect(calls[1]?.url).toBe(`/api/companies/${companyId}/treasury/facility`);
+    expect(calls[2]?.url).toBe(`/api/companies/${companyId}/treasury/weeks`);
+
+    const { fetchImpl: badFetch } = fakeFetch(() => ({
+      status: 422,
+      body: {
+        error: {
+          code: 'VALIDATION_FAILED',
+          userMessage: 'Current revolver drawn cannot exceed facility commitment limit.',
+          details: {},
+        },
+      },
+    }));
+    const badClient = createApiClient({ getToken: () => 'token-123', fetchImpl: badFetch });
+    await expect(badClient.saveCreditFacility(companyId, facilityBody)).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      httpStatus: 422,
+    });
+  });
+
+  it('calls M3 Sales Quotas & Commission Accrual endpoints cleanly with string decimals (WI-0051C)', async () => {
+    const companyId = String(COMPANY['companyId']);
+    const scenarioId = '55555555-5555-4555-8555-555555555555';
+    const planVersionId = '66666666-6666-4666-8666-666666666666';
+    const sampleQuota = {
+      repCode: 'AE-US-01',
+      repName: 'Maya Lin',
+      segment: 'Enterprise',
+      entityCode: 'HQ',
+      startPeriodCode: 'P01',
+      rampMonths: 3,
+      monthlyQuota: '60000.00',
+      attainmentRatio: '1.0000',
+      bookingsByPeriod: { P04: '84000.00' },
+      revenueAccountCode: '4000',
+      commissionAccountCode: '6300',
+    };
+    const sampleTier = {
+      tierCode: 'T1_BASE',
+      minAttainmentPct: '0.00',
+      maxAttainmentPct: null,
+      commissionRate: '0.0800',
+    };
+
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (req.method === 'GET' && req.url.includes('/sales/workspace')) {
+        return {
+          status: 200,
+          body: {
+            companyId,
+            baseCurrency: 'USD',
+            currencyScale: 2,
+            fiscalYear: 2026,
+            actorRole: 'owner',
+            periods: ['P01', 'P02'],
+            quotas: [sampleQuota],
+            tiers: [sampleTier],
+            availableAccounts: [
+              { code: '4000', name: 'Bookings Revenue', statementLineKey: 'pl.revenue.product' },
+              { code: '6300', name: 'Sales Commissions', statementLineKey: 'pl.opex.sm' },
+            ],
+            computation: {
+              periods: ['P01', 'P02'],
+              currencyScale: 2,
+              totalEffectiveQuota: '60000.00',
+              totalProjectedBookings: '60000.00',
+              totalCommissionAccrual: '4800.00',
+              blendedAttainmentPct: '100.00',
+              blendedAttainmentDisplay: '100.00%',
+              totalsByPeriod: {
+                P01: { effectiveQuota: '20000.00', projectedBookings: '20000.00', commissionAccrual: '1600.00' },
+                P02: { effectiveQuota: '40000.00', projectedBookings: '40000.00', commissionAccrual: '3200.00' },
+              },
+              rows: [],
+            },
+          },
+        };
+      }
+      if (req.url.endsWith('/sales/quotas')) {
+        return { status: 200, body: { quotas: [sampleQuota] } };
+      }
+      if (req.url.endsWith('/sales/tiers')) {
+        return { status: 200, body: { tiers: [sampleTier] } };
+      }
+      return {
+        status: 201,
+        body: {
+          scenarioId,
+          scenarioName: 'FY26 Sales Forecast',
+          planVersionId,
+          versionNo: 1,
+          driversCount: 2,
+          lineCount: 4,
+          totalBookingsCommitted: '60000.00',
+          totalCommissionsCommitted: '4800.00',
+        },
+      };
+    });
+
+    const client = createApiClient({ getToken: () => 'token-123', fetchImpl });
+    const ws = await client.getSalesWorkspace(companyId, { fiscalYear: 2026 });
+    const savedQ = await client.saveSalesQuotas(companyId, { quotas: [sampleQuota] });
+    const savedT = await client.saveCommissionTiers(companyId, { tiers: [sampleTier] });
+    const committed = await client.commitSalesPlan(companyId, {
+      scenarioName: 'FY26 Sales Forecast',
+      scenarioKind: 'forecast',
+      fiscalYear: 2026,
+      currencyDecimals: 2,
+    });
+
+    expect(ws.computation?.totalProjectedBookings).toBe('60000.00');
+    expect(savedQ.quotas).toHaveLength(1);
+    expect(savedT.tiers).toHaveLength(1);
+    expect(committed.lineCount).toBe(4);
+    expect(calls[0]?.url).toBe(`/api/companies/${companyId}/sales/workspace?fiscalYear=2026`);
+    expect(calls[1]?.url).toBe(`/api/companies/${companyId}/sales/quotas`);
+    expect(calls[2]?.url).toBe(`/api/companies/${companyId}/sales/tiers`);
+    expect(calls[3]?.url).toBe(`/api/companies/${companyId}/sales/commit`);
+  });
+
+  it('calls M3 SaaS Cohort workspace & upsert endpoints preserving string decimals and 422 errors (WI-0052C)', async () => {
+    const companyId = String(COMPANY['companyId']);
+    const sampleCohort = {
+      cohortMonth: '2026-01',
+      periodCode: 'P04',
+      startingArr: '100000.00',
+      expansionArr: '15000.00',
+      contractionArr: '2000.00',
+      churnArr: '3000.00',
+      endingArr: '110000.00',
+      startingLogos: 20,
+      newLogos: 4,
+      churnedLogos: 1,
+    };
+
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (req.method === 'GET') {
+        return {
+          status: 200,
+          body: {
+            companyId,
+            baseCurrency: 'USD',
+            currencyScale: 2,
+            fiscalYear: 2026,
+            actorRole: 'owner',
+            cohorts: [sampleCohort],
+            financialContext: {
+              smExpense: '20000.00',
+              priorQuarterSmSpend: '18000.00',
+              priorArr: '100000.00',
+              grossMarginPct: '80.00',
+              fcfMarginPct: '15.00',
+            },
+            summary: {
+              hasData: true,
+              currencyScale: 2,
+              latestPeriodCode: 'P04',
+              totalEndingArr: '110000.00',
+              netNewArr: '10000.00',
+              nrrPct: '110.00',
+              grrPct: '95.00',
+              logoChurnPct: '5.00',
+              cac: '5000.00',
+              ltv: '80000.00',
+              ltvToCac: '16.00',
+              magicNumber: '2.22',
+              ruleOf40: '25.00',
+              periods: [
+                {
+                  periodCode: 'P04',
+                  startingArr: '100000.00',
+                  expansionArr: '15000.00',
+                  contractionArr: '2000.00',
+                  churnArr: '3000.00',
+                  endingArr: '110000.00',
+                  retainedEndingArr: '110000.00',
+                  startingLogos: 20,
+                  newLogos: 4,
+                  churnedLogos: 1,
+                  endingLogos: 23,
+                },
+              ],
+            },
+            evaluatedKpis: [
+              {
+                key: 'saas.arr',
+                label: 'Ending ARR',
+                category: 'saas',
+                formula: 'SUM(endingArr)',
+                sourceKeys: ['saas_cohort_fact'],
+                boardPackKey: 'saas:saas.arr',
+                unit: 'currency',
+                format: 'currency',
+                basis: 'point_in_time',
+                phase: 'M3',
+                value: '110000.00',
+                formattedValue: '110000.00',
+                status: 'computed',
+              },
+            ],
+          },
+        };
+      }
+      return { status: 200, body: { cohorts: [sampleCohort] } };
+    });
+
+    const client = createApiClient({ getToken: () => 'token-123', fetchImpl });
+    const ws = await client.getSaasCohorts(companyId, {
+      fiscalYear: 2026,
+      throughPeriodCode: 'P04',
+    });
+    const saved = await client.saveSaasCohorts(companyId, {
+      cohorts: [
+        {
+          cohortMonth: '2026-01',
+          periodCode: 'P04',
+          startingArr: '100000.00',
+          expansionArr: '15000.00',
+          contractionArr: '2000.00',
+          churnArr: '3000.00',
+          startingLogos: 20,
+          newLogos: 4,
+          churnedLogos: 1,
+        },
+      ],
+    });
+
+    expect(ws.summary.totalEndingArr).toBe('110000.00');
+    expect(typeof ws.summary.cac).toBe('string');
+    expect(ws.evaluatedKpis[0]?.key).toBe('saas.arr');
+    expect(saved.cohorts[0]?.endingArr).toBe('110000.00');
+    expect(calls[0]?.url).toBe(
+      `/api/companies/${companyId}/saas/cohorts?fiscalYear=2026&throughPeriodCode=P04`,
+    );
+    expect(calls[1]?.method).toBe('PUT');
+    expect(calls[1]?.url).toBe(`/api/companies/${companyId}/saas/cohorts`);
+
+    const { fetchImpl: invalidFetch } = fakeFetch(() => ({
+      status: 422,
+      body: {
+        error: {
+          code: 'VALIDATION_FAILED',
+          userMessage: 'churnedLogos cannot exceed startingLogos.',
+          details: {},
+        },
+      },
+    }));
+    const badClient = createApiClient({ getToken: () => 'token-123', fetchImpl: invalidFetch });
+    await expect(badClient.saveSaasCohorts(companyId, { cohorts: [] })).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      httpStatus: 422,
+    });
+  });
+
+  it('calls M3 Dimensional Profitability rules & evaluate endpoints preserving string decimals and ALLOCATION_ZERO_WEIGHTS (WI-0053C)', async () => {
+    const companyId = String(COMPANY['companyId']);
+    const sampleRule = {
+      ruleKey: 'shared_ga',
+      dimensionType: 'project' as const,
+      sourceAccountPattern: '62*',
+      allocationMethod: 'revenue_share' as const,
+      poolAmountOverride: null,
+      active: true,
+    };
+
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (req.method === 'GET') {
+        return {
+          status: 200,
+          body: {
+            companyId,
+            baseCurrency: 'USD',
+            currencyScale: 2,
+            fiscalYear: 2026,
+            throughPeriodCode: 'P04',
+            actorRole: 'owner',
+            rules: [sampleRule],
+            availableOverheadAccounts: [
+              { code: '6200', name: 'Shared G&A', statementLineKey: 'pl.opex.ga', balance: '100.00' },
+            ],
+            totalGlOverheadPool: '100.00',
+          },
+        };
+      }
+      if (req.method === 'PUT') {
+        return { status: 200, body: { rules: [sampleRule] } };
+      }
+      return {
+        status: 200,
+        body: {
+          dimensionType: 'project',
+          currencyScale: 2,
+          totalRevenue: '300.00',
+          totalDirectCost: '90.00',
+          totalGrossContribution: '210.00',
+          totalPoolAmount: '100.00',
+          totalAllocatedOverhead: '100.00',
+          totalNetContribution: '110.00',
+          allocationTieOutDelta: '0.00',
+          tieOutValid: true,
+          glOverheadPoolTotal: '150.00',
+          unallocatedGlOverhead: '50.00',
+          poolBreakdowns: [
+            {
+              ruleKey: 'shared_ga',
+              sourceAccountPattern: '62*',
+              allocationMethod: 'revenue_share',
+              poolAmount: '100.00',
+              allocatedTotal: '100.00',
+              tieOutDelta: '0.00',
+              tieOutValid: true,
+            },
+          ],
+          rows: [
+            {
+              dimensionValue: 'PRJ-A',
+              revenue: '100.00',
+              directCost: '20.00',
+              grossContribution: '80.00',
+              grossMarginPct: '80.00',
+              grossMarginDisplay: '80.00%',
+              allocatedOverhead: '33.34',
+              allocatedByRule: { shared_ga: '33.34' },
+              netContribution: '46.66',
+              netMarginPct: '46.66',
+              netMarginDisplay: '46.66%',
+              rank: 1,
+            },
+          ],
+        },
+      };
+    });
+
+    const client = createApiClient({ getToken: () => 'token-123', fetchImpl });
+    const ws = await client.getProfitabilityRules(companyId, {
+      fiscalYear: 2026,
+      throughPeriodCode: 'P04',
+    });
+    const saved = await client.saveProfitabilityRules(companyId, { rules: [sampleRule] });
+    const report = await client.evaluateProfitability(companyId, {
+      fiscalYear: 2026,
+      throughPeriodCode: 'P04',
+      dimensionType: 'project',
+      slices: [{ dimensionValue: 'PRJ-A', revenue: '100.00', directCost: '20.00' }],
+    });
+
+    expect(ws.totalGlOverheadPool).toBe('100.00');
+    expect(saved.rules).toHaveLength(1);
+    expect(report.allocationTieOutDelta).toBe('0.00');
+    expect(report.rows[0]?.allocatedOverhead).toBe('33.34');
+    expect(calls[0]?.url).toBe(
+      `/api/companies/${companyId}/profitability/rules?fiscalYear=2026&throughPeriodCode=P04`,
+    );
+    expect(calls[1]?.method).toBe('PUT');
+    expect(calls[1]?.url).toBe(`/api/companies/${companyId}/profitability/rules`);
+    expect(calls[2]?.method).toBe('POST');
+    expect(calls[2]?.url).toBe(`/api/companies/${companyId}/profitability/evaluate`);
+
+    const { fetchImpl: zeroFetch } = fakeFetch(() => ({
+      status: 422,
+      body: {
+        error: {
+          code: 'ALLOCATION_ZERO_WEIGHTS',
+          userMessage: 'Cannot allocate across buckets whose weights all equal zero.',
+          details: {},
+        },
+      },
+    }));
+    const zeroClient = createApiClient({ getToken: () => 'token-123', fetchImpl: zeroFetch });
+    await expect(
+      zeroClient.evaluateProfitability(companyId, {
+        dimensionType: 'project',
+        slices: [{ dimensionValue: 'PRJ-Z', revenue: '0.00', directCost: '10.00' }],
+      }),
+    ).rejects.toMatchObject({ code: 'ALLOCATION_ZERO_WEIGHTS', httpStatus: 422 });
+  });
+
+  it('calls M3 Long-Range Plan get/save/approve endpoints preserving string decimals and lock errors (WI-0054C)', async () => {
+    const companyId = String(COMPANY['companyId']);
+    const planId = '8ba7b810-9dad-11d1-80b4-00c04fd430c8';
+    const openingBalanceSheet = {
+      baseFiscalYear: 2026,
+      baseRevenue: '1000.00',
+      cash: '200.00',
+      workingCapital: '100.00',
+      grossPpe: '500.00',
+      accumDepr: '100.00',
+      debt: '200.00',
+      commonStock: '300.00',
+      retainedEarnings: '200.00',
+    };
+    const assumptions = [2027, 2028, 2029].map((fiscalYear) => ({
+      fiscalYear,
+      revenueGrowthRate: '0.10',
+      cogsPctRevenue: '0.40',
+      opexPctRevenue: '0.30',
+      depreciationPctGrossPpe: '0.10',
+      interestRate: '0.05',
+      taxRate: '0.25',
+      workingCapitalPctRevenue: '0.10',
+      capexPctRevenue: '0.08',
+      netDebtIssuance: '0.00',
+      equityIssuance: '0.00',
+      dividends: '0.00',
+    }));
+    const evaluation = {
+      planName: '3Yr Base Case',
+      horizonYears: 3 as const,
+      currencyScale: 2 as const,
+      allYearsArticulate: true,
+      totalCumulativeRevenue: '3641.00',
+      totalCumulativeEbitda: '1092.30',
+      totalCumulativeFreeCashFlow: '566.54',
+      terminalEndingCash: '696.18',
+      terminalNetPpe: '472.24',
+      terminalRetainedEarnings: '757.52',
+      revenueCagrPct: '10.00',
+      revenueCagrDisplay: '10.00%',
+      years: [
+        {
+          fiscalYear: 2027,
+          revenue: '1100.00',
+          cogs: '440.00',
+          grossProfit: '660.00',
+          opex: '330.00',
+          ebitda: '330.00',
+          depreciation: '50.00',
+          ebit: '280.00',
+          interestExpense: '10.00',
+          ebt: '270.00',
+          taxExpense: '67.50',
+          netIncome: '202.50',
+          operatingCashFlow: '242.50',
+          investingCashFlow: '-88.00',
+          financingCashFlow: '0.00',
+          netChangeInCash: '154.50',
+          freeCashFlow: '154.50',
+          openingCash: '200.00',
+          endingCash: '354.50',
+          workingCapital: '110.00',
+          grossPpe: '588.00',
+          accumDepr: '150.00',
+          netPpe: '438.00',
+          totalAssets: '902.50',
+          debt: '200.00',
+          totalLiabilities: '200.00',
+          commonStock: '300.00',
+          retainedEarnings: '402.50',
+          totalEquity: '702.50',
+          imbalance: '0.00',
+          articulationValid: true,
+        },
+      ],
+      mdaBridge: [
+        {
+          stepKey: 'rev_bridge_2027',
+          fiscalYear: 2027,
+          label: 'FY2027 Revenue Expansion & Operating Bridge',
+          deltaAmount: '100.00',
+          endingValue: '1100.00',
+          citationToken: '[cite:lrp:year:2027:revenue]',
+          sentence:
+            'FY2027 revenue moves +100.00 to 1100.00 [cite:lrp:year:2027:revenue], generating EBITDA of 330.00 [cite:lrp:year:2027:ebitda], Free Cash Flow of 154.50 [cite:lrp:year:2027:free_cash_flow], and Balance Sheet imbalance 0.00 [cite:lrp:year:2027:imbalance].',
+        },
+      ],
+    };
+
+    const storedPlan = {
+      id: planId,
+      planName: '3Yr Base Case',
+      horizonYears: 3 as const,
+      status: 'draft' as const,
+      openingBalanceSheet,
+      assumptions,
+      approvedBy: null,
+      approvedAt: null,
+      updatedAt: '2026-11-30T00:00:00.000Z',
+      evaluation,
+    };
+
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (req.method === 'GET') {
+        return {
+          status: 200,
+          body: {
+            companyId,
+            baseCurrency: 'USD',
+            currencyScale: 2,
+            actorRole: 'owner',
+            activePlan: storedPlan,
+            defaultOpeningBalanceSheet: openingBalanceSheet,
+          },
+        };
+      }
+      if (req.method === 'PUT') {
+        return { status: 200, body: storedPlan };
+      }
+      return {
+        status: 200,
+        body: { ...storedPlan, status: 'approved', approvedAt: '2026-11-30T01:00:00.000Z' },
+      };
+    });
+
+    const client = createApiClient({ getToken: () => 'token-123', fetchImpl });
+    const ws = await client.getLongRangePlan(companyId);
+    const saved = await client.saveLongRangePlan(companyId, {
+      planName: '3Yr Base Case',
+      horizonYears: 3,
+      openingBalanceSheet,
+      assumptions,
+    });
+    const approved = await client.approveLongRangePlan(companyId, planId, {
+      targetStatus: 'approved',
+    });
+
+    expect(ws.activePlan?.planName).toBe('3Yr Base Case');
+    expect(saved.evaluation.allYearsArticulate).toBe(true);
+    expect(approved.status).toBe('approved');
+    expect(calls[0]?.url).toBe(`/api/companies/${companyId}/planning/lrp`);
+    expect(calls[1]?.method).toBe('PUT');
+    expect(calls[2]?.url).toBe(`/api/companies/${companyId}/planning/lrp/${planId}/approve`);
+
+    const { fetchImpl: lockedFetch } = fakeFetch(() => ({
+      status: 409,
+      body: {
+        error: {
+          code: 'MODEL_VERSION_LOCKED',
+          userMessage: 'Locked plan cannot be edited.',
+          details: {},
+        },
+      },
+    }));
+    const lockedClient = createApiClient({ getToken: () => 'token-123', fetchImpl: lockedFetch });
+    await expect(
+      lockedClient.approveLongRangePlan(companyId, planId, { targetStatus: 'locked' }),
+    ).rejects.toMatchObject({ code: 'MODEL_VERSION_LOCKED', httpStatus: 409 });
+  });
 });
+
 
 

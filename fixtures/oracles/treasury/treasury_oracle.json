@@ -1,0 +1,123 @@
+{
+  "description": "Independent golden oracle for 13-week cash & treasury forecast (SPEC.md §7.6 WI-0050A)",
+  "standardCase": {
+    "openingCash": "125000.00",
+    "facility": {
+      "facilityName": "Primary Revolver",
+      "commitmentLimit": "100000.00",
+      "currentDrawn": "25000.00",
+      "interestRatePct": "5.0000",
+      "minCashBuffer": "50000.00"
+    },
+    "weeklyLines": [
+      { "weekIndex": 1, "weekLabel": "W01", "cashReceipts": "10000.00", "cashDisbursements": "85000.00" },
+      { "weekIndex": 2, "weekLabel": "W02", "cashReceipts": "30000.00", "cashDisbursements": "30000.00" },
+      { "weekIndex": 3, "weekLabel": "W03", "cashReceipts": "25000.00", "cashDisbursements": "25000.00" },
+      { "weekIndex": 4, "weekLabel": "W04", "cashReceipts": "20000.00", "cashDisbursements": "40000.00" },
+      { "weekIndex": 5, "weekLabel": "W05", "cashReceipts": "15000.00", "cashDisbursements": "45000.00" },
+      { "weekIndex": 6, "weekLabel": "W06", "cashReceipts": "25000.00", "cashDisbursements": "25000.00" },
+      { "weekIndex": 7, "weekLabel": "W07", "cashReceipts": "25000.00", "cashDisbursements": "25000.00" },
+      { "weekIndex": 8, "weekLabel": "W08", "cashReceipts": "25000.00", "cashDisbursements": "25000.00" },
+      { "weekIndex": 9, "weekLabel": "W09", "cashReceipts": "85000.00", "cashDisbursements": "35000.00" },
+      { "weekIndex": 10, "weekLabel": "W10", "cashReceipts": "30000.00", "cashDisbursements": "30000.00" },
+      { "weekIndex": 11, "weekLabel": "W11", "cashReceipts": "30000.00", "cashDisbursements": "30000.00" },
+      { "weekIndex": 12, "weekLabel": "W12", "cashReceipts": "55000.00", "cashDisbursements": "20000.00" },
+      { "weekIndex": 13, "weekLabel": "W13", "cashReceipts": "45000.00", "cashDisbursements": "35000.00" }
+    ],
+    "expectedWeek4Draw": "20000.00",
+    "expectedWeek5Draw": "30000.00",
+    "expectedWeek5DrawnEnding": "75000.00",
+    "expectedWeek9Paydown": "50000.00",
+    "expectedWeek12Paydown": "25000.00",
+    "expectedFinalCash": "70000.00",
+    "expectedAverageMonthlyBurn": "10000.00",
+    "expectedRunwayMonths": 7.0,
+    "expectedRunwayDisplay": "7.0",
+    "expectedBreachCount": 0
+  },
+  "breachCase": {
+    "openingCash": "60000.00",
+    "facility": {
+      "facilityName": "Capped Revolver",
+      "commitmentLimit": "25000.00",
+      "currentDrawn": "20000.00",
+      "interestRatePct": "6.5000",
+      "minCashBuffer": "50000.00"
+    },
+    "weeklyLines": [
+      { "weekIndex": 1, "weekLabel": "W01", "cashReceipts": "10000.00", "cashDisbursements": "35000.00" },
+      { "weekIndex": 2, "weekLabel": "W02", "cashReceipts": "10000.00", "cashDisbursements": "10000.00" },
+      { "weekIndex": 3, "weekLabel": "W03", "cashReceipts": "10000.00", "cashDisbursements": "10000.00" },
+      { "weekIndex": 4, "weekLabel": "W04", "cashReceipts": "10000.00", "cashDisbursements": "10000.00" },
+      { "weekIndex": 5, "weekLabel": "W05", "cashReceipts": "10000.00", "cashDisbursements": "10000.00" },
+      { "weekIndex": 6, "weekLabel": "W06", "cashReceipts": "10000.00", "cashDisbursements": "10000.00" },
+      { "weekIndex": 7, "weekLabel": "W07", "cashReceipts": "10000.00", "cashDisbursements": "10000.00" },
+      { "weekIndex": 8, "weekLabel": "W08", "cashReceipts": "10000.00", "cashDisbursements": "10000.00" },
+      { "weekIndex": 9, "weekLabel": "W09", "cashReceipts": "10000.00", "cashDisbursements": "10000.00" },
+      { "weekIndex": 10, "weekLabel": "W10", "cashReceipts": "10000.00", "cashDisbursements": "10000.00" },
+      { "weekIndex": 11, "weekLabel": "W11", "cashReceipts": "10000.00", "cashDisbursements": "10000.00" },
+      { "weekIndex": 12, "weekLabel": "W12", "cashReceipts": "10000.00", "cashDisbursements": "10000.00" },
+      { "weekIndex": 13, "weekLabel": "W13", "cashReceipts": "10000.00", "cashDisbursements": "10000.00" }
+    ],
+    "expectedWeek1Draw": "5000.00",
+    "expectedWeek1EndingCash": "40000.00",
+    "expectedWeek1Deficit": "10000.00",
+    "expectedBreachWeeksCount": 13
+  },
+  "positiveCashflowCase": {
+    "openingCash": "125000.00",
+    "facility": {
+      "facilityName": "Primary Revolver",
+      "commitmentLimit": "100000.00",
+      "currentDrawn": "25000.00",
+      "interestRatePct": "5.0000",
+      "minCashBuffer": "50000.00"
+    },
+    "weeklyLines": [
+      { "weekIndex": 1, "weekLabel": "W01", "cashReceipts": "60000.00", "cashDisbursements": "40000.00" },
+      { "weekIndex": 2, "weekLabel": "W02", "cashReceipts": "60000.00", "cashDisbursements": "40000.00" },
+      { "weekIndex": 3, "weekLabel": "W03", "cashReceipts": "60000.00", "cashDisbursements": "40000.00" },
+      { "weekIndex": 4, "weekLabel": "W04", "cashReceipts": "60000.00", "cashDisbursements": "40000.00" },
+      { "weekIndex": 5, "weekLabel": "W05", "cashReceipts": "60000.00", "cashDisbursements": "40000.00" },
+      { "weekIndex": 6, "weekLabel": "W06", "cashReceipts": "60000.00", "cashDisbursements": "40000.00" },
+      { "weekIndex": 7, "weekLabel": "W07", "cashReceipts": "60000.00", "cashDisbursements": "40000.00" },
+      { "weekIndex": 8, "weekLabel": "W08", "cashReceipts": "60000.00", "cashDisbursements": "40000.00" },
+      { "weekIndex": 9, "weekLabel": "W09", "cashReceipts": "60000.00", "cashDisbursements": "40000.00" },
+      { "weekIndex": 10, "weekLabel": "W10", "cashReceipts": "60000.00", "cashDisbursements": "40000.00" },
+      { "weekIndex": 11, "weekLabel": "W11", "cashReceipts": "60000.00", "cashDisbursements": "40000.00" },
+      { "weekIndex": 12, "weekLabel": "W12", "cashReceipts": "60000.00", "cashDisbursements": "40000.00" },
+      { "weekIndex": 13, "weekLabel": "W13", "cashReceipts": "60000.00", "cashDisbursements": "40000.00" }
+    ],
+    "expectedWeek1Paydown": "25000.00",
+    "expectedFinalCash": "360000.00",
+    "expectedRunwayMonths": null,
+    "expectedRunwayDisplay": "n/m"
+  },
+  "jpyZeroDecimalCase": {
+    "openingCash": "10000000",
+    "currencyDecimals": 0,
+    "facility": {
+      "facilityName": "JPY Line",
+      "commitmentLimit": "5000000",
+      "currentDrawn": "0",
+      "interestRatePct": "1.5000",
+      "minCashBuffer": "2000000"
+    },
+    "weeklyLines": [
+      { "weekIndex": 1, "weekLabel": "W01", "cashReceipts": "1000000", "cashDisbursements": "1500000" },
+      { "weekIndex": 2, "weekLabel": "W02", "cashReceipts": "1000000", "cashDisbursements": "1500000" },
+      { "weekIndex": 3, "weekLabel": "W03", "cashReceipts": "1000000", "cashDisbursements": "1500000" },
+      { "weekIndex": 4, "weekLabel": "W04", "cashReceipts": "1000000", "cashDisbursements": "1500000" },
+      { "weekIndex": 5, "weekLabel": "W05", "cashReceipts": "1000000", "cashDisbursements": "1500000" },
+      { "weekIndex": 6, "weekLabel": "W06", "cashReceipts": "1000000", "cashDisbursements": "1500000" },
+      { "weekIndex": 7, "weekLabel": "W07", "cashReceipts": "1000000", "cashDisbursements": "1500000" },
+      { "weekIndex": 8, "weekLabel": "W08", "cashReceipts": "1000000", "cashDisbursements": "1500000" },
+      { "weekIndex": 9, "weekLabel": "W09", "cashReceipts": "1000000", "cashDisbursements": "1500000" },
+      { "weekIndex": 10, "weekLabel": "W10", "cashReceipts": "1000000", "cashDisbursements": "1500000" },
+      { "weekIndex": 11, "weekLabel": "W11", "cashReceipts": "1000000", "cashDisbursements": "1500000" },
+      { "weekIndex": 12, "weekLabel": "W12", "cashReceipts": "1000000", "cashDisbursements": "1500000" },
+      { "weekIndex": 13, "weekLabel": "W13", "cashReceipts": "1000000", "cashDisbursements": "1500000" }
+    ],
+    "expectedFinalCash": "3500000"
+  }
+}

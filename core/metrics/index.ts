@@ -12,11 +12,11 @@
  */
 
 import Decimal from 'decimal.js';
-import { add, compare, div, money, mul, negate, serialize } from '../money/index.js';
+import { add, compare, div, money, mul, negate, round, serialize, sub } from '../money/index.js';
 import { STATEMENT_LINE_MAP } from '../statements/index.js';
 
 export type CurrencyScale = 0 | 2 | 3;
-export type MetricCategory = 'profitability' | 'cash' | 'balance_sheet' | 'plan';
+export type MetricCategory = 'profitability' | 'cash' | 'balance_sheet' | 'plan' | 'saas';
 export type MetricUnit = 'currency' | 'percent' | 'ratio';
 export type MetricFormat = 'currency' | 'percent' | 'multiple';
 export type MetricBasis = 'ytd' | 'point_in_time';
@@ -40,7 +40,15 @@ export type MetricKey =
   | 'bs.total_equity'
   | 'bs.liabilities_to_equity'
   | 'plan.revenue_attainment'
-  | 'plan.ebitda_attainment';
+  | 'plan.ebitda_attainment'
+  | 'saas.arr'
+  | 'saas.nrr_pct'
+  | 'saas.grr_pct'
+  | 'saas.logo_churn_pct'
+  | 'saas.cac'
+  | 'saas.ltv_to_cac'
+  | 'saas.magic_number'
+  | 'saas.rule_of_40';
 
 export interface MetricDefinition {
   readonly key: MetricKey;
@@ -52,7 +60,7 @@ export interface MetricDefinition {
   readonly unit: MetricUnit;
   readonly format: MetricFormat;
   readonly basis: MetricBasis;
-  readonly phase: 'M2';
+  readonly phase: 'M2' | 'M3';
 }
 
 export const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
@@ -272,6 +280,102 @@ export const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
     basis: 'ytd',
     phase: 'M2',
   },
+  {
+    key: 'saas.arr',
+    label: 'Ending ARR',
+    category: 'saas',
+    formula: 'SUM(saas_cohort_fact.ending_arr at latest period)',
+    sourceKeys: ['pl.revenue.product'],
+    boardPackKey: 'saas:saas.arr',
+    unit: 'currency',
+    format: 'currency',
+    basis: 'point_in_time',
+    phase: 'M3',
+  },
+  {
+    key: 'saas.nrr_pct',
+    label: 'Net Revenue Retention (NRR %)',
+    category: 'saas',
+    formula: '(retainedEndingArr / startingArr) * 100',
+    sourceKeys: ['pl.revenue.product'],
+    boardPackKey: 'saas:saas.nrr_pct',
+    unit: 'percent',
+    format: 'percent',
+    basis: 'ytd',
+    phase: 'M3',
+  },
+  {
+    key: 'saas.grr_pct',
+    label: 'Gross Revenue Retention (GRR %)',
+    category: 'saas',
+    formula: 'MIN(100, ((startingArr - contractionArr - churnArr) / startingArr) * 100)',
+    sourceKeys: ['pl.revenue.product'],
+    boardPackKey: 'saas:saas.grr_pct',
+    unit: 'percent',
+    format: 'percent',
+    basis: 'ytd',
+    phase: 'M3',
+  },
+  {
+    key: 'saas.logo_churn_pct',
+    label: 'Logo Churn %',
+    category: 'saas',
+    formula: '(churnedLogos / startingLogos) * 100',
+    sourceKeys: ['pl.revenue.product'],
+    boardPackKey: 'saas:saas.logo_churn_pct',
+    unit: 'percent',
+    format: 'percent',
+    basis: 'ytd',
+    phase: 'M3',
+  },
+  {
+    key: 'saas.cac',
+    label: 'Customer Acquisition Cost (CAC)',
+    category: 'saas',
+    formula: 'smExpense / newLogos',
+    sourceKeys: ['pl.opex.sm'],
+    boardPackKey: 'saas:saas.cac',
+    unit: 'currency',
+    format: 'currency',
+    basis: 'ytd',
+    phase: 'M3',
+  },
+  {
+    key: 'saas.ltv_to_cac',
+    label: 'LTV : CAC Ratio',
+    category: 'saas',
+    formula: '((ARPA * grossMarginPct) / logoChurnPct) / CAC',
+    sourceKeys: ['pl.revenue.product', 'pl.opex.sm'],
+    boardPackKey: 'saas:saas.ltv_to_cac',
+    unit: 'ratio',
+    format: 'multiple',
+    basis: 'ytd',
+    phase: 'M3',
+  },
+  {
+    key: 'saas.magic_number',
+    label: 'SaaS Magic Number',
+    category: 'saas',
+    formula: '(netNewArr * 4) / priorQuarterSmSpend',
+    sourceKeys: ['pl.revenue.product', 'pl.opex.sm'],
+    boardPackKey: 'saas:saas.magic_number',
+    unit: 'ratio',
+    format: 'multiple',
+    basis: 'ytd',
+    phase: 'M3',
+  },
+  {
+    key: 'saas.rule_of_40',
+    label: 'Rule of 40 %',
+    category: 'saas',
+    formula: 'arrGrowthPct + fcfMarginPct',
+    sourceKeys: ['pl.revenue.product', 'pl.opex.sm'],
+    boardPackKey: 'saas:saas.rule_of_40',
+    unit: 'percent',
+    format: 'percent',
+    basis: 'ytd',
+    phase: 'M3',
+  },
 ];
 
 export const METRIC_CATALOG_BY_KEY: ReadonlyMap<MetricKey, MetricDefinition> = new Map(
@@ -282,6 +386,372 @@ export interface EvaluatedKpi extends MetricDefinition {
   readonly value: string | null;
   readonly formattedValue: string;
   readonly status: MetricStatus;
+}
+
+export class SaasCoreError extends Error {
+  readonly code: string;
+  readonly status: number;
+  constructor(code: string, message: string, status = 422) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    Object.setPrototypeOf(this, SaasCoreError.prototype);
+  }
+}
+
+export interface SaasCohortFactInput {
+  readonly id?: string | undefined;
+  readonly cohortMonth: string;
+  readonly periodCode: string;
+  readonly startingArr: string;
+  readonly expansionArr: string;
+  readonly contractionArr: string;
+  readonly churnArr: string;
+  readonly endingArr?: string | undefined;
+  readonly startingLogos: number;
+  readonly newLogos: number;
+  readonly churnedLogos: number;
+}
+
+export interface SaasFinancialContext {
+  readonly smExpense: string;
+  readonly priorQuarterSmSpend: string;
+  readonly priorArr?: string | undefined;
+  readonly grossMarginPct: string;
+  readonly fcfMarginPct: string | null;
+}
+
+export interface SaasCohortPeriodSummary {
+  readonly periodCode: string;
+  readonly startingArr: string;
+  readonly expansionArr: string;
+  readonly contractionArr: string;
+  readonly churnArr: string;
+  readonly endingArr: string;
+  readonly retainedEndingArr: string;
+  readonly startingLogos: number;
+  readonly newLogos: number;
+  readonly churnedLogos: number;
+  readonly endingLogos: number;
+}
+
+export interface SaasMetricsSummary {
+  readonly hasData: boolean;
+  readonly currencyScale: CurrencyScale;
+  readonly latestPeriodCode: string | null;
+  readonly totalEndingArr: string;
+  readonly netNewArr: string;
+  readonly nrrPct: string | null;
+  readonly grrPct: string | null;
+  readonly logoChurnPct: string | null;
+  readonly cac: string | null;
+  readonly ltv: string | null;
+  readonly ltvToCac: string | null;
+  readonly magicNumber: string | null;
+  readonly ruleOf40: string | null;
+  readonly periods: readonly SaasCohortPeriodSummary[];
+}
+
+function parseSaasPeriodIndex(code: string): number {
+  const m = /^P(\d{2})$/.exec(code.trim());
+  if (!m) {
+    throw new SaasCoreError('VALIDATION_FAILED', `Invalid SaaS period code "${code}".`);
+  }
+  return Number.parseInt(m[1]!, 10);
+}
+
+/**
+ * Pure Decimal evaluation of SaaS Cohort ARR retention, NRR/GRR, Logo Churn, CAC, LTV:CAC,
+ * Magic Number, and Rule of 40 (`SPEC.md §7.8`, `DEC-031`).
+ */
+export function computeSaasCohortMetrics(
+  cohorts: readonly SaasCohortFactInput[],
+  financialContext: SaasFinancialContext,
+  currencyScale: CurrencyScale = 2,
+): SaasMetricsSummary {
+  if (currencyScale !== 0 && currencyScale !== 2 && currencyScale !== 3) {
+    throw new SaasCoreError(
+      'VALIDATION_FAILED',
+      `Unsupported currency scale ${String(currencyScale)}.`,
+    );
+  }
+
+  const seenKeys = new Set<string>();
+  const periodMap = new Map<
+    string,
+    {
+      startingArr: Decimal;
+      expansionArr: Decimal;
+      contractionArr: Decimal;
+      churnArr: Decimal;
+      endingArr: Decimal;
+      retainedStartingArr: Decimal;
+      retainedContractionArr: Decimal;
+      retainedChurnArr: Decimal;
+      retainedEndingArr: Decimal;
+      startingLogos: number;
+      newLogos: number;
+      churnedLogos: number;
+    }
+  >();
+
+  for (const row of cohorts) {
+    if (!/^\d{4}-\d{2}$/.test(row.cohortMonth)) {
+      throw new SaasCoreError('VALIDATION_FAILED', `Invalid cohortMonth "${row.cohortMonth}".`);
+    }
+    parseSaasPeriodIndex(row.periodCode);
+    const dedupeKey = `${row.cohortMonth}::${row.periodCode}`;
+    if (seenKeys.has(dedupeKey)) {
+      throw new SaasCoreError(
+        'VALIDATION_FAILED',
+        `Duplicate SaaS cohort fact (${row.cohortMonth}, ${row.periodCode}).`,
+      );
+    }
+    seenKeys.add(dedupeKey);
+
+    const startArr = money(row.startingArr);
+    const expArr = money(row.expansionArr);
+    const contArr = money(row.contractionArr);
+    const churnArr = money(row.churnArr);
+    if (startArr.lt(0) || expArr.lt(0) || contArr.lt(0) || churnArr.lt(0)) {
+      throw new SaasCoreError(
+        'VALIDATION_FAILED',
+        `Cohort ${row.cohortMonth}/${row.periodCode}: ARR components cannot be negative.`,
+      );
+    }
+    if (
+      !Number.isInteger(row.startingLogos) ||
+      !Number.isInteger(row.newLogos) ||
+      !Number.isInteger(row.churnedLogos) ||
+      row.startingLogos < 0 ||
+      row.newLogos < 0 ||
+      row.churnedLogos < 0
+    ) {
+      throw new SaasCoreError(
+        'VALIDATION_FAILED',
+        `Cohort ${row.cohortMonth}/${row.periodCode}: logo counts must be non-negative integers.`,
+      );
+    }
+    if (row.churnedLogos > row.startingLogos) {
+      throw new SaasCoreError(
+        'VALIDATION_FAILED',
+        `Cohort ${row.cohortMonth}/${row.periodCode}: churnedLogos (${String(row.churnedLogos)}) cannot exceed startingLogos (${String(row.startingLogos)}).`,
+      );
+    }
+
+    const computedEnding = sub(add(startArr, expArr), add(contArr, churnArr));
+    if (computedEnding.lt(0)) {
+      throw new SaasCoreError(
+        'VALIDATION_FAILED',
+        `Cohort ${row.cohortMonth}/${row.periodCode}: churn & contraction exceed starting + expansion ARR.`,
+      );
+    }
+    if (row.endingArr !== undefined) {
+      const suppliedEnd = round(money(row.endingArr), currencyScale, 'HALF_UP');
+      const roundedComp = round(computedEnding, currencyScale, 'HALF_UP');
+      if (!suppliedEnd.eq(roundedComp)) {
+        throw new SaasCoreError(
+          'VALIDATION_FAILED',
+          `Cohort ${row.cohortMonth}/${row.periodCode}: endingArr (${row.endingArr}) does not articulate with starting + expansion - contraction - churn (${serialize(roundedComp, currencyScale)}).`,
+        );
+      }
+    }
+
+    if (!periodMap.has(row.periodCode)) {
+      periodMap.set(row.periodCode, {
+        startingArr: money('0'),
+        expansionArr: money('0'),
+        contractionArr: money('0'),
+        churnArr: money('0'),
+        endingArr: money('0'),
+        retainedStartingArr: money('0'),
+        retainedContractionArr: money('0'),
+        retainedChurnArr: money('0'),
+        retainedEndingArr: money('0'),
+        startingLogos: 0,
+        newLogos: 0,
+        churnedLogos: 0,
+      });
+    }
+    const agg = periodMap.get(row.periodCode)!;
+    agg.startingArr = add(agg.startingArr, startArr);
+    agg.expansionArr = add(agg.expansionArr, expArr);
+    agg.contractionArr = add(agg.contractionArr, contArr);
+    agg.churnArr = add(agg.churnArr, churnArr);
+    agg.endingArr = add(agg.endingArr, computedEnding);
+    if (startArr.gt(0)) {
+      agg.retainedStartingArr = add(agg.retainedStartingArr, startArr);
+      agg.retainedContractionArr = add(agg.retainedContractionArr, contArr);
+      agg.retainedChurnArr = add(agg.retainedChurnArr, churnArr);
+      agg.retainedEndingArr = add(agg.retainedEndingArr, computedEnding);
+    }
+    agg.startingLogos = agg.startingLogos + row.startingLogos;
+    agg.newLogos = agg.newLogos + row.newLogos;
+    agg.churnedLogos = agg.churnedLogos + row.churnedLogos;
+  }
+
+  if (cohorts.length === 0) {
+    const zero = serialize(money('0'), currencyScale);
+    return {
+      hasData: false,
+      currencyScale,
+      latestPeriodCode: null,
+      totalEndingArr: zero,
+      netNewArr: zero,
+      nrrPct: null,
+      grrPct: null,
+      logoChurnPct: null,
+      cac: null,
+      ltv: null,
+      ltvToCac: null,
+      magicNumber: null,
+      ruleOf40: null,
+      periods: [],
+    };
+  }
+
+  const sortedCodes = [...periodMap.keys()].sort(
+    (a, b) => parseSaasPeriodIndex(a) - parseSaasPeriodIndex(b),
+  );
+  const periodSummaries: SaasCohortPeriodSummary[] = [];
+  let totalNetNewArr = money('0');
+  let totalNewLogos = money('0');
+
+  for (const code of sortedCodes) {
+    const agg = periodMap.get(code)!;
+    const endingLogosDec = sub(
+      add(new Decimal(agg.startingLogos), new Decimal(agg.newLogos)),
+      new Decimal(agg.churnedLogos),
+    );
+    const endingLogos = Number.parseInt(endingLogosDec.toFixed(0), 10);
+    totalNetNewArr = add(totalNetNewArr, sub(agg.endingArr, agg.startingArr));
+    totalNewLogos = add(totalNewLogos, new Decimal(agg.newLogos));
+    periodSummaries.push({
+      periodCode: code,
+      startingArr: serialize(round(agg.startingArr, currencyScale, 'HALF_UP'), currencyScale),
+      expansionArr: serialize(round(agg.expansionArr, currencyScale, 'HALF_UP'), currencyScale),
+      contractionArr: serialize(round(agg.contractionArr, currencyScale, 'HALF_UP'), currencyScale),
+      churnArr: serialize(round(agg.churnArr, currencyScale, 'HALF_UP'), currencyScale),
+      endingArr: serialize(round(agg.endingArr, currencyScale, 'HALF_UP'), currencyScale),
+      retainedEndingArr: serialize(round(agg.retainedEndingArr, currencyScale, 'HALF_UP'), currencyScale),
+      startingLogos: agg.startingLogos,
+      newLogos: agg.newLogos,
+      churnedLogos: agg.churnedLogos,
+      endingLogos,
+    });
+  }
+
+  const firstCode = sortedCodes[0]!;
+  const latestCode = sortedCodes[sortedCodes.length - 1]!;
+  const firstAgg = periodMap.get(firstCode)!;
+  const latestAgg = periodMap.get(latestCode)!;
+  const latestSummary = periodSummaries[periodSummaries.length - 1]!;
+
+  let nrrPct: string | null = null;
+  let grrPct: string | null = null;
+  if (latestAgg.retainedStartingArr.gt(0)) {
+    const nrrDiv = div(latestAgg.retainedEndingArr, latestAgg.retainedStartingArr, 8, 'HALF_UP');
+    if (nrrDiv !== null) {
+      nrrPct = serialize(round(mul(nrrDiv, money('100')), 2, 'HALF_UP'), 2);
+    }
+    const grossRetained = sub(
+      latestAgg.retainedStartingArr,
+      add(latestAgg.retainedContractionArr, latestAgg.retainedChurnArr),
+    );
+    const grrDiv = div(grossRetained, latestAgg.retainedStartingArr, 8, 'HALF_UP');
+    if (grrDiv !== null) {
+      const rawGrr = round(mul(grrDiv, money('100')), 2, 'HALF_UP');
+      const clampedGrr = rawGrr.gt(money('100')) ? money('100') : rawGrr;
+      grrPct = serialize(clampedGrr, 2);
+    }
+  }
+
+  let logoChurnPct: string | null = null;
+  if (latestAgg.startingLogos > 0) {
+    const churnDiv = div(
+      new Decimal(latestAgg.churnedLogos),
+      new Decimal(latestAgg.startingLogos),
+      8,
+      'HALF_UP',
+    );
+    if (churnDiv !== null) {
+      logoChurnPct = serialize(round(mul(churnDiv, money('100')), 2, 'HALF_UP'), 2);
+    }
+  }
+
+  const smExpenseDec = money(financialContext.smExpense);
+  let cac: string | null = null;
+  if (totalNewLogos.gt(0) && smExpenseDec.gte(0)) {
+    const cacDiv = div(smExpenseDec, totalNewLogos, 6, 'HALF_UP');
+    if (cacDiv !== null) {
+      cac = serialize(round(cacDiv, currencyScale, 'HALF_UP'), currencyScale);
+    }
+  }
+
+  let ltv: string | null = null;
+  let ltvToCac: string | null = null;
+  const gmPctDec = money(financialContext.grossMarginPct);
+  if (
+    latestSummary.endingLogos > 0 &&
+    gmPctDec.gt(0) &&
+    logoChurnPct !== null &&
+    money(logoChurnPct).gt(0)
+  ) {
+    const arpa = div(latestAgg.endingArr, new Decimal(latestSummary.endingLogos), 8, 'HALF_UP');
+    const gmRatio = div(gmPctDec, money('100'), 8, 'HALF_UP');
+    const churnRatio = div(money(logoChurnPct), money('100'), 8, 'HALF_UP');
+    if (arpa !== null && gmRatio !== null && churnRatio !== null && churnRatio.gt(0)) {
+      const rawLtv = div(mul(arpa, gmRatio), churnRatio, 6, 'HALF_UP');
+      if (rawLtv !== null) {
+        const roundedLtv = round(rawLtv, currencyScale, 'HALF_UP');
+        ltv = serialize(roundedLtv, currencyScale);
+        if (cac !== null && money(cac).gt(0)) {
+          const ratio = div(roundedLtv, money(cac), 6, 'HALF_UP');
+          if (ratio !== null) {
+            ltvToCac = serialize(round(ratio, 2, 'HALF_UP'), 2);
+          }
+        }
+      }
+    }
+  }
+
+  let magicNumber: string | null = null;
+  const priorSmDec = money(financialContext.priorQuarterSmSpend);
+  if (priorSmDec.gt(0)) {
+    const magicDiv = div(mul(totalNetNewArr, money('4')), priorSmDec, 6, 'HALF_UP');
+    if (magicDiv !== null) {
+      magicNumber = serialize(round(magicDiv, 2, 'HALF_UP'), 2);
+    }
+  }
+
+  let ruleOf40: string | null = null;
+  const baselineArr =
+    financialContext.priorArr !== undefined ? money(financialContext.priorArr) : firstAgg.startingArr;
+  if (baselineArr.gt(0) && financialContext.fcfMarginPct !== null) {
+    const growthDiv = div(sub(latestAgg.endingArr, baselineArr), baselineArr, 8, 'HALF_UP');
+    if (growthDiv !== null) {
+      const arrGrowthPct = mul(growthDiv, money('100'));
+      const sumR40 = add(arrGrowthPct, money(financialContext.fcfMarginPct));
+      ruleOf40 = serialize(round(sumR40, 2, 'HALF_UP'), 2);
+    }
+  }
+
+  return {
+    hasData: true,
+    currencyScale,
+    latestPeriodCode: latestCode,
+    totalEndingArr: latestSummary.endingArr,
+    netNewArr: serialize(round(totalNetNewArr, currencyScale, 'HALF_UP'), currencyScale),
+    nrrPct,
+    grrPct,
+    logoChurnPct,
+    cac,
+    ltv,
+    ltvToCac,
+    magicNumber,
+    ruleOf40,
+    periods: periodSummaries,
+  };
 }
 
 export interface KpiEvaluationInput {
@@ -310,6 +780,7 @@ export interface KpiEvaluationInput {
     readonly revenue: Decimal | string | null;
     readonly ebitda: Decimal | string | null;
   };
+  readonly saasSummary?: SaasMetricsSummary | null;
 }
 
 export interface KpiLibraryResult {
@@ -415,6 +886,36 @@ function evalPlanAttainmentKpi(
   return evalPercentRatioKpi(def, actual, planDec);
 }
 
+function evalSaasMetric(
+  def: MetricDefinition,
+  saasSummary: SaasMetricsSummary | null | undefined,
+  rawVal: string | null,
+  suffix: '' | '%' | 'x',
+): EvaluatedKpi {
+  if (saasSummary === null || saasSummary === undefined || !saasSummary.hasData) {
+    return {
+      ...def,
+      value: null,
+      formattedValue: 'not planned',
+      status: 'not_planned',
+    };
+  }
+  if (rawVal === null) {
+    return {
+      ...def,
+      value: null,
+      formattedValue: 'n/m',
+      status: 'nm',
+    };
+  }
+  return {
+    ...def,
+    value: rawVal,
+    formattedValue: `${rawVal}${suffix}`,
+    status: 'computed',
+  };
+}
+
 export function evaluateKpiLibrary(input: KpiEvaluationInput): KpiLibraryResult {
   const scale = input.currencyScale;
   const revenue = asDecimal(input.pnl.revenue);
@@ -430,6 +931,7 @@ export function evaluateKpiLibrary(input: KpiEvaluationInput): KpiLibraryResult 
   const operatingCashFlow = asDecimal(input.cashFlow.operatingCashFlow);
   const freeCashFlow = asDecimal(input.cashFlow.freeCashFlow);
   const endingCash = asDecimal(input.cashFlow.endingCash);
+  const saas = input.saasSummary ?? null;
 
   const computedByKey: Record<MetricKey, EvaluatedKpi> = {
     'pnl.revenue': evalCurrencyKpi(METRIC_CATALOG_BY_KEY.get('pnl.revenue')!, revenue, scale),
@@ -475,6 +977,54 @@ export function evaluateKpiLibrary(input: KpiEvaluationInput): KpiLibraryResult 
       input.hasPlan,
       ebitda,
       input.plan?.ebitda,
+    ),
+    'saas.arr': evalSaasMetric(
+      METRIC_CATALOG_BY_KEY.get('saas.arr')!,
+      saas,
+      saas?.totalEndingArr ?? null,
+      '',
+    ),
+    'saas.nrr_pct': evalSaasMetric(
+      METRIC_CATALOG_BY_KEY.get('saas.nrr_pct')!,
+      saas,
+      saas?.nrrPct ?? null,
+      '%',
+    ),
+    'saas.grr_pct': evalSaasMetric(
+      METRIC_CATALOG_BY_KEY.get('saas.grr_pct')!,
+      saas,
+      saas?.grrPct ?? null,
+      '%',
+    ),
+    'saas.logo_churn_pct': evalSaasMetric(
+      METRIC_CATALOG_BY_KEY.get('saas.logo_churn_pct')!,
+      saas,
+      saas?.logoChurnPct ?? null,
+      '%',
+    ),
+    'saas.cac': evalSaasMetric(
+      METRIC_CATALOG_BY_KEY.get('saas.cac')!,
+      saas,
+      saas?.cac ?? null,
+      '',
+    ),
+    'saas.ltv_to_cac': evalSaasMetric(
+      METRIC_CATALOG_BY_KEY.get('saas.ltv_to_cac')!,
+      saas,
+      saas?.ltvToCac ?? null,
+      'x',
+    ),
+    'saas.magic_number': evalSaasMetric(
+      METRIC_CATALOG_BY_KEY.get('saas.magic_number')!,
+      saas,
+      saas?.magicNumber ?? null,
+      'x',
+    ),
+    'saas.rule_of_40': evalSaasMetric(
+      METRIC_CATALOG_BY_KEY.get('saas.rule_of_40')!,
+      saas,
+      saas?.ruleOf40 ?? null,
+      '%',
     ),
   };
 

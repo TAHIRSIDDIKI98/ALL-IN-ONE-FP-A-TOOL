@@ -20,7 +20,9 @@ import type { BvaReport } from '../../shared/bva.js';
 import type { SqlExecutor } from '../db/migrate.js';
 import { getBvaReport } from '../db/repositories/bva.js';
 import { getFinancialStatements } from '../db/repositories/reports.js';
-import { getApprovedCommentaries } from '../db/repositories/ai.js';
+import { getApprovedCommentaries, type NarrativeCommentaryRow } from '../db/repositories/ai.js';
+import { getApprovedLrpForBoardPack } from '../db/repositories/lrp.js';
+import { evaluateCompanySaasMetrics } from '../db/repositories/saas.js';
 
 /**
  * Board-pack assembly and rendering (MASTER_PROMPT §9.3.7, A6/U5/G7).
@@ -68,6 +70,40 @@ function statementRows(
     });
 }
 
+/**
+ * Attaches ONLY `approved` or `locked` narrative commentaries to matching Board Pack rows (`NAR2`).
+ * Never attaches `ai_draft` or `human_edited` unapproved rows.
+ */
+export function attachApprovedCommentariesToRows(
+  rows: readonly BoardPackRow[],
+  commentaries: readonly NarrativeCommentaryRow[],
+): BoardPackRow[] {
+  const commMap = new Map<string, string>();
+  for (const c of commentaries) {
+    if (c.status !== 'approved' && c.status !== 'locked') {
+      continue;
+    }
+    const sentenceTexts = Array.isArray(c.sentences_json)
+      ? c.sentences_json
+          .map((s) =>
+            s && typeof s === 'object' && typeof (s as { text?: unknown }).text === 'string'
+              ? (s as { text: string }).text
+              : '',
+          )
+          .filter((t) => t.length > 0)
+      : [];
+    const formatted =
+      sentenceTexts.length > 0 ? `${sentenceTexts.join(' ')} (${c.disclosure})` : c.disclosure;
+    commMap.set(c.statement_line_key, formatted);
+  }
+  return rows.map((row) => {
+    if (row.detail !== null) return row;
+    const lineKey = row.key.replace(BOARD_PACK_KEY_NAMESPACES.statement, '');
+    const commentaryDetail = commMap.get(lineKey);
+    return commentaryDetail ? { ...row, detail: commentaryDetail } : row;
+  });
+}
+
 export async function buildBoardPackReport(
   db: SqlExecutor,
   params: BoardPackParams,
@@ -97,12 +133,43 @@ export async function buildBoardPackReport(
   });
 
   const currencyScale = scaleForCurrency(company.base_currency) as CurrencyScale;
+  const periodMetaRes = await db.query<{ id: string; period_no: number }>(
+    `SELECT id, period_no FROM fiscal_period WHERE company_id = $1 AND fiscal_year = $2 AND code = $3 LIMIT 1`,
+    [params.companyId, statements.range.fiscalYear, statements.range.throughPeriodCode],
+  );
+  const throughPeriodRow = periodMetaRes.rows[0];
+  const saasEval = await evaluateCompanySaasMetrics(db, {
+    companyId: params.companyId,
+    fiscalYear: statements.range.fiscalYear,
+    throughPeriodCode: statements.range.throughPeriodCode,
+    currencyScale,
+    statementSnapshot: {
+      fiscalYear: statements.range.fiscalYear,
+      throughPeriodNo: throughPeriodRow?.period_no ?? 1,
+      revenue: statements.pnl.revenue,
+      cogs: statements.pnl.cogs,
+      grossProfit: statements.pnl.grossProfit,
+      opex: statements.pnl.opex,
+      ebitda: statements.pnl.ebitda,
+      netIncome: statements.pnl.netIncome,
+      smExpense: statements.pnl.byKey['pl.opex.sm'] ?? '0.00',
+      totalAssets: statements.balanceSheet.totalAssets,
+      totalLiabilities: statements.balanceSheet.totalLiabilities,
+      totalEquity: statements.balanceSheet.totalEquity,
+      cashBalance: statements.balanceSheet.cashBalance,
+      operatingCashFlow: statements.cashFlow.operatingCashFlow,
+      freeCashFlow: statements.cashFlow.freeCashFlow,
+      endingCash: statements.cashFlow.endingCash,
+    },
+  });
+
   const coverKpis = evaluateKpiLibrary({
     currencyScale,
     hasPlan: bva.hasPlan,
     pnl: statements.pnl,
     balanceSheet: statements.balanceSheet,
     cashFlow: statements.cashFlow,
+    saasSummary: saasEval.summary,
   });
 
   const prefix = BOARD_PACK_KEY_NAMESPACES.statement;
@@ -111,11 +178,26 @@ export async function buildBoardPackReport(
   const niKpi = coverKpis.byKey['pnl.net_income']!;
   const assetsKpi = coverKpis.byKey['bs.total_assets']!;
   const cashKpi = coverKpis.byKey['cf.ending_cash']!;
-  const rows: BoardPackRow[] = [
+  const saasCoverRows: BoardPackRow[] = saasEval.summary.hasData
+    ? coverKpis.kpis
+        .filter((k) => k.category === 'saas')
+        .map((k) =>
+          line(
+            'cover',
+            k.boardPackKey ?? `${prefix}${k.key}`,
+            k.label,
+            k.formattedValue,
+            k.formula,
+          ),
+        )
+    : [];
+
+  let rows: BoardPackRow[] = [
     line('cover', revKpi.boardPackKey ?? `${prefix}pnl.revenue`, revKpi.label, revKpi.value ?? NOT_PLANNED, basisRange),
     line('cover', niKpi.boardPackKey ?? `${prefix}pnl.netIncome`, niKpi.label, niKpi.value ?? NOT_PLANNED, basisRange),
     line('cover', assetsKpi.boardPackKey ?? `${prefix}bs.totalAssets`, assetsKpi.label, assetsKpi.value ?? NOT_PLANNED, basisRange),
     line('cover', cashKpi.boardPackKey ?? `${prefix}cf.endingCash`, cashKpi.label, cashKpi.value ?? NOT_PLANNED, basisRange),
+    ...saasCoverRows,
 
     line('pl', `${prefix}pnl.revenue`, 'Revenue', statements.pnl.revenue),
     line('pl', `${prefix}pnl.cogs`, 'Cost of goods sold', statements.pnl.cogs),
@@ -183,20 +265,52 @@ export async function buildBoardPackReport(
     if (periodRow) {
       const periodId = periodRow.id;
       const approvedComms = await getApprovedCommentaries(db, params.companyId, periodId);
-      const commMap = new Map<string, string>();
-      for (const c of approvedComms) {
-        commMap.set(c.statement_line_key, c.disclosure);
-      }
-      for (const row of rows) {
-        const lineKey = row.key.replace(BOARD_PACK_KEY_NAMESPACES.statement, '');
-        const disclosure = commMap.get(lineKey);
-        if (disclosure && !row.detail) {
-          (row as { detail: string }).detail = disclosure;
-        }
-      }
+      rows = attachApprovedCommentariesToRows(rows, approvedComms);
     }
   } catch (err) {
     if (err instanceof Error && !err.message.includes('relation "narrative_commentary" does not exist')) {
+      throw err;
+    }
+  }
+
+  // NAR2: Board pack includes ONLY approved or locked LRP + cited MD&A bridge, never drafts
+  try {
+    const approvedLrp = await getApprovedLrpForBoardPack(db, params.companyId, currencyScale);
+    if (approvedLrp !== null) {
+      rows.push(
+        line(
+          'lrp',
+          `${BOARD_PACK_KEY_NAMESPACES.lrp}summary.cagr`,
+          `${approvedLrp.planName} (${String(approvedLrp.horizonYears)}Yr Revenue CAGR)`,
+          approvedLrp.evaluation.revenueCagrDisplay,
+          `Status ${approvedLrp.status}; cumulative EBITDA ${approvedLrp.evaluation.totalCumulativeEbitda}; terminal cash ${approvedLrp.evaluation.terminalEndingCash}`,
+        ),
+      );
+      for (const yr of approvedLrp.evaluation.years) {
+        rows.push(
+          line(
+            'lrp',
+            `${BOARD_PACK_KEY_NAMESPACES.lrp}year.${String(yr.fiscalYear)}`,
+            `FY${String(yr.fiscalYear)} LRP Projection`,
+            yr.revenue,
+            `EBITDA ${yr.ebitda}; NI ${yr.netIncome}; FCF ${yr.freeCashFlow}; Ending Cash ${yr.endingCash}; A-(L+E) ${yr.imbalance}`,
+          ),
+        );
+      }
+      for (const step of approvedLrp.evaluation.mdaBridge) {
+        rows.push(
+          line(
+            'lrp',
+            `${BOARD_PACK_KEY_NAMESPACES.lrp}mda.${step.stepKey}`,
+            step.label,
+            step.endingValue,
+            step.sentence,
+          ),
+        );
+      }
+    }
+  } catch (err) {
+    if (err instanceof Error && !err.message.includes('relation "long_range_plan" does not exist')) {
       throw err;
     }
   }
@@ -228,9 +342,16 @@ const SECTION_TITLES: Readonly<Record<BoardPackSection, string>> = {
   bs: 'Balance Sheet',
   cf: 'Cash Flow (indirect)',
   bva: 'Budget vs Actual',
+  lrp: 'Long-Range Plan & Cited MD&A',
 };
 
-const SECTION_ORDER: readonly BoardPackSection[] = ['cover', 'pl', 'bs', 'cf', 'bva'];
+const BASE_SECTION_ORDER: readonly BoardPackSection[] = ['cover', 'pl', 'bs', 'cf', 'bva'];
+
+function activeSectionsForPack(pack: BoardPackReport): readonly BoardPackSection[] {
+  return pack.rows.some((row) => row.section === 'lrp')
+    ? [...BASE_SECTION_ORDER, 'lrp']
+    : BASE_SECTION_ORDER;
+}
 
 async function renderXlsx(pack: BoardPackReport): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
@@ -238,7 +359,7 @@ async function renderXlsx(pack: BoardPackReport): Promise<Buffer> {
   workbook.title = `Board Pack - ${pack.companyName}`;
   workbook.subject = pack.basis;
 
-  for (const section of SECTION_ORDER) {
+  for (const section of activeSectionsForPack(pack)) {
     const sheet = workbook.addWorksheet(SECTION_TITLES[section]);
     sheet.addRow(['Section', 'Key', 'Label', 'Value', 'Detail']);
     for (const row of pack.rows.filter((candidate) => candidate.section === section)) {
@@ -273,7 +394,7 @@ async function renderPdf(pack: BoardPackReport): Promise<Buffer> {
     { text: `${pack.baseCurrency} - ${pack.basis}` },
     { text: pack.disclosure, style: 'small' },
   ];
-  for (const section of SECTION_ORDER) {
+  for (const section of activeSectionsForPack(pack)) {
     content.push({ text: SECTION_TITLES[section], style: 'section', pageBreak: 'before' });
     content.push({
       table: {
@@ -386,7 +507,7 @@ async function renderPptx(pack: BoardPackReport): Promise<Buffer> {
     valign: 'top',
   });
 
-  for (const section of SECTION_ORDER) {
+  for (const section of activeSectionsForPack(pack)) {
     const sectionRows = pack.rows.filter((candidate) => candidate.section === section);
     const pages = chunkRows(sectionRows, PPTX_ROWS_PER_SLIDE);
 

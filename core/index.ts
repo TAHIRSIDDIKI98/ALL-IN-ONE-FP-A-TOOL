@@ -11,4 +11,7 @@ export * from './metrics/index.js';
 export * from './packs/index.js';
 export * from './integrations/index.js';
 export * from './onboarding/index.js';
-
+export * from './modules/capex.js';
+export * from './modules/treasury.js';
+export * from './modules/sales.js';
+export * from './modules/profitability.js';

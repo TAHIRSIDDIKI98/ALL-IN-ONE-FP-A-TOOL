@@ -186,7 +186,7 @@ export function ConsolidationPanel({
   const displayedRun = activeRun ?? workspace.latestRun;
 
   return (
-    <div className="space-y-6" data-testid="consolidation-panel">
+    <div role="tabpanel" aria-label="Consolidation view" className="space-y-6" data-testid="consolidation-panel">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-slate-200 bg-slate-50 p-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900">

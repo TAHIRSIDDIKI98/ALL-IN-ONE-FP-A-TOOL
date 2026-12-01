@@ -79,6 +79,39 @@ export const APPROVED_M3_AI_TABLES = [
   'ai_egress_audit',
 ];
 
+/** Opened in M3 Wave 1 under DEC-028 (§2.6, SPEC §7.5 CapEx & Depreciation Operating Module). */
+export const APPROVED_M3_CAPEX_TABLES = [
+  'capex_asset',
+  'capex_schedule_event',
+];
+
+/** Opened in M3 Wave 1 under DEC-029 (§2.6, SPEC §7.6 13-Week Cash & Treasury Operating Module). */
+export const APPROVED_M3_TREASURY_TABLES = [
+  'credit_facility',
+  'treasury_forecast_line',
+];
+
+/** Opened in M3 Wave 2 under DEC-030 (§2.6, SPEC §7.7 Sales Quotas & Commissions). */
+export const APPROVED_M3_SALES_TABLES = [
+  'sales_quota',
+  'commission_tier',
+];
+
+/** Opened in M3 Wave 2 under DEC-031 (§2.6, SPEC §7.8 SaaS Cohort Unit Economics). */
+export const APPROVED_M3_SAAS_TABLES = [
+  'saas_cohort_fact',
+];
+
+/** Opened in M3 Wave 2 under DEC-032 (§2.6, SPEC §7.9 Dimensional Profitability). */
+export const APPROVED_M3_PROFITABILITY_TABLES = [
+  'dimension_allocation_rule',
+];
+
+/** Opened in M3 Wave 2 under DEC-033 (§2.6, SPEC §7.10 Long-Range 3-5Yr Plan). */
+export const APPROVED_M3_LRP_TABLES = [
+  'long_range_plan',
+];
+
 const APPROVED_SET = new Set([
   ...APPROVED_M1_TABLES,
   ...APPROVED_M2_COLLABORATION_TABLES,
@@ -88,6 +121,12 @@ const APPROVED_SET = new Set([
   ...APPROVED_M3_EXCEPTION_TABLES,
   ...APPROVED_M3_CONSOLIDATION_TABLES,
   ...APPROVED_M3_AI_TABLES,
+  ...APPROVED_M3_CAPEX_TABLES,
+  ...APPROVED_M3_TREASURY_TABLES,
+  ...APPROVED_M3_SALES_TABLES,
+  ...APPROVED_M3_SAAS_TABLES,
+  ...APPROVED_M3_PROFITABILITY_TABLES,
+  ...APPROVED_M3_LRP_TABLES,
 ]);
 
 export function checkSchemaScope(rootDir = process.cwd(), { requireComplete = false } = {}) {

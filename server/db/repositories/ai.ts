@@ -1,13 +1,15 @@
 /**
  * OneFP&A AI Intelligence & Commentary Repository (`/server/db/repositories/ai.ts`)
- * MASTER_PROMPT §10.3, SPEC.md §7.3 WI-0048B, DEC-026.
+ * MASTER_PROMPT §10.3, SPEC.md §7.3 WI-0048B, §7.4 R2, DEC-026.
  */
 
 import { AppError } from '../../../shared/errors.js';
+import type { FinancialStatements } from '../../../shared/reports.js';
+import type { NarrativeStatus } from '../../../shared/ai.js';
+import { canTransitionNarrativeStatus, type EngineFact } from '../../../core/ai/index.js';
+import { STATEMENT_LINE_MAP } from '../../../core/statements/index.js';
 import { appendAuditLog } from '../../audit/index.js';
 import type { SqlExecutor } from '../migrate.js';
-import { canTransitionNarrativeStatus } from '../../../core/ai/index.js';
-import type { NarrativeStatus } from '../../../shared/ai.js';
 
 export interface AiPolicyConfigRow extends Record<string, unknown> {
   id: string;
@@ -52,21 +54,155 @@ export interface AiEgressAuditRow extends Record<string, unknown> {
   created_at: string | Date;
 }
 
+const SUMMARY_METRIC_ALIASES: Readonly<
+  Record<string, { readonly label: string; readonly read: (s: FinancialStatements) => string }>
+> = {
+  revenue: { label: 'Revenue', read: (s) => s.pnl.revenue },
+  'pnl.revenue': { label: 'Revenue', read: (s) => s.pnl.revenue },
+  'pl.revenue': { label: 'Revenue', read: (s) => s.pnl.revenue },
+  cogs: { label: 'Cost of Goods Sold', read: (s) => s.pnl.cogs },
+  'pnl.cogs': { label: 'Cost of Goods Sold', read: (s) => s.pnl.cogs },
+  'pl.cogs': { label: 'Cost of Goods Sold', read: (s) => s.pnl.cogs },
+  grossProfit: { label: 'Gross Profit', read: (s) => s.pnl.grossProfit },
+  gross_profit: { label: 'Gross Profit', read: (s) => s.pnl.grossProfit },
+  'pnl.grossProfit': { label: 'Gross Profit', read: (s) => s.pnl.grossProfit },
+  'pl.gross_profit': { label: 'Gross Profit', read: (s) => s.pnl.grossProfit },
+  opex: { label: 'Operating Expenses', read: (s) => s.pnl.opex },
+  'pnl.opex': { label: 'Operating Expenses', read: (s) => s.pnl.opex },
+  'pl.opex': { label: 'Operating Expenses', read: (s) => s.pnl.opex },
+  ebitda: { label: 'EBITDA', read: (s) => s.pnl.ebitda },
+  'pnl.ebitda': { label: 'EBITDA', read: (s) => s.pnl.ebitda },
+  'pl.ebitda': { label: 'EBITDA', read: (s) => s.pnl.ebitda },
+  depreciation: { label: 'Depreciation & Amortization', read: (s) => s.pnl.depreciation },
+  'pnl.depreciation': { label: 'Depreciation & Amortization', read: (s) => s.pnl.depreciation },
+  ebit: { label: 'EBIT', read: (s) => s.pnl.ebit },
+  'pnl.ebit': { label: 'EBIT', read: (s) => s.pnl.ebit },
+  nonOperatingNet: { label: 'Non-Operating Net', read: (s) => s.pnl.nonOperatingNet },
+  'pnl.nonOperatingNet': { label: 'Non-Operating Net', read: (s) => s.pnl.nonOperatingNet },
+  ebt: { label: 'Pre-Tax Income', read: (s) => s.pnl.ebt },
+  'pnl.ebt': { label: 'Pre-Tax Income', read: (s) => s.pnl.ebt },
+  tax: { label: 'Income Tax', read: (s) => s.pnl.tax },
+  'pnl.tax': { label: 'Income Tax', read: (s) => s.pnl.tax },
+  netIncome: { label: 'Net Income', read: (s) => s.pnl.netIncome },
+  net_income: { label: 'Net Income', read: (s) => s.pnl.netIncome },
+  'pnl.netIncome': { label: 'Net Income', read: (s) => s.pnl.netIncome },
+  'pl.net_income': { label: 'Net Income', read: (s) => s.pnl.netIncome },
+  totalAssets: { label: 'Total Assets', read: (s) => s.balanceSheet.totalAssets },
+  'bs.totalAssets': { label: 'Total Assets', read: (s) => s.balanceSheet.totalAssets },
+  totalLiabilities: { label: 'Total Liabilities', read: (s) => s.balanceSheet.totalLiabilities },
+  'bs.totalLiabilities': { label: 'Total Liabilities', read: (s) => s.balanceSheet.totalLiabilities },
+  totalEquity: { label: 'Total Equity', read: (s) => s.balanceSheet.totalEquity },
+  'bs.totalEquity': { label: 'Total Equity', read: (s) => s.balanceSheet.totalEquity },
+  cashBalance: { label: 'Cash Balance', read: (s) => s.balanceSheet.cashBalance },
+  'bs.cashBalance': { label: 'Cash Balance', read: (s) => s.balanceSheet.cashBalance },
+  'bs.cash': { label: 'Cash Balance', read: (s) => s.balanceSheet.cashBalance },
+  operatingCashFlow: { label: 'Operating Cash Flow', read: (s) => s.cashFlow.operatingCashFlow },
+  'cf.operatingCashFlow': { label: 'Operating Cash Flow', read: (s) => s.cashFlow.operatingCashFlow },
+  investingCashFlow: { label: 'Investing Cash Flow', read: (s) => s.cashFlow.investingCashFlow },
+  'cf.investingCashFlow': { label: 'Investing Cash Flow', read: (s) => s.cashFlow.investingCashFlow },
+  freeCashFlow: { label: 'Free Cash Flow', read: (s) => s.cashFlow.freeCashFlow },
+  'cf.freeCashFlow': { label: 'Free Cash Flow', read: (s) => s.cashFlow.freeCashFlow },
+  financingCashFlow: { label: 'Financing Cash Flow', read: (s) => s.cashFlow.financingCashFlow },
+  'cf.financingCashFlow': { label: 'Financing Cash Flow', read: (s) => s.cashFlow.financingCashFlow },
+  beginningCash: { label: 'Beginning Cash', read: (s) => s.cashFlow.beginningCash },
+  'cf.beginningCash': { label: 'Beginning Cash', read: (s) => s.cashFlow.beginningCash },
+  endingCash: { label: 'Ending Cash', read: (s) => s.cashFlow.endingCash },
+  'cf.endingCash': { label: 'Ending Cash', read: (s) => s.cashFlow.endingCash },
+};
+
+/**
+ * Resolves a canonical statement line key or top-level summary key from `FinancialStatements`,
+ * reading `statements.pnl.byKey` / `statements.balanceSheet.byKey` first (FD-002).
+ */
+export function resolveStatementFact(
+  statements: FinancialStatements,
+  statementLineKey: string,
+  periodCode: string,
+  basis: string,
+): EngineFact {
+  const catalogSpec = STATEMENT_LINE_MAP.get(statementLineKey);
+  const pnlByKeyVal = statements.pnl.byKey[statementLineKey];
+  const bsByKeyVal = statements.balanceSheet.byKey[statementLineKey];
+  const alias = SUMMARY_METRIC_ALIASES[statementLineKey];
+
+  let value: string | undefined = pnlByKeyVal ?? bsByKeyVal;
+  let label = catalogSpec?.label ?? statementLineKey;
+
+  if (value === undefined && alias) {
+    value = alias.read(statements);
+    label = catalogSpec?.label ?? alias.label;
+  }
+
+  return {
+    citationKey: `statement:${statementLineKey}:${periodCode}`,
+    statementLineKey,
+    periodCode,
+    label,
+    value: value ?? '0.00',
+    basis,
+  };
+}
+
+/**
+ * Populates canonical + nested statement values for guarded formula evaluation (`FD-002`).
+ */
+export function buildAllStatementFormulaFacts(
+  statements: FinancialStatements,
+  periodCode: string,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [aliasKey, spec] of Object.entries(SUMMARY_METRIC_ALIASES)) {
+    const val = spec.read(statements);
+    out[aliasKey] = val;
+    out[`statement:${aliasKey}`] = val;
+    out[`statement:${aliasKey}:${periodCode}`] = val;
+  }
+  for (const [k, v] of Object.entries(statements.pnl.byKey)) {
+    out[k] = v;
+    out[`statement:${k}`] = v;
+    out[`statement:${k}:${periodCode}`] = v;
+  }
+  for (const [k, v] of Object.entries(statements.balanceSheet.byKey)) {
+    out[k] = v;
+    out[`statement:${k}`] = v;
+    out[`statement:${k}:${periodCode}`] = v;
+  }
+  return out;
+}
+
+/**
+ * Queries real hourly egress count from `ai_egress_audit` for per-tenant rate limiting (`FD-001`, `AI8`, `SEC6`).
+ */
+export async function countAiEgressLastHour(
+  db: SqlExecutor,
+  companyId: string,
+  nowUtc: string = new Date().toISOString(),
+): Promise<number> {
+  const res = await db.query<{ cnt: string | number }>(
+    `SELECT COUNT(*)::int AS cnt
+     FROM ai_egress_audit
+     WHERE company_id = $1
+       AND created_at >= ($2::timestamptz - interval '1 hour')`,
+    [companyId, nowUtc],
+  );
+  return parseInt(String(res.rows[0]?.cnt ?? '0'), 10);
+}
+
 export async function getAiPolicyConfig(db: SqlExecutor, companyId: string): Promise<AiPolicyConfigRow> {
   const res = await db.query<AiPolicyConfigRow>(
     `SELECT * FROM ai_policy_config WHERE company_id = $1`,
-    [companyId]
+    [companyId],
   );
   if (res.rows.length === 0) {
     await db.query(
       `INSERT INTO ai_policy_config (company_id, ai_enabled, max_requests_per_hour)
        VALUES ($1, false, 60)
        ON CONFLICT (company_id) DO NOTHING`,
-      [companyId]
+      [companyId],
     );
     const retry = await db.query<AiPolicyConfigRow>(
       `SELECT * FROM ai_policy_config WHERE company_id = $1`,
-      [companyId]
+      [companyId],
     );
     return retry.rows[0]!;
   }
@@ -77,7 +213,7 @@ export async function updateAiPolicyConfig(
   db: SqlExecutor,
   companyId: string,
   actorId: string,
-  aiEnabled: boolean
+  aiEnabled: boolean,
 ): Promise<AiPolicyConfigRow> {
   const current = await getAiPolicyConfig(db, companyId);
   const res = await db.query<AiPolicyConfigRow>(
@@ -88,7 +224,7 @@ export async function updateAiPolicyConfig(
          updated_at = now()
      WHERE company_id = $1
      RETURNING *`,
-    [companyId, aiEnabled, actorId]
+    [companyId, aiEnabled, actorId],
   );
 
   await appendAuditLog(db, {
@@ -118,7 +254,7 @@ export async function logAiEgressAudit(
     redactionCount: number;
     fallbackReason?: string;
     promptHash: string;
-  }
+  },
 ): Promise<AiEgressAuditRow> {
   const res = await db.query<AiEgressAuditRow>(
     `INSERT INTO ai_egress_audit (
@@ -137,7 +273,7 @@ export async function logAiEgressAudit(
       params.redactionCount,
       params.fallbackReason || null,
       params.promptHash,
-    ]
+    ],
   );
   return res.rows[0]!;
 }
@@ -154,12 +290,12 @@ export async function createNarrativeCommentary(
     disclosure: string;
     sentencesJson: unknown;
     citationCoveragePct: string;
-  }
+  },
 ): Promise<NarrativeCommentaryRow> {
   const maxRes = await db.query<{ max_v: number | null }>(
     `SELECT MAX(version_no) as max_v FROM narrative_commentary
      WHERE company_id = $1 AND period_id = $2 AND statement_line_key = $3`,
-    [companyId, params.periodId, params.statementLineKey]
+    [companyId, params.periodId, params.statementLineKey],
   );
   const nextVersion = (maxRes.rows[0]?.max_v || 0) + 1;
 
@@ -180,7 +316,7 @@ export async function createNarrativeCommentary(
       JSON.stringify(params.sentencesJson),
       params.citationCoveragePct,
       actorId,
-    ]
+    ],
   );
 
   const inserted = res.rows[0]!;
@@ -203,13 +339,13 @@ export async function getNarrativeCommentaries(
   db: SqlExecutor,
   companyId: string,
   periodId: string,
-  statementLineKey: string
+  statementLineKey: string,
 ): Promise<readonly NarrativeCommentaryRow[]> {
   const res = await db.query<NarrativeCommentaryRow>(
     `SELECT * FROM narrative_commentary
      WHERE company_id = $1 AND period_id = $2 AND statement_line_key = $3
      ORDER BY version_no DESC`,
-    [companyId, periodId, statementLineKey]
+    [companyId, periodId, statementLineKey],
   );
   return res.rows;
 }
@@ -220,11 +356,12 @@ export async function transitionNarrativeStatus(
   actorId: string,
   commentaryId: string,
   targetStatus: NarrativeStatus,
-  role: 'owner' | 'editor' | 'reviewer' | 'viewer'
+  role: 'owner' | 'editor' | 'reviewer' | 'viewer',
+  editedText?: string,
 ): Promise<NarrativeCommentaryRow> {
   const curRes = await db.query<NarrativeCommentaryRow>(
     `SELECT * FROM narrative_commentary WHERE company_id = $1 AND id = $2`,
-    [companyId, commentaryId]
+    [companyId, commentaryId],
   );
   if (curRes.rows.length === 0) {
     throw new AppError('NOT_FOUND', { userMessage: 'Commentary not found' });
@@ -234,9 +371,64 @@ export async function transitionNarrativeStatus(
   const transitionRes = canTransitionNarrativeStatus(current.status, targetStatus, role);
 
   if (!transitionRes.allowed) {
+    if (transitionRes.reason === 'MODEL_VERSION_LOCKED') {
+      throw new AppError('MODEL_VERSION_LOCKED', {
+        userMessage: 'This commentary version is locked and immutable.',
+      });
+    }
+    if (
+      transitionRes.reason === 'VIEWER_CANNOT_MUTATE' ||
+      transitionRes.reason === 'EDITOR_CANNOT_APPROVE' ||
+      transitionRes.reason === 'ONLY_OWNER_CAN_LOCK'
+    ) {
+      throw new AppError('TENANT_FORBIDDEN', {
+        userMessage: `Role "${role}" cannot transition commentary from ${current.status} to ${targetStatus}.`,
+      });
+    }
     throw new AppError('VALIDATION_FAILED', {
       userMessage: `Cannot transition commentary status from ${current.status} to ${targetStatus} as ${role}: ${transitionRes.reason}`,
     });
+  }
+
+  // NAR1/NAR4: Human edits create a new immutable version row rather than overwriting prior drafts.
+  if (targetStatus === 'human_edited') {
+    const existingSentences = Array.isArray(current.sentences_json) ? current.sentences_json : [];
+    let nextSentences = existingSentences;
+    if (editedText !== undefined && editedText.trim().length > 0) {
+      const inlineCitations = Array.from(
+        new Set(
+          Array.from(editedText.matchAll(/\[cite:([^\]]+)\]/g))
+            .map((m) => m[1]?.trim() ?? '')
+            .filter((k) => k.length > 0),
+        ),
+      );
+      const fallbackCitations =
+        existingSentences.length > 0 &&
+        existingSentences[0] &&
+        typeof existingSentences[0] === 'object' &&
+        Array.isArray((existingSentences[0] as { citationKeys?: unknown }).citationKeys)
+          ? ((existingSentences[0] as { citationKeys: unknown[] }).citationKeys.filter(
+              (c): c is string => typeof c === 'string',
+            ))
+          : [];
+      nextSentences = [
+        {
+          text: editedText.trim(),
+          citationKeys: inlineCitations.length > 0 ? inlineCitations : fallbackCitations,
+        },
+      ];
+    }
+
+    const inserted = await createNarrativeCommentary(db, companyId, actorId, {
+      periodId: current.period_id,
+      statementLineKey: current.statement_line_key,
+      status: 'human_edited',
+      provenance: 'human_edited',
+      disclosure: current.disclosure,
+      sentencesJson: nextSentences,
+      citationCoveragePct: current.citation_coverage_pct,
+    });
+    return inserted;
   }
 
   const isApprovedOrLocked = targetStatus === 'approved' || targetStatus === 'locked';
@@ -248,7 +440,7 @@ export async function transitionNarrativeStatus(
          approved_at = CASE WHEN $4 = true THEN now() ELSE approved_at END
      WHERE company_id = $1 AND id = $2
      RETURNING *`,
-    [companyId, commentaryId, targetStatus, isApprovedOrLocked, actorId]
+    [companyId, commentaryId, targetStatus, isApprovedOrLocked, actorId],
   );
 
   const updated = res.rows[0]!;
@@ -259,8 +451,8 @@ export async function transitionNarrativeStatus(
     action: 'ai.commentary.transition',
     targetTable: 'narrative_commentary',
     targetId: commentaryId,
-    oldPayload: { status: current.status },
-    newPayload: { status: targetStatus },
+    oldPayload: { status: current.status, versionNo: current.version_no },
+    newPayload: { status: targetStatus, versionNo: updated.version_no },
     occurredAt: new Date().toISOString(),
   });
 
@@ -270,14 +462,14 @@ export async function transitionNarrativeStatus(
 export async function getApprovedCommentaries(
   db: SqlExecutor,
   companyId: string,
-  periodId: string
+  periodId: string,
 ): Promise<readonly NarrativeCommentaryRow[]> {
   const res = await db.query<NarrativeCommentaryRow>(
     `SELECT DISTINCT ON (statement_line_key) *
      FROM narrative_commentary
      WHERE company_id = $1 AND period_id = $2 AND status IN ('approved', 'locked')
      ORDER BY statement_line_key, version_no DESC`,
-    [companyId, periodId]
+    [companyId, periodId],
   );
   return res.rows;
 }

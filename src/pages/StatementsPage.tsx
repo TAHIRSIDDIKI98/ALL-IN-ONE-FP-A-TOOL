@@ -10,8 +10,19 @@ import type { FluxAnalysisResponse, PvmBridgeResponse } from '../../shared/varia
 import type { DashboardReportTemplateId, DashboardSummaryResponse } from '../../shared/dashboards.js';
 import { DashboardsPanel } from '../components/DashboardsPanel.js';
 import { ConsolidationPanel } from '../components/ConsolidationPanel.js';
+import { AiIntelligencePanel } from '../components/AiIntelligencePanel.js';
+import { CapexPanel } from '../components/CapexPanel.js';
+import { TreasuryPanel } from '../components/TreasuryPanel.js';
 import { FluxPvmPanel } from '../components/FluxPvmPanel.js';
-import { EmptyState, ErrorState, LoadingState, PartialBanner } from '../components/StateFrame.js';
+import { ProfitabilityPanel } from '../components/ProfitabilityPanel.js';
+import {
+  EmptyState,
+  ErrorState,
+  InlineEmptyState,
+  InlineErrorState,
+  LoadingState,
+  PartialBanner,
+} from '../components/StateFrame.js';
 import {
   buildPvmBridgeItemsPayload,
   createEmptyPvmItemDraft,
@@ -20,7 +31,7 @@ import {
 import { useWorkspaceStore } from '../state/workspaceStore.js';
 import type { SpinePageProps } from './SignInPage.js';
 
-type StatementTab = 'pl' | 'bs' | 'cf' | 'bva' | 'flux' | 'dashboards' | 'consolidation';
+type StatementTab = 'pl' | 'bs' | 'cf' | 'bva' | 'flux' | 'dashboards' | 'consolidation' | 'ai' | 'capex' | 'treasury';
 
 interface StatementLine {
   readonly label: string;
@@ -78,7 +89,10 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
       param === 'bva' ||
       param === 'flux' ||
       param === 'dashboards' ||
-      param === 'consolidation'
+      param === 'consolidation' ||
+      param === 'ai' ||
+      param === 'capex' ||
+      param === 'treasury'
     ) {
       return param;
     }
@@ -310,13 +324,29 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
     }
   };
 
+  const handleSelectCitation = (citationKey: string): void => {
+    const periodMatch = /:([P]\d{2})$/.exec(citationKey);
+    if (periodMatch?.[1] !== undefined) {
+      setPeriod(periodMatch[1]);
+    }
+    if (citationKey.includes('bs.')) {
+      selectTab('bs');
+    } else if (citationKey.includes('cf.')) {
+      selectTab('cf');
+    } else if (citationKey.includes('bva')) {
+      selectTab('bva');
+    } else {
+      selectTab('pl');
+    }
+  };
+
   const navigate = (path: SpineRoutePath): void => onNavigate(path);
 
-  if (forcedState === 'loading' || (activeTab !== 'consolidation' && loadState === 'loading')) {
+  if (forcedState === 'loading') {
     return <LoadingState label="Loading articulating statements from the server..." />;
   }
 
-  if (forcedState === 'error' || (activeTab !== 'consolidation' && loadState === 'error')) {
+  if (forcedState === 'error') {
     return (
       <ErrorState
         title="Financial Statements"
@@ -339,18 +369,6 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
     );
   }
 
-  if (activeTab !== 'consolidation' && payload === null) {
-    return (
-      <EmptyState
-        title="Financial Statements"
-        disclosure="Committed GL ledger postings are required to compute articulating Income Statement, Balance Sheet, and Cash Flow views."
-        ctaLabel="Import Ledger Data"
-        ctaPath="/import"
-        onNavigate={navigate}
-      />
-    );
-  }
-
   const lines =
     payload === null
       ? []
@@ -364,18 +382,18 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
 
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-6 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold text-slate-900">Financial Statements</h1>
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <label htmlFor="statement-period" className="block text-xs font-medium text-slate-600">
-              Year-to-date through
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-semibold text-slate-900">Financial Statements</h1>
+          <div className="flex items-center gap-2">
+            <label htmlFor="statement-period" className="text-xs font-medium text-slate-600">
+              YTD through
             </label>
             <select
               id="statement-period"
               value={period}
               onChange={(e) => setPeriod(e.target.value)}
-              className="mt-1 rounded border border-slate-300 px-3 py-1.5 text-sm"
+              className="rounded border border-slate-300 px-2.5 py-1 text-xs font-mono"
             >
               {Array.from({ length: Math.max(company?.periodCount ?? 12, 1) }, (_, index) => {
                 const code = `P${String(index + 1).padStart(2, '0')}`;
@@ -387,34 +405,37 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
               })}
             </select>
           </div>
-          <div role="tablist" aria-label="Statement Views" className="flex flex-wrap gap-2">
-            {(
-              [
-                { id: 'pl', label: 'P&L' },
-                { id: 'bs', label: 'Balance Sheet' },
-                { id: 'cf', label: 'Cash Flow' },
-                { id: 'bva', label: 'BvA View' },
-                { id: 'flux', label: 'Flux & PVM' },
-                { id: 'dashboards', label: 'Dashboards & KPIs' },
-                { id: 'consolidation', label: 'Consolidation' },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === t.id}
-                onClick={() => selectTab(t.id)}
-                className={`rounded px-3 py-1.5 text-sm font-medium ${
-                  activeTab === t.id
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+        </div>
+        <div role="tablist" aria-label="Statement Views" className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
+          {(
+            [
+              { id: 'pl', label: 'P&L' },
+              { id: 'bs', label: 'Balance Sheet' },
+              { id: 'cf', label: 'Cash Flow' },
+              { id: 'bva', label: 'BvA View' },
+              { id: 'flux', label: 'Flux & PVM' },
+              { id: 'dashboards', label: 'Dashboards & KPIs' },
+              { id: 'consolidation', label: 'Consolidation' },
+              { id: 'ai', label: 'AI & Commentary' },
+              { id: 'capex', label: 'CapEx & Depreciation' },
+              { id: 'treasury', label: 'Treasury & Runway' },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === t.id}
+              onClick={() => selectTab(t.id)}
+              className={`rounded px-2.5 py-1.5 text-xs font-medium ${
+                activeTab === t.id
+                  ? 'bg-slate-900 text-white'
+                  : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -437,8 +458,33 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
           periodCode={period}
           fiscalYear={payload?.range.fiscalYear ?? 2026}
         />
+      ) : activeTab === 'ai' ? (
+        <AiIntelligencePanel
+          companyId={companyId}
+          authToken={authToken}
+          periodCode={period}
+          onSelectCitation={handleSelectCitation}
+          onOpenImport={() => navigate('/import')}
+        />
+      ) : activeTab === 'capex' ? (
+        <CapexPanel
+          companyId={companyId}
+          authToken={authToken}
+          periodCode={period}
+          onOpenImport={() => navigate('/import')}
+        />
+      ) : activeTab === 'treasury' ? (
+        <TreasuryPanel
+          companyId={companyId}
+          authToken={authToken}
+          onOpenImport={() => navigate('/import')}
+          onSelectCashCitation={() => selectTab('bs')}
+        />
       ) : activeTab === 'dashboards' ? (
         <DashboardsPanel
+          companyId={companyId}
+          authToken={authToken}
+          periodCode={period}
           dashboard={dashboard}
           loadState={dashboardState}
           loadError={dashboardError}
@@ -446,6 +492,7 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
           onChangeTemplate={setDashboardTemplate}
           onRetry={() => setReloadKey((key) => key + 1)}
           onOpenImport={() => navigate('/import')}
+          onSaasCohortsUpdated={() => setReloadKey((key) => key + 1)}
         />
       ) : activeTab === 'flux' ? (
         <FluxPvmPanel
@@ -492,13 +539,20 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
             </button>
           </div>
         ) : bva === null || !bva.hasPlan ? (
-          <EmptyState
-            title="Budget vs Actual"
-            disclosure="No budget plan version has been imported for this company yet, so there is nothing honest to compare against actuals."
-            ctaLabel="Open Import Wizard"
-            ctaPath="/import"
-            onNavigate={navigate}
-          />
+          <div className="space-y-4">
+            <InlineEmptyState
+              disclosure="No budget plan version has been imported for this company yet, so there is nothing honest to compare against actuals."
+              ctaLabel="Open Import Wizard"
+              onAction={() => navigate('/import')}
+            />
+            <ProfitabilityPanel
+              companyId={companyId}
+              authToken={authToken}
+              periodCode={period}
+              fiscalYear={payload?.range.fiscalYear ?? 2026}
+              onOpenImport={() => navigate('/import')}
+            />
+          </div>
         ) : (
           <div className="space-y-3">
             <p className="text-xs text-slate-600">
@@ -590,8 +644,29 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
                 </div>
               ))}
             </dl>
+            <ProfitabilityPanel
+              companyId={companyId}
+              authToken={authToken}
+              periodCode={period}
+              fiscalYear={bva.fiscalYear}
+              onOpenImport={() => navigate('/import')}
+            />
           </div>
         )
+      ) : loadState === 'loading' ? (
+        <LoadingState label="Loading articulating statements from the server..." />
+      ) : loadState === 'error' ? (
+        <InlineErrorState
+          code={loadError?.code ?? 'STATEMENT_TIE_OUT_FAILED'}
+          message={loadError?.message ?? 'Unable to reconcile financial statements against the ledger.'}
+          onRetry={() => setReloadKey((key) => key + 1)}
+        />
+      ) : payload === null ? (
+        <InlineEmptyState
+          disclosure="Committed GL ledger postings are required to compute articulating Income Statement, Balance Sheet, and Cash Flow views."
+          ctaLabel="Import Ledger Data"
+          onAction={() => navigate('/import')}
+        />
       ) : (
         <div className="overflow-x-auto rounded border border-slate-200">
           <table className="min-w-full divide-y divide-slate-200 text-sm">
@@ -618,7 +693,11 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
         </div>
       )}
 
-      {payload !== null && activeTab !== 'consolidation' && (
+      {payload !== null &&
+        activeTab !== 'consolidation' &&
+        activeTab !== 'ai' &&
+        activeTab !== 'capex' &&
+        activeTab !== 'treasury' && (
         <div className="rounded border border-slate-200 bg-slate-50 p-3">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
             Articulation checks (A1–A5)

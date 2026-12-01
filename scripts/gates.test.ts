@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkOrWriteUserGuide } from './generate-docs.mjs';
+import { checkOrWriteWorkPlan } from './generate-work-plan.mjs';
 import { runWorkIntegrityCheck } from './work-integrity.mjs';
 
 const tempDirs: string[] = [];
@@ -49,26 +50,36 @@ afterEach(() => {
   }
 });
 
-describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', () => {
-  it('core-purity fails on node:fs import or `any` in /core and passes on pure Decimal code', () => {
-    const ws = makeTempWorkspace();
-    mkdirSync(join(ws, 'core'), { recursive: true });
-    writeFileSync(
-      join(ws, 'core', 'bad.ts'),
-      `import { readFileSync } from 'node:fs';\nexport const leak: any = readFileSync;\n`,
-    );
-    const red = runGate('scripts/core-purity.mjs', ws);
-    expect(red.status).toBe(1);
-    expect(red.stderr).toContain('forbidden import in /core: "node:fs"');
-    expect(red.stderr).toContain('banned `any` type in /core');
+async function withTempWorkspace<T>(fn: (dir: string) => Promise<T> | T): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), 'onefpa-gate-test-'));
+  try {
+    return await fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
-    rmSync(join(ws, 'core', 'bad.ts'));
-    writeFileSync(
-      join(ws, 'core', 'good.ts'),
-      `import Decimal from 'decimal.js';\nexport const zero = new Decimal('0');\n`,
-    );
-    const green = runGate('scripts/core-purity.mjs', ws);
-    expect(green.status).toBe(0);
+describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', () => {
+  it.concurrent('core-purity fails on node:fs import or `any` in /core and passes on pure Decimal code', async () => {
+    await withTempWorkspace(async (ws) => {
+      mkdirSync(join(ws, 'core'), { recursive: true });
+      writeFileSync(
+        join(ws, 'core', 'bad.ts'),
+        `import { readFileSync } from 'node:fs';\nexport const leak: any = readFileSync;\n`,
+      );
+      const red = await runGateAsync('scripts/core-purity.mjs', ws);
+      expect(red.status).toBe(1);
+      expect(red.stderr).toContain('forbidden import in /core: "node:fs"');
+      expect(red.stderr).toContain('banned `any` type in /core');
+
+      rmSync(join(ws, 'core', 'bad.ts'));
+      writeFileSync(
+        join(ws, 'core', 'good.ts'),
+        `import Decimal from 'decimal.js';\nexport const zero = new Decimal('0');\n`,
+      );
+      const green = await runGateAsync('scripts/core-purity.mjs', ws);
+      expect(green.status).toBe(0);
+    });
   });
 
   it('verify log digest surfaces the failing gate before passing gates', () => {
@@ -96,188 +107,204 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
     expect(digest.stdout).toContain('renders the page');
   });
 
-  it('P01 money-ast fails on raw float arithmetic, Math.abs, Number(), and .toFixed() on money', async () => {
-    const ws = makeTempWorkspace();
-    mkdirSync(join(ws, 'core', 'statements'), { recursive: true });
-    writeFileSync(
-      join(ws, 'core', 'statements', 'bad.ts'),
-      [
-        'export function badCalc(revenueAmount: number, expenseAmount: number) {',
-        '  const netIncome = revenueAmount - expenseAmount;',
-        '  const flipped = Math.abs(netIncome);',
-        '  const coerced = Number(revenueAmount);',
-        '  return flipped.toFixed(2) + String(coerced);',
-        '}',
-      ].join('\n'),
-    );
-    const [red, cleanRepo] = await Promise.all([
-      runGateAsync('scripts/money-ast.mjs', ws),
-      runGateAsync('scripts/money-ast.mjs', process.cwd()),
-    ]);
-    expect(red.status).toBe(1);
-    expect(red.stderr).toContain('arithmetic -');
-    expect(red.stderr).toContain('math-abs-banned');
-    expect(red.stderr).toContain('float-coercion');
-    expect(cleanRepo.status).toBe(0);
+  it.concurrent('P01 money-ast fails on raw float arithmetic, Math.abs, Number(), and .toFixed() on money', async () => {
+    await withTempWorkspace(async (ws) => {
+      mkdirSync(join(ws, 'core', 'statements'), { recursive: true });
+      writeFileSync(
+        join(ws, 'core', 'statements', 'bad.ts'),
+        [
+          'export function badCalc(revenueAmount: number, expenseAmount: number) {',
+          '  const netIncome = revenueAmount - expenseAmount;',
+          '  const flipped = Math.abs(netIncome);',
+          '  const coerced = Number(revenueAmount);',
+          '  return flipped.toFixed(2) + String(coerced);',
+          '}',
+        ].join('\n'),
+      );
+      const [red, cleanRepo] = await Promise.all([
+        runGateAsync('scripts/money-ast.mjs', ws),
+        runGateAsync('scripts/money-ast.mjs', process.cwd()),
+      ]);
+      expect(red.status).toBe(1);
+      expect(red.stderr).toContain('arithmetic -');
+      expect(red.stderr).toContain('math-abs-banned');
+      expect(red.stderr).toContain('float-coercion');
+      expect(cleanRepo.status).toBe(0);
+    });
   });
 
-  it('P02 tautology fails on constant tautology and self-recomputing engine expectations', async () => {
-    const ws = makeTempWorkspace();
-    mkdirSync(join(ws, 'core'), { recursive: true });
-    // Build test content via charCode/concat so our own gate test file does not match literal tautology regex
-    const fnCall = String.fromCharCode(101, 120, 112, 101, 99, 116);
-    const constTaut = `${fnCall}(true).toBe(true);`;
-    const selfRecompute = `${fnCall}(computeVariance(100, 80)).toEqual(computeVariance(100, 80));`;
-    writeFileSync(
-      join(ws, 'core', 'planted.test.ts'),
-      `function computeVariance(a: number, b: number) { return a - b; }\n${constTaut}\n${selfRecompute}\n`,
-    );
+  it.concurrent('P02 tautology fails on constant tautology and self-recomputing engine expectations', async () => {
+    await withTempWorkspace(async (ws) => {
+      mkdirSync(join(ws, 'core'), { recursive: true });
+      // Build test content via charCode/concat so our own gate test file does not match literal tautology regex
+      const fnCall = String.fromCharCode(101, 120, 112, 101, 99, 116);
+      const constTaut = `${fnCall}(true).toBe(true);`;
+      const selfRecompute = `${fnCall}(computeVariance(100, 80)).toEqual(computeVariance(100, 80));`;
+      writeFileSync(
+        join(ws, 'core', 'planted.test.ts'),
+        `function computeVariance(a: number, b: number) { return a - b; }\n${constTaut}\n${selfRecompute}\n`,
+      );
 
-    const [red, cleanRepo] = await Promise.all([
-      runGateAsync('scripts/tautology.mjs', ws),
-      runGateAsync('scripts/tautology.mjs', process.cwd()),
-    ]);
-    expect(red.status).toBe(1);
-    expect(red.stderr).toContain('self-recomputing assertion');
-    expect(cleanRepo.status).toBe(0);
+      const [red, cleanRepo] = await Promise.all([
+        runGateAsync('scripts/tautology.mjs', ws),
+        runGateAsync('scripts/tautology.mjs', process.cwd()),
+      ]);
+      expect(red.status).toBe(1);
+      expect(red.stderr).toContain('self-recomputing assertion');
+      expect(cleanRepo.status).toBe(0);
+    });
   });
 
-  it('P03 fabrication fails on hardcoded currency KPI, coming-soon chrome, and banned seed names', async () => {
-    const ws = makeTempWorkspace();
-    mkdirSync(join(ws, 'src', 'pages'), { recursive: true });
-    const fakeDollar = '$' + '12.4M';
-    const comingSoon = 'Coming' + ' soon';
-    writeFileSync(
-      join(ws, 'src', 'pages', 'FakeBoard.tsx'),
-      `export const kpi = { revenue: '${fakeDollar}' };\nexport const label = '${comingSoon}';\n`,
-    );
-    const [red, cleanRepo] = await Promise.all([
-      runGateAsync('scripts/fabrication.mjs', ws),
-      runGateAsync('scripts/fabrication.mjs', process.cwd()),
-    ]);
-    expect(red.status).toBe(1);
-    expect(red.stderr).toContain('currency-literal');
-    expect(red.stderr).toContain('coming-soon-chrome');
-    expect(cleanRepo.status).toBe(0);
+  it.concurrent('P03 fabrication fails on hardcoded currency KPI, coming-soon chrome, and banned seed names', async () => {
+    await withTempWorkspace(async (ws) => {
+      mkdirSync(join(ws, 'src', 'pages'), { recursive: true });
+      const fakeDollar = '$' + '12.4M';
+      const comingSoon = 'Coming' + ' soon';
+      writeFileSync(
+        join(ws, 'src', 'pages', 'FakeBoard.tsx'),
+        `export const kpi = { revenue: '${fakeDollar}' };\nexport const label = '${comingSoon}';\n`,
+      );
+      const [red, cleanRepo] = await Promise.all([
+        runGateAsync('scripts/fabrication.mjs', ws),
+        runGateAsync('scripts/fabrication.mjs', process.cwd()),
+      ]);
+      expect(red.status).toBe(1);
+      expect(red.stderr).toContain('currency-literal');
+      expect(red.stderr).toContain('coming-soon-chrome');
+      expect(cleanRepo.status).toBe(0);
+    });
   });
 
-  it('P04 readme-claims fails on planted "Feature Complete v1.0.0-rc2" claim', () => {
-    const ws = makeTempWorkspace();
-    writeFileSync(join(ws, 'TASKBOARD.md'), '**Current Milestone**: `M0 FOUNDATION`\n');
-    writeFileSync(join(ws, 'README.md'), '# OneFP&A\nStatus: Feature Complete v1.0.0-rc2 (M0)\n');
-    const red = runGate('scripts/readme-claims.mjs', ws);
-    expect(red.status).toBe(1);
-    expect(red.stderr).toContain('Feature Complete');
-
-    const cleanRepo = runGate('scripts/readme-claims.mjs', process.cwd());
-    expect(cleanRepo.status).toBe(0);
+  it.concurrent('P04 readme-claims fails on planted "Feature Complete v1.0.0-rc2" claim', async () => {
+    await withTempWorkspace(async (ws) => {
+      writeFileSync(join(ws, 'TASKBOARD.md'), '**Current Milestone**: `M0 FOUNDATION`\n');
+      writeFileSync(join(ws, 'README.md'), '# OneFP&A\nStatus: Feature Complete v1.0.0-rc2 (M0)\n');
+      const [red, cleanRepo] = await Promise.all([
+        runGateAsync('scripts/readme-claims.mjs', ws),
+        runGateAsync('scripts/readme-claims.mjs', process.cwd()),
+      ]);
+      expect(red.status).toBe(1);
+      expect(red.stderr).toContain('Feature Complete');
+      expect(cleanRepo.status).toBe(0);
+    });
   });
 
-  it('secret-scan fails on committed .env or leaked GEMINI_API_KEY in client src/', () => {
-    const ws = makeTempWorkspace();
-    mkdirSync(join(ws, 'src'), { recursive: true });
-    writeFileSync(join(ws, '.env.example'), 'PORT=3001\n');
-    writeFileSync(join(ws, '.gitignore'), '.env\n');
-    const keyName = 'GEMINI_' + 'API_KEY';
-    writeFileSync(join(ws, 'src', 'leak.ts'), `export const k = process.env.${keyName};\n`);
+  it.concurrent('secret-scan fails on committed .env or leaked GEMINI_API_KEY in client src/', async () => {
+    await withTempWorkspace(async (ws) => {
+      mkdirSync(join(ws, 'src'), { recursive: true });
+      writeFileSync(join(ws, '.env.example'), 'PORT=3001\n');
+      writeFileSync(join(ws, '.gitignore'), '.env\n');
+      const keyName = 'GEMINI_' + 'API_KEY';
+      writeFileSync(join(ws, 'src', 'leak.ts'), `export const k = process.env.${keyName};\n`);
 
-    const red = runGate('scripts/secret-scan.mjs', ws);
-    expect(red.status).toBe(1);
-    expect(red.stderr).toContain('server-only secret identifier');
-
-    const cleanRepo = runGate('scripts/secret-scan.mjs', process.cwd());
-    expect(cleanRepo.status).toBe(0);
+      const [red, cleanRepo] = await Promise.all([
+        runGateAsync('scripts/secret-scan.mjs', ws),
+        runGateAsync('scripts/secret-scan.mjs', process.cwd()),
+      ]);
+      expect(red.status).toBe(1);
+      expect(red.stderr).toContain('server-only secret identifier');
+      expect(cleanRepo.status).toBe(0);
+    });
   });
 
-  it('no-native-deps fails on bcrypt / caret version range and passes on clean repo', () => {
-    const ws = makeTempWorkspace();
-    writeFileSync(
-      join(ws, 'package.json'),
-      JSON.stringify({ dependencies: { bcrypt: '^5.1.0' } }),
-    );
-    writeFileSync(join(ws, 'package-lock.json'), JSON.stringify({ packages: {} }));
-    const red = runGate('scripts/no-native-deps.mjs', ws);
-    expect(red.status).toBe(1);
-    expect(red.stderr).toContain('bcrypt');
-
-    const cleanRepo = runGate('scripts/no-native-deps.mjs', process.cwd());
-    expect(cleanRepo.status).toBe(0);
+  it.concurrent('no-native-deps fails on bcrypt / caret version range and passes on clean repo', async () => {
+    await withTempWorkspace(async (ws) => {
+      writeFileSync(
+        join(ws, 'package.json'),
+        JSON.stringify({ dependencies: { bcrypt: '^5.1.0' } }),
+      );
+      writeFileSync(join(ws, 'package-lock.json'), JSON.stringify({ packages: {} }));
+      const [red, cleanRepo] = await Promise.all([
+        runGateAsync('scripts/no-native-deps.mjs', ws),
+        runGateAsync('scripts/no-native-deps.mjs', process.cwd()),
+      ]);
+      expect(red.status).toBe(1);
+      expect(red.stderr).toContain('bcrypt');
+      expect(cleanRepo.status).toBe(0);
+    });
   });
 
-  it('schema-scope fails on unapproved M2/M3 table or float8 column', () => {
-    const ws = makeTempWorkspace();
-    mkdirSync(join(ws, 'db', 'migrations'), { recursive: true });
-    writeFileSync(
-      join(ws, 'db', 'migrations', '0001_bad.sql'),
-      'CREATE TABLE employee (id uuid PRIMARY KEY, salary float8);\n',
-    );
-    const red = runGate('scripts/schema-scope.mjs', ws);
-    expect(red.status).toBe(1);
-    expect(red.stderr).toContain('unapproved table "employee"');
-    expect(red.stderr).toContain('floating-point SQL column type');
+  it.concurrent('schema-scope fails on unapproved M2/M3 table or float8 column', async () => {
+    await withTempWorkspace(async (ws) => {
+      mkdirSync(join(ws, 'db', 'migrations'), { recursive: true });
+      writeFileSync(
+        join(ws, 'db', 'migrations', '0001_bad.sql'),
+        'CREATE TABLE employee (id uuid PRIMARY KEY, salary float8);\n',
+      );
+      const red = await runGateAsync('scripts/schema-scope.mjs', ws);
+      expect(red.status).toBe(1);
+      expect(red.stderr).toContain('unapproved table "employee"');
+      expect(red.stderr).toContain('floating-point SQL column type');
+    });
   });
 
-  it('GOV1-GOV3 / VER1 / VER3 constitution-check fails on dangling § reference or missing ADR and passes on clean repo', () => {
-    const ws = makeTempWorkspace();
-    writeFileSync(
-      join(ws, 'MASTER_PROMPT.md'),
-      '> Version 1.3\nMASTER PROMPT CHANGELOG (DEC-004)\n## PART 1 / 13\n### 1.1 Intro\nSee §99.99 for missing ref.\n',
-    );
-    writeFileSync(join(ws, 'TASKBOARD.md'), 'DEC-004\n');
-    writeFileSync(join(ws, 'package.json'), JSON.stringify({ version: '0.1.0' }));
-    writeFileSync(join(ws, 'CHANGELOG.md'), '## [0.1.0]\n');
+  it.concurrent('GOV1-GOV3 / VER1 / VER3 constitution-check fails on dangling § reference or missing ADR and passes on clean repo', async () => {
+    await withTempWorkspace(async (ws) => {
+      writeFileSync(
+        join(ws, 'MASTER_PROMPT.md'),
+        '> Version 1.3\nMASTER PROMPT CHANGELOG (DEC-004)\n## PART 1 / 13\n### 1.1 Intro\nSee §99.99 for missing ref.\n',
+      );
+      writeFileSync(join(ws, 'TASKBOARD.md'), 'DEC-004\n');
+      writeFileSync(join(ws, 'package.json'), JSON.stringify({ version: '0.1.0' }));
+      writeFileSync(join(ws, 'CHANGELOG.md'), '## [0.1.0]\n');
 
-    const red = runGate('scripts/constitution-check.mjs', ws);
-    expect(red.status).toBe(1);
-    expect(red.stderr).toContain('Dangling section reference §99.99');
-
-    const cleanRepo = runGate('scripts/constitution-check.mjs', process.cwd());
-    expect(cleanRepo.status).toBe(0);
+      const [red, cleanRepo] = await Promise.all([
+        runGateAsync('scripts/constitution-check.mjs', ws),
+        runGateAsync('scripts/constitution-check.mjs', process.cwd()),
+      ]);
+      expect(red.status).toBe(1);
+      expect(red.stderr).toContain('Dangling section reference §99.99');
+      expect(cleanRepo.status).toBe(0);
+    });
   });
 
-  it('WI-0047A GOV2 constitution-check enforces PART 14 heading, zero dangling §14.x refs, and DEC-025 linkage', () => {
-    const ws = makeTempWorkspace();
-    const parts1To13 = Array.from({ length: 13 }, (_, idx) => `## PART ${idx + 1} / 14\n### ${idx + 1}.1 Section\n`).join('\n');
-    writeFileSync(
-      join(ws, 'MASTER_PROMPT.md'),
-      `> Version 1.4\nMASTER PROMPT CHANGELOG (DEC-025)\n${parts1To13}\nSee §14.99 for missing section.\n`,
-    );
-    writeFileSync(join(ws, 'TASKBOARD.md'), 'DEC-025\n');
-    writeFileSync(join(ws, 'package.json'), JSON.stringify({ version: '0.1.0' }));
-    writeFileSync(join(ws, 'CHANGELOG.md'), '## [0.1.0]\n');
-    mkdirSync(join(ws, 'docs', 'adr'), { recursive: true });
-    writeFileSync(
-      join(ws, 'docs', 'adr', '0004-planner-executor-model-split.md'),
-      '# ADR-0004\n## Context\nx\n## Decision\ny\n## Consequences\nz\n',
-    );
+  it.concurrent('WI-0047A GOV2 constitution-check enforces PART 14 heading, zero dangling §14.x refs, and DEC-025 linkage', async () => {
+    await withTempWorkspace(async (ws) => {
+      const parts1To13 = Array.from({ length: 13 }, (_, idx) => `## PART ${idx + 1} / 14\n### ${idx + 1}.1 Section\n`).join('\n');
+      writeFileSync(
+        join(ws, 'MASTER_PROMPT.md'),
+        `> Version 1.4\nMASTER PROMPT CHANGELOG (DEC-025)\n${parts1To13}\nSee §14.99 for missing section.\n`,
+      );
+      writeFileSync(join(ws, 'TASKBOARD.md'), 'DEC-025\n');
+      writeFileSync(join(ws, 'package.json'), JSON.stringify({ version: '0.1.0' }));
+      writeFileSync(join(ws, 'CHANGELOG.md'), '## [0.1.0]\n');
+      mkdirSync(join(ws, 'docs', 'adr'), { recursive: true });
+      writeFileSync(
+        join(ws, 'docs', 'adr', '0004-planner-executor-model-split.md'),
+        '# ADR-0004\n## Context\nx\n## Decision\ny\n## Consequences\nz\n',
+      );
 
-    const red = runGate('scripts/constitution-check.mjs', ws);
-    expect(red.status).toBe(1);
-    expect(red.stderr).toContain('missing heading for PART 14');
-    expect(red.stderr).toContain('Dangling section reference §14.99');
-
-    const cleanRepo = runGate('scripts/constitution-check.mjs', process.cwd());
-    expect(cleanRepo.status).toBe(0);
-    expect(cleanRepo.stdout).toContain('constitution-check green');
+      const [red, cleanRepo] = await Promise.all([
+        runGateAsync('scripts/constitution-check.mjs', ws),
+        runGateAsync('scripts/constitution-check.mjs', process.cwd()),
+      ]);
+      expect(red.status).toBe(1);
+      expect(red.stderr).toContain('missing heading for PART 14');
+      expect(red.stderr).toContain('Dangling section reference §14.99');
+      expect(cleanRepo.status).toBe(0);
+      expect(cleanRepo.stdout).toContain('constitution-check green');
+    });
   });
 
-  it('LIC1-LIC3 license-check fails on disallowed AGPL-3.0 dependency and passes on clean repo', () => {
-    const ws = makeTempWorkspace();
-    writeFileSync(join(ws, 'LICENSE'), 'Proprietary\n');
-    writeFileSync(
-      join(ws, 'package-lock.json'),
-      JSON.stringify({
-        packages: {
-          'node_modules/copyleft-pkg': { version: '1.0.0', license: 'AGPL-3.0-only' },
-        },
-      }),
-    );
-    const red = runGate('scripts/license-check.mjs', ws);
-    expect(red.status).toBe(1);
-    expect(red.stderr).toContain('AGPL-3.0-only');
-
-    const cleanRepo = runGate('scripts/license-check.mjs', process.cwd());
-    expect(cleanRepo.status).toBe(0);
+  it.concurrent('LIC1-LIC3 license-check fails on disallowed AGPL-3.0 dependency and passes on clean repo', async () => {
+    await withTempWorkspace(async (ws) => {
+      writeFileSync(join(ws, 'LICENSE'), 'Proprietary\n');
+      writeFileSync(
+        join(ws, 'package-lock.json'),
+        JSON.stringify({
+          packages: {
+            'node_modules/copyleft-pkg': { version: '1.0.0', license: 'AGPL-3.0-only' },
+          },
+        }),
+      );
+      const [red, cleanRepo] = await Promise.all([
+        runGateAsync('scripts/license-check.mjs', ws),
+        runGateAsync('scripts/license-check.mjs', process.cwd()),
+      ]);
+      expect(red.status).toBe(1);
+      expect(red.stderr).toContain('AGPL-3.0-only');
+      expect(cleanRepo.status).toBe(0);
+    });
   });
 
   it('S-COMMIT enforces conventional subjects + WI citation after the recorded boundary and rejects a boundary that hides a violation', () => {
@@ -556,69 +583,105 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
     expect(runWorkIntegrityCheck(exRepo.ws).violations.join('\n')).toContain('must record a rationale');
   });
 
-  it('INT1-INT13 work-integrity fails on TODO placeholder, dead button, empty catch, console.log, assertionless test, cut-line breach, or missing attestation', async () => {
-    const ws = makeTempWorkspace();
-    mkdirSync(join(ws, 'src'), { recursive: true });
-    mkdirSync(join(ws, 'core', 'montecarlo'), { recursive: true });
+  it.concurrent('INT1-INT13 work-integrity fails on TODO placeholder, dead button, empty catch, console.(log|error|warn|debug), assertionless test, cut-line breach, or missing attestation', async () => {
+    await withTempWorkspace(async (ws) => {
+      mkdirSync(join(ws, 'src'), { recursive: true });
+      mkdirSync(join(ws, 'server'), { recursive: true });
+      mkdirSync(join(ws, 'core', 'montecarlo'), { recursive: true });
 
-    // Construct tokens dynamically so our test file stays clean
-    const todoWord = 'TO' + 'DO';
-    const consoleLog = 'console.' + 'log("leak")';
-    const emptyCatch = 'try { JSON.parse("{}"); } catch {}';
-    const deadBtn = 'export function Btn() { return <button>Dead</button>; }';
-    writeFileSync(
-      join(ws, 'src', 'Bad.tsx'),
-      `// ${todoWord}: finish\n${consoleLog};\n${emptyCatch}\n${deadBtn}\n`,
-    );
+      // Construct tokens dynamically so our test file stays clean
+      const todoWord = 'TO' + 'DO';
+      const consoleLog = 'console.' + 'log("leak")';
+      const consoleErr = 'console.' + 'error("secret leak")';
+      const consoleWarn = 'console.' + 'warn("test leak")';
+      const emptyCatch = 'try { JSON.parse("{}"); } catch {}';
+      const deadBtn = 'export function Btn() { return <button>Dead</button>; }';
+      writeFileSync(
+        join(ws, 'src', 'Bad.tsx'),
+        `// ${todoWord}: finish\n${consoleLog};\n${emptyCatch}\n${deadBtn}\n`,
+      );
+      writeFileSync(join(ws, 'server', 'leak.ts'), `export function leak() { ${consoleErr}; }\n`);
 
-    const testCall = 'i' + 't';
-    writeFileSync(join(ws, 'src', 'bad.test.ts'), `${testCall}('asserts nothing', () => { const x = 1 + 1; void x; });\n`);
-    writeFileSync(
-      join(ws, 'TASKBOARD.md'),
-      '## §Work Items\n| WI-9999 | M0 | x | — | §1 | 1. ok [x] | x | x | Y | VERIFIED | verified output tail here |\n## §Attestations\n',
-    );
+      const testCall = 'i' + 't';
+      writeFileSync(
+        join(ws, 'src', 'bad.test.ts'),
+        `${testCall}('asserts nothing', () => { ${consoleWarn}; const x = 1 + 1; void x; });\n`,
+      );
+      writeFileSync(
+        join(ws, 'TASKBOARD.md'),
+        '## §Work Items\n| WI-9999 | M0 | x | — | §1 | 1. ok [x] | x | x | Y | VERIFIED | verified output tail here |\n## §Attestations\n',
+      );
 
-    const [red, cleanRepo] = await Promise.all([
-      runGateAsync('scripts/work-integrity.mjs', ws),
-      runGateAsync('scripts/work-integrity.mjs', process.cwd()),
-    ]);
-    expect(red.status).toBe(1);
-    expect(red.stderr).toContain('S-PLACEHOLDER');
-    expect(red.stderr).toContain('S-DEBUG');
-    expect(red.stderr).toContain('S-SWALLOW');
-    expect(red.stderr).toContain('S-DEAD-CONTROL');
-    expect(red.stderr).toContain('S-TEST-INTEGRITY');
-    expect(red.stderr).toContain('S-CUTLINE');
-    expect(red.stderr).toContain('INT1: WI-9999');
-    expect(cleanRepo.status).toBe(0);
+      const [red, cleanRepo] = await Promise.all([
+        runGateAsync('scripts/work-integrity.mjs', ws),
+        runGateAsync('scripts/work-integrity.mjs', process.cwd()),
+      ]);
+      expect(red.status).toBe(1);
+      expect(red.stderr).toContain('S-PLACEHOLDER');
+      expect(red.stderr).toContain('S-DEBUG src/Bad.tsx:2 banned `console.log` in product code');
+      expect(red.stderr).toContain('S-DEBUG server/leak.ts:1 banned `console.error` in product code');
+      expect(red.stderr).toContain('S-DEBUG src/bad.test.ts:1 banned `console.warn` in test file');
+      expect(red.stderr).toContain('S-SWALLOW');
+      expect(red.stderr).toContain('S-DEAD-CONTROL');
+      expect(red.stderr).toContain('S-TEST-INTEGRITY');
+      expect(red.stderr).toContain('S-CUTLINE');
+      expect(red.stderr).toContain('INT1: WI-9999');
+      expect(cleanRepo.status).toBe(0);
+    });
   });
 
-  it('WI-0043 DOC2 docs-sync gate passes on repo and fails red on drifted user guide; TMP1 verifies timestamptz-only migrations', () => {
-    const cleanDocs = checkOrWriteUserGuide(process.cwd(), 'check');
-    expect(cleanDocs.ok).toBe(true);
-    expect(cleanDocs.drifts).toEqual([]);
+  it.concurrent('WI-0043 DOC2 docs-sync gate passes on repo and fails red on drifted user guide; TMP1 verifies timestamptz-only migrations', async () => {
+    await withTempWorkspace(async (ws) => {
+      const cleanDocs = checkOrWriteUserGuide(process.cwd(), 'check');
+      expect(cleanDocs.ok).toBe(true);
+      expect(cleanDocs.drifts).toEqual([]);
 
-    const ws = makeTempWorkspace();
-    cpSync(join(process.cwd(), 'SPEC.md'), join(ws, 'SPEC.md'));
-    checkOrWriteUserGuide(ws, 'write');
-    expect(checkOrWriteUserGuide(ws, 'check').ok).toBe(true);
+      cpSync(join(process.cwd(), 'SPEC.md'), join(ws, 'SPEC.md'));
+      checkOrWriteUserGuide(ws, 'write');
+      expect(checkOrWriteUserGuide(ws, 'check').ok).toBe(true);
 
-    writeFileSync(join(ws, 'docs', 'user-guide', 'README.md'), '# Drifted manually\n');
-    const redDocs = runGate('scripts/generate-docs.mjs', ws);
-    expect(redDocs.status).toBe(1);
-    expect(redDocs.stderr).toContain('DOCS-SYNC GATE FAILED');
+      writeFileSync(join(ws, 'docs', 'user-guide', 'README.md'), '# Drifted manually\n');
+      const redDocs = await runGateAsync('scripts/generate-docs.mjs', ws);
+      expect(redDocs.status).toBe(1);
+      expect(redDocs.stderr).toContain('DOCS-SYNC GATE FAILED');
 
-    // TMP1: all SQL migrations must use timestamptz and never WITHOUT TIME ZONE / LOCALTIME / LOCALTIMESTAMP
-    const migrationFiles = readdirSync(join(process.cwd(), 'db', 'migrations')).filter((f) =>
-      f.endsWith('.sql'),
-    );
-    expect(migrationFiles.length).toBeGreaterThanOrEqual(4);
-    for (const mf of migrationFiles) {
-      const sql = readFileSync(join(process.cwd(), 'db', 'migrations', mf), 'utf8');
-      expect(/\bwithout\s+time\s+zone\b/i.test(sql)).toBe(false);
-      expect(/\blocaltime(?:stamp)?\b/i.test(sql)).toBe(false);
-      expect(/\btimestamp\b(?!tz)/i.test(sql)).toBe(false);
-    }
+      // TMP1: all SQL migrations must use timestamptz and never WITHOUT TIME ZONE / LOCALTIME / LOCALTIMESTAMP
+      const migrationFiles = readdirSync(join(process.cwd(), 'db', 'migrations')).filter((f) =>
+        f.endsWith('.sql'),
+      );
+      expect(migrationFiles.length).toBeGreaterThanOrEqual(4);
+      for (const mf of migrationFiles) {
+        const sql = readFileSync(join(process.cwd(), 'db', 'migrations', mf), 'utf8');
+        expect(/\bwithout\s+time\s+zone\b/i.test(sql)).toBe(false);
+        expect(/\blocaltime(?:stamp)?\b/i.test(sql)).toBe(false);
+        expect(/\btimestamp\b(?!tz)/i.test(sql)).toBe(false);
+      }
+    });
+  });
+
+  it.concurrent('DEC-027 K3 work-plan generator is byte-deterministic across 59 gates and 11 waves and fails red on manual drift', async () => {
+    await withTempWorkspace(async (ws) => {
+      const cleanPlan = checkOrWriteWorkPlan(process.cwd(), 'check');
+      expect(cleanPlan.ok).toBe(true);
+      expect(cleanPlan.gateCount).toBe(59);
+      expect(cleanPlan.waveCount).toBe(11);
+      expect(cleanPlan.itemCount).toBeGreaterThanOrEqual(160);
+      expect(cleanPlan.drifts).toEqual([]);
+
+      mkdirSync(join(ws, 'docs'), { recursive: true });
+      cpSync(join(process.cwd(), 'docs', 'SCOPE_REGISTER.md'), join(ws, 'docs', 'SCOPE_REGISTER.md'));
+      const pass1 = checkOrWriteWorkPlan(ws, 'write');
+      const pass2 = checkOrWriteWorkPlan(ws, 'write');
+      expect(pass1.digests['docs/WORK_PLAN.md']).toBe(pass2.digests['docs/WORK_PLAN.md']);
+      expect(pass1.digests['docs/WORK_PLAN.csv']).toBe(pass2.digests['docs/WORK_PLAN.csv']);
+      expect(checkOrWriteWorkPlan(ws, 'check').ok).toBe(true);
+
+      writeFileSync(join(ws, 'docs', 'WORK_PLAN.md'), '# Hand-edited drift\n');
+      const redPlan = await runGateAsync('scripts/generate-work-plan.mjs', ws);
+      expect(redPlan.status).toBe(1);
+      expect(redPlan.stderr).toContain('WORK-PLAN SYNC GATE FAILED');
+    });
   });
 });
+
 

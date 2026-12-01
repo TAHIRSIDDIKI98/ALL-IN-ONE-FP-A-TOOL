@@ -1,0 +1,93 @@
+{
+  "description": "Independent golden oracle for SaaS Cohort Retention & Unit Economics (WI-0052A, DEC-031)",
+  "standardCase": {
+    "currencyScale": 2,
+    "cohorts": [
+      {
+        "cohortMonth": "2025-06",
+        "periodCode": "P03",
+        "startingArr": "100000.00",
+        "expansionArr": "25000.00",
+        "contractionArr": "5000.00",
+        "churnArr": "10000.00",
+        "endingArr": "110000.00",
+        "startingLogos": 10,
+        "newLogos": 0,
+        "churnedLogos": 1
+      },
+      {
+        "cohortMonth": "2026-03",
+        "periodCode": "P03",
+        "startingArr": "0.00",
+        "expansionArr": "30000.00",
+        "contractionArr": "0.00",
+        "churnArr": "0.00",
+        "endingArr": "30000.00",
+        "startingLogos": 0,
+        "newLogos": 5,
+        "churnedLogos": 0
+      }
+    ],
+    "financialContext": {
+      "smExpense": "25000.00",
+      "priorQuarterSmSpend": "80000.00",
+      "grossMarginPct": "80.00",
+      "fcfMarginPct": "15.00"
+    },
+    "expectedSummary": {
+      "latestPeriodCode": "P03",
+      "totalEndingArr": "140000.00",
+      "netNewArr": "40000.00",
+      "nrrPct": "110.00",
+      "grrPct": "85.00",
+      "logoChurnPct": "10.00",
+      "cac": "5000.00",
+      "ltv": "80000.00",
+      "ltvToCac": "16.00",
+      "magicNumber": "2.00",
+      "ruleOf40": "55.00"
+    },
+    "expectedKpis": {
+      "saas.arr": { "value": "140000.00", "formattedValue": "140000.00", "status": "computed" },
+      "saas.nrr_pct": { "value": "110.00", "formattedValue": "110.00%", "status": "computed" },
+      "saas.grr_pct": { "value": "85.00", "formattedValue": "85.00%", "status": "computed" },
+      "saas.logo_churn_pct": { "value": "10.00", "formattedValue": "10.00%", "status": "computed" },
+      "saas.cac": { "value": "5000.00", "formattedValue": "5000.00", "status": "computed" },
+      "saas.ltv_to_cac": { "value": "16.00", "formattedValue": "16.00x", "status": "computed" },
+      "saas.magic_number": { "value": "2.00", "formattedValue": "2.00x", "status": "computed" },
+      "saas.rule_of_40": { "value": "55.00", "formattedValue": "55.00%", "status": "computed" }
+    }
+  },
+  "zeroDenominatorNmCase": {
+    "currencyScale": 2,
+    "cohorts": [
+      {
+        "cohortMonth": "2026-01",
+        "periodCode": "P01",
+        "startingArr": "0.00",
+        "expansionArr": "12000.00",
+        "contractionArr": "0.00",
+        "churnArr": "0.00",
+        "endingArr": "12000.00",
+        "startingLogos": 0,
+        "newLogos": 0,
+        "churnedLogos": 0
+      }
+    ],
+    "financialContext": {
+      "smExpense": "0.00",
+      "priorQuarterSmSpend": "0.00",
+      "grossMarginPct": "0.00",
+      "fcfMarginPct": null
+    },
+    "expectedNmKeys": [
+      "saas.nrr_pct",
+      "saas.grr_pct",
+      "saas.logo_churn_pct",
+      "saas.cac",
+      "saas.ltv_to_cac",
+      "saas.magic_number",
+      "saas.rule_of_40"
+    ]
+  }
+}

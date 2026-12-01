@@ -12,11 +12,20 @@ import type { WorkflowOverviewResponse } from '../shared/workflow.js';
 import type { WorkforcePreviewResponse, WorkforceWorkspaceResponse } from '../shared/workforce.js';
 import type { FluxAnalysisResponse, PvmBridgeResponse } from '../shared/variance.js';
 import type { DashboardSummaryResponse } from '../shared/dashboards.js';
+import type { SaasWorkspaceResponse } from '../shared/saas.js';
+import type { ProfitabilityReport, ProfitabilityWorkspaceResponse } from '../shared/profitability.js';
+import type { LrpWorkspaceResponse } from '../shared/lrp.js';
 import type { ChartAccountPayload } from './api/client.js';
 import { DashboardsPanel } from './components/DashboardsPanel.js';
+import { LongRangePlanPanel } from './components/LongRangePlanPanel.js';
+import { ProfitabilityPanel } from './components/ProfitabilityPanel.js';
 import { CloseManagementPanel } from './components/CloseManagementPanel.js';
 import { ExceptionsInboxPanel } from './components/ExceptionsInboxPanel.js';
 import { ConsolidationPanel } from './components/ConsolidationPanel.js';
+import { AiIntelligencePanel } from './components/AiIntelligencePanel.js';
+import { CapexPanel } from './components/CapexPanel.js';
+import { TreasuryPanel } from './components/TreasuryPanel.js';
+import { SalesPlanningPanel } from './components/SalesPlanningPanel.js';
 import StatementsPage from './pages/StatementsPage.js';
 import { FluxPvmPanel } from './components/FluxPvmPanel.js';
 import {
@@ -1735,6 +1744,1149 @@ describe('M2 Flux Waterfall & PVM Bridge view inside StatementsPage (WI-0036)', 
     expect(populatedHtml).toContain('USD 4000.00');
     expect(populatedHtml).toContain('A - (L + E) = 0.00');
     expect(populatedHtml).toContain('quarantined_residuals');
+  });
+
+  it('renders AI & Commentary panel inside Financial Statements across all 5 states with AID1 banner, clickable citations, and zero pills (WI-R6)', () => {
+    const loadingHtml = renderToStaticMarkup(
+      createElement(AiIntelligencePanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P12',
+        forcedState: 'loading',
+      }),
+    );
+    expect(loadingHtml).toContain('role="status"');
+    expect(loadingHtml).toContain('Loading AI governance policy');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(AiIntelligencePanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P12',
+        forcedState: 'error',
+      }),
+    );
+    expect(errorHtml).toContain('role="alert"');
+    expect(errorHtml).toContain('Unable to load AI governance policy.');
+    expect(errorHtml).toContain('Retry failed action');
+
+    const emptyHtml = renderToStaticMarkup(
+      createElement(AiIntelligencePanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P12',
+        initialPolicy: null,
+      }),
+    );
+    expect(emptyHtml).toContain('No AI policy or commentary artifacts');
+    expect(emptyHtml).toContain('Initialize AI Policy View');
+
+    const partialAndPopulatedHtml = renderToStaticMarkup(
+      createElement(AiIntelligencePanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P12',
+        initialPolicy: {
+          id: '55555555-5555-4555-8555-555555555555',
+          companyId: COMPANY_ID,
+          aiEnabled: false,
+          consentNoticeVersion: 'v1',
+          consentRecordedAt: null,
+          consentRecordedBy: null,
+          maxRequestsPerHour: 60,
+          updatedAt: '2026-11-28T00:00:00.000Z',
+        },
+        initialCommentary: {
+          id: '66666666-6666-4666-8666-666666666666',
+          companyId: COMPANY_ID,
+          periodId: '77777777-7777-4777-8777-777777777777',
+          statementLineKey: 'pl.revenue',
+          versionNo: 1,
+          status: 'ai_draft',
+          provenance: 'deterministic_fallback',
+          disclosure: 'AI-drafted — verify before use',
+          sentences: [
+            {
+              text: 'Revenue reached 12500.00 [cite:statement:pl.revenue:P12].',
+              citationKeys: ['statement:pl.revenue:P12'],
+            },
+          ],
+          citationCoveragePct: '100.00%',
+          createdAt: '2026-11-28T00:00:00.000Z',
+          approvedAt: null,
+        },
+        initialCommentaryMode: 'deterministic_fallback',
+        initialRedactionCount: 0,
+        initialNlq: {
+          intent: 'statement_metric',
+          targetKeys: ['pl.revenue'],
+          periodCode: 'P12',
+          fiscalYear: 2026,
+          answerText: 'Revenue (P12): 12500.00 [cite:statement:pl.revenue:P12]',
+          facts: [
+            {
+              citationKey: 'statement:pl.revenue:P12',
+              statementLineKey: 'pl.revenue',
+              periodCode: 'P12',
+              label: 'Revenue',
+              value: '12500.00',
+              basis: 'YTD',
+            },
+          ],
+          rejectedReason: null,
+        },
+        initialFormula: {
+          valid: true,
+          normalizedFormula: '(pl.revenue - pl.cogs) / pl.revenue * 100',
+          referencedKeys: ['pl.revenue', 'pl.cogs'],
+          value: '60.00',
+          errorCode: null,
+        },
+        onSelectCitation: noop,
+      }),
+    );
+
+    expect(partialAndPopulatedHtml).not.toContain('<h1');
+    expect(partialAndPopulatedHtml).not.toContain('rounded-full');
+    expect(partialAndPopulatedHtml).toContain('AI-drafted — verify before use');
+    expect(partialAndPopulatedHtml).toContain('Kill Switch ON');
+    expect(partialAndPopulatedHtml).toContain('provenance: deterministic_fallback');
+    expect(partialAndPopulatedHtml).toContain('[cite:statement:pl.revenue:P12]');
+    expect(partialAndPopulatedHtml).toContain('12500.00');
+    expect(partialAndPopulatedHtml).toContain('60.00');
+    expect(partialAndPopulatedHtml).toContain('Approve Narrative');
+  });
+
+  it('renders CapexPanel across all 5 states preserving 1 h1, string-only schedules, commit summary, and zero pills (WI-0049C)', () => {
+    const loadingHtml = renderToStaticMarkup(
+      createElement(CapexPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P01',
+        forcedState: 'loading',
+      }),
+    );
+    expect(loadingHtml).toContain('role="status"');
+    expect(loadingHtml).toContain('Loading CapEx operating module assets');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(CapexPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P01',
+        forcedState: 'error',
+      }),
+    );
+    expect(errorHtml).toContain('role="alert"');
+    expect(errorHtml).toContain('Unable to load CapEx workspace.');
+    expect(errorHtml).toContain('Retry failed action');
+
+    const emptyHtml = renderToStaticMarkup(
+      createElement(CapexPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P01',
+        forcedState: 'empty',
+        initialWorkspace: {
+          companyId: COMPANY_ID,
+          companyName: 'Wire Co',
+          baseCurrency: 'USD',
+          currencyScale: 2,
+          calendarKind: '12month',
+          periods: [
+            {
+              id: 'p1',
+              code: 'P01',
+              label: 'P01',
+              fiscalYear: 2026,
+              periodNo: 1,
+              quarter: 1,
+              startDate: '2026-01-01',
+              endDate: '2026-01-31',
+              isAdjustment: false,
+            },
+          ],
+          entities: [{ id: 'e1', code: 'ENT-1', name: 'HQ' }],
+        },
+        initialAssets: [],
+      }),
+    );
+    expect(emptyHtml).toContain('No CapEx assets have been registered');
+    expect(emptyHtml).toContain('Register First CapEx Asset');
+
+    const populatedHtml = renderToStaticMarkup(
+      createElement(CapexPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P01',
+        initialWorkspace: {
+          companyId: COMPANY_ID,
+          companyName: 'Wire Co',
+          baseCurrency: 'USD',
+          currencyScale: 2,
+          calendarKind: '12month',
+          periods: [
+            {
+              id: 'p1',
+              code: 'P01',
+              label: 'P01',
+              fiscalYear: 2026,
+              periodNo: 1,
+              quarter: 1,
+              startDate: '2026-01-01',
+              endDate: '2026-01-31',
+              isAdjustment: false,
+            },
+          ],
+          entities: [{ id: 'e1', code: 'ENT-1', name: 'HQ' }],
+        },
+        initialAssets: [
+          {
+            id: '44444444-4444-4444-8444-444444444444',
+            companyId: COMPANY_ID,
+            assetCode: 'AST-001',
+            description: 'Server Rack Alpha',
+            assetClass: 'it_hardware',
+            entityCode: 'ENT-1',
+            departmentCode: null,
+            inServicePeriodCode: 'P01',
+            usefulLifeMonths: 12,
+            method: 'straight_line',
+            costGross: '12000.00',
+            salvageValue: '0.00',
+            accumDeprOpening: '0.00',
+            disposalPeriodCode: null,
+            disposalProceeds: '0.00',
+          },
+        ],
+        initialSchedules: [
+          {
+            assetId: '44444444-4444-4444-8444-444444444444',
+            assetCode: 'AST-001',
+            lines: [
+              {
+                periodCode: 'P01',
+                costGross: '12000.00',
+                salvageValue: '0.00',
+                openingNbv: '12000.00',
+                depreciationAmount: '1000.00',
+                accumDeprEnding: '1000.00',
+                nbvEnding: '11000.00',
+                capexCashOutflow: '12000.00',
+                disposalProceeds: '0.00',
+                disposalGainLoss: '0.00',
+                active: true,
+              },
+            ],
+            totalDepreciation: '1000.00',
+            finalNbv: '11000.00',
+          },
+        ],
+        initialCommitSummary: null,
+      }),
+    );
+
+    expect(populatedHtml).not.toContain('<h1');
+    expect(populatedHtml).not.toContain('rounded-full');
+    expect(populatedHtml).toContain('Partial workspace data:');
+    expect(populatedHtml).toContain('AST-001');
+    expect(populatedHtml).toContain('11000.00');
+    expect(populatedHtml).toContain('Total Depreciation: 1000.00');
+  });
+
+  it('renders TreasuryPanel across all 5 states with GL cash tie-out citation, covenant breach banner, n/m runway, and zero pills (WI-0050C)', () => {
+    const loadingHtml = renderToStaticMarkup(
+      createElement(TreasuryPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        forcedState: 'loading',
+      }),
+    );
+    expect(loadingHtml).toContain('role="status"');
+    expect(loadingHtml).toContain('Loading 13-week direct cash forecast');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(TreasuryPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        forcedState: 'error',
+      }),
+    );
+    expect(errorHtml).toContain('role="alert"');
+    expect(errorHtml).toContain('Unable to load 13-week cash and treasury forecast.');
+    expect(errorHtml).toContain('Retry failed action');
+
+    const emptyHtml = renderToStaticMarkup(
+      createElement(TreasuryPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        forcedState: 'empty',
+        initialForecast: {
+          companyId: COMPANY_ID,
+          scenarioId: null,
+          planVersionId: null,
+          openingCash: '0.00',
+          openingCashPeriodCode: null,
+          hasPostedCash: false,
+          hasPersistedFacility: false,
+          hasPersistedWeeks: false,
+          facility: {
+            facilityName: 'Default Revolver',
+            commitmentLimit: '0.00',
+            currentDrawn: '0.00',
+            interestRatePct: '6.5000',
+            minCashBuffer: '0.00',
+          },
+          rows: Array.from({ length: 13 }, (_, idx) => ({
+            weekIndex: idx + 1,
+            weekLabel: `W${String(idx + 1).padStart(2, '0')}`,
+            cashReceipts: '0.00',
+            cashDisbursements: '0.00',
+            openingCash: '0.00',
+            netOperatingCashflow: '0.00',
+            preFinancingEndingCash: '0.00',
+            revolverDraw: '0.00',
+            revolverPaydown: '0.00',
+            endingCash: '0.00',
+            revolverDrawnEnding: '0.00',
+            covenantBreach: false,
+          })),
+          breaches: [],
+          runway: {
+            cashBalance: '0.00',
+            averageMonthlyBurn: '0.00',
+            runwayMonths: null,
+            runwayDisplay: 'n/m',
+          },
+        },
+      }),
+    );
+    expect(emptyHtml).toContain('No posted GL cash balance (bs.asset.cash)');
+    expect(emptyHtml).toContain('Configure 13-Week Treasury');
+
+    const breachAndNmHtml = renderToStaticMarkup(
+      createElement(TreasuryPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        initialForecast: {
+          companyId: COMPANY_ID,
+          scenarioId: '55555555-5555-4555-8555-555555555555',
+          planVersionId: '66666666-6666-4666-8666-666666666666',
+          openingCash: '125000.00',
+          openingCashPeriodCode: 'P01',
+          hasPostedCash: false,
+          hasPersistedFacility: true,
+          hasPersistedWeeks: true,
+          facility: {
+            facilityName: 'Senior Revolver',
+            commitmentLimit: '100000.00',
+            currentDrawn: '5000.00',
+            interestRatePct: '6.5000',
+            minCashBuffer: '50000.00',
+          },
+          rows: Array.from({ length: 13 }, (_, idx) => ({
+            weekIndex: idx + 1,
+            weekLabel: `W${String(idx + 1).padStart(2, '0')}`,
+            cashReceipts: '10000.00',
+            cashDisbursements: '15000.00',
+            openingCash: '45000.00',
+            netOperatingCashflow: '-5000.00',
+            preFinancingEndingCash: '40000.00',
+            revolverDraw: '0.00',
+            revolverPaydown: '0.00',
+            endingCash: '40000.00',
+            revolverDrawnEnding: '5000.00',
+            covenantBreach: idx === 0,
+          })),
+          breaches: [
+            {
+              weekIndex: 1,
+              weekLabel: 'W01',
+              deficitAmount: '10000.00',
+              covenantStatus: 'BREACH',
+            },
+          ],
+          runway: {
+            cashBalance: '125000.00',
+            averageMonthlyBurn: '-21666.67',
+            runwayMonths: null,
+            runwayDisplay: 'n/m',
+          },
+        },
+      }),
+    );
+
+    expect(breachAndNmHtml).not.toContain('<h1');
+    expect(breachAndNmHtml).not.toContain('rounded-full');
+    expect(breachAndNmHtml).toContain('Partial workspace data:');
+    expect(breachAndNmHtml).toContain('COVENANT BREACH');
+    expect(breachAndNmHtml).toContain('Deficit: 10000.00');
+    expect(breachAndNmHtml).toContain('[cite:statement:bs.asset.cash]');
+    expect(breachAndNmHtml).toContain('(5000.00)');
+    expect(breachAndNmHtml).toContain('>n/m<');
+  });
+
+  it('WI-0051C: SalesPlanningPanel renders loading, empty, error, partial, populated states without pills or duplicate h1', () => {
+    const loadingHtml = renderToStaticMarkup(
+      createElement(SalesPlanningPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        forcedState: 'loading',
+      }),
+    );
+    expect(loadingHtml).toContain('Loading Sales Quotas');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(SalesPlanningPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        forcedState: 'error',
+      }),
+    );
+    expect(errorHtml).toContain('SALES_LOAD_FAILED');
+
+    const emptyHtml = renderToStaticMarkup(
+      createElement(SalesPlanningPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        forcedState: 'empty',
+        initialWorkspace: {
+          companyId: COMPANY_ID,
+          baseCurrency: 'USD',
+          currencyScale: 2,
+          fiscalYear: 2026,
+          actorRole: 'owner',
+          periods: ['P01', 'P02'],
+          quotas: [],
+          tiers: [],
+          availableAccounts: [],
+          computation: null,
+        },
+      }),
+    );
+    expect(emptyHtml).toContain('Configure Sales Quotas');
+
+    const partialViewerHtml = renderToStaticMarkup(
+      createElement(SalesPlanningPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        initialWorkspace: {
+          companyId: COMPANY_ID,
+          baseCurrency: 'USD',
+          currencyScale: 2,
+          fiscalYear: 2026,
+          actorRole: 'viewer',
+          periods: ['P01', 'P02'],
+          quotas: [
+            {
+              repCode: 'AE-US-01',
+              repName: 'Maya Lin',
+              segment: 'Enterprise',
+              entityCode: 'HQ',
+              startPeriodCode: 'P01',
+              rampMonths: 3,
+              monthlyQuota: '60000.00',
+              attainmentRatio: '1.0000',
+              bookingsByPeriod: {},
+              revenueAccountCode: '4000',
+              commissionAccountCode: '6300',
+            },
+          ],
+          tiers: [],
+          availableAccounts: [],
+          computation: null,
+        },
+      }),
+    );
+    expect(partialViewerHtml).toContain('read-only access');
+    expect(partialViewerHtml).toContain('commission accelerator tiers must start at 0.00%');
+    expect(partialViewerHtml).not.toContain('Save Quotas');
+    expect(partialViewerHtml).not.toContain('<h1');
+    expect(partialViewerHtml).not.toContain('rounded-full');
+
+    const populatedHtml = renderToStaticMarkup(
+      createElement(SalesPlanningPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        initialWorkspace: {
+          companyId: COMPANY_ID,
+          baseCurrency: 'USD',
+          currencyScale: 2,
+          fiscalYear: 2026,
+          actorRole: 'owner',
+          periods: ['P01', 'P02'],
+          quotas: [
+            {
+              repCode: 'AE-US-01',
+              repName: 'Maya Lin',
+              segment: 'Enterprise',
+              entityCode: 'HQ',
+              startPeriodCode: 'P01',
+              rampMonths: 3,
+              monthlyQuota: '60000.00',
+              attainmentRatio: '1.0000',
+              bookingsByPeriod: {},
+              revenueAccountCode: '4000',
+              commissionAccountCode: '6300',
+            },
+          ],
+          tiers: [
+            {
+              tierCode: 'T1_BASE',
+              minAttainmentPct: '0.00',
+              maxAttainmentPct: null,
+              commissionRate: '0.0800',
+            },
+          ],
+          availableAccounts: [
+            { code: '4000', name: 'Revenue', statementLineKey: 'pl.revenue.product' },
+            { code: '6300', name: 'Commissions', statementLineKey: 'pl.opex.sm' },
+          ],
+          computation: {
+            periods: ['P01', 'P02'],
+            currencyScale: 2,
+            totalEffectiveQuota: '60000.00',
+            totalProjectedBookings: '60000.00',
+            totalCommissionAccrual: '4800.00',
+            blendedAttainmentPct: '100.00',
+            blendedAttainmentDisplay: '100.00%',
+            totalsByPeriod: {},
+            rows: [
+              {
+                repCode: 'AE-US-01',
+                repName: 'Maya Lin',
+                periodCode: 'P01',
+                rampFactor: '0.3333',
+                effectiveQuota: '20000.00',
+                projectedBookings: '20000.00',
+                attainmentPct: '100.00',
+                attainmentDisplay: '100.00%',
+                commissionAccrual: '1600.00',
+              },
+            ],
+          },
+        },
+      }),
+    );
+    expect(populatedHtml).toContain('Sales Quotas &amp; Commission Accrual');
+    expect(populatedHtml).toContain('100.00%');
+    expect(populatedHtml).toContain('4800.00');
+    expect(populatedHtml).toContain('tabular-nums');
+    expect(populatedHtml).not.toContain('rounded-full');
+    expect(populatedHtml).not.toContain('<h1');
+  });
+
+  it('WI-0052C: DashboardsPanel renders SaaS cohort unit economics across all 5 states without pills, extra h1s, or client arithmetic', () => {
+    const baseDashboard: DashboardSummaryResponse = {
+      companyId: COMPANY_ID,
+      companyName: 'Aurora SaaS Corp',
+      baseCurrency: 'USD',
+      currencyScale: 2,
+      range: { fromPeriodCode: 'P01', throughPeriodCode: 'P04', fiscalYear: 2026 },
+      hasActuals: true,
+      hasPlan: true,
+      scenarioName: 'Budget FY2026',
+      versionNo: 1,
+      articulation: { valid: true, checks: [] },
+      kpis: [
+        {
+          key: 'pnl.revenue',
+          label: 'Revenue (YTD)',
+          category: 'profitability',
+          formula: 'SUM(pl.revenue.*)',
+          sourceKeys: ['pl.revenue.product'],
+          boardPackKey: 'statement:pnl.revenue',
+          unit: 'currency',
+          format: 'currency',
+          basis: 'ytd',
+          phase: 'M2',
+          value: '120000.00',
+          formattedValue: '120000.00',
+          status: 'computed',
+        },
+      ],
+      trend: [
+        {
+          periodCode: 'P04',
+          periodNo: 4,
+          fiscalYear: 2026,
+          revenue: '120000.00',
+          ebitda: '24000.00',
+          netIncome: '18000.00',
+          operatingCashFlow: '20000.00',
+          endingCash: '350000.00',
+          revenueBarPct: 100,
+          ebitdaBarPct: 20,
+          cashBarPct: 100,
+          ebitdaPositive: true,
+          cashPositive: true,
+        },
+      ],
+      reportBuilder: {
+        templateId: 'executive_summary',
+        templateLabel: 'Executive Summary Pack',
+        blockCount: 1,
+        citedBlockCount: 1,
+        unlinkedBlockCount: 0,
+        citationCoveragePct: '100.00%',
+        blocks: [
+          {
+            id: 'exec-rev',
+            kind: 'metric',
+            title: 'YTD Revenue',
+            citationKey: 'pnl.revenue',
+            unit: 'currency',
+            value: '120000.00',
+            formattedValue: '120000.00',
+            status: 'computed',
+            cited: true,
+          },
+        ],
+      },
+      sources: [],
+    };
+
+    const saasWorkspacePopulated: SaasWorkspaceResponse = {
+      companyId: COMPANY_ID,
+      baseCurrency: 'USD',
+      currencyScale: 2,
+      fiscalYear: 2026,
+      actorRole: 'owner',
+      cohorts: [
+        {
+          cohortMonth: '2026-01',
+          periodCode: 'P04',
+          startingArr: '100000.00',
+          expansionArr: '15000.00',
+          contractionArr: '2000.00',
+          churnArr: '3000.00',
+          endingArr: '110000.00',
+          startingLogos: 20,
+          newLogos: 4,
+          churnedLogos: 1,
+        },
+      ],
+      financialContext: {
+        smExpense: '20000.00',
+        priorQuarterSmSpend: '18000.00',
+        priorArr: '100000.00',
+        grossMarginPct: '80.00',
+        fcfMarginPct: '15.00',
+      },
+      summary: {
+        hasData: true,
+        currencyScale: 2,
+        latestPeriodCode: 'P04',
+        totalEndingArr: '110000.00',
+        netNewArr: '10000.00',
+        nrrPct: '110.00',
+        grrPct: '95.00',
+        logoChurnPct: '5.00',
+        cac: '5000.00',
+        ltv: '80000.00',
+        ltvToCac: '16.00',
+        magicNumber: '2.22',
+        ruleOf40: '25.00',
+        periods: [],
+      },
+      evaluatedKpis: [
+        {
+          key: 'saas.arr',
+          label: 'Ending ARR',
+          category: 'saas',
+          formula: 'SUM(endingArr)',
+          sourceKeys: ['saas_cohort_fact'],
+          boardPackKey: 'saas:saas.arr',
+          unit: 'currency',
+          format: 'currency',
+          basis: 'point_in_time',
+          phase: 'M3',
+          value: '110000.00',
+          formattedValue: '110000.00',
+          status: 'computed',
+        },
+        {
+          key: 'saas.nrr_pct',
+          label: 'Net Revenue Retention (NRR %)',
+          category: 'saas',
+          formula: '(retainedEndingArr / startingArr) * 100',
+          sourceKeys: ['saas_cohort_fact'],
+          boardPackKey: 'saas:saas.nrr_pct',
+          unit: 'percent',
+          format: 'percent',
+          basis: 'point_in_time',
+          phase: 'M3',
+          value: '110.00',
+          formattedValue: '110.00%',
+          status: 'computed',
+        },
+        {
+          key: 'saas.cac',
+          label: 'CAC',
+          category: 'saas',
+          formula: 'smExpense / newLogos',
+          sourceKeys: ['saas_cohort_fact', 'pl.opex.sm'],
+          boardPackKey: 'saas:saas.cac',
+          unit: 'currency',
+          format: 'currency',
+          basis: 'ytd',
+          phase: 'M3',
+          value: '5000.00',
+          formattedValue: '5000.00',
+          status: 'computed',
+        },
+      ],
+    };
+
+    const populatedHtml = renderToStaticMarkup(
+      createElement(DashboardsPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P04',
+        dashboard: baseDashboard,
+        loadState: 'idle',
+        loadError: null,
+        templateId: 'executive_summary',
+        onChangeTemplate: noop,
+        onRetry: noop,
+        onOpenImport: noop,
+        initialSaasWorkspace: saasWorkspacePopulated,
+      }),
+    );
+    expect(populatedHtml).toContain('SaaS Cohort Retention &amp; Unit Economics');
+    expect(populatedHtml).toContain('Ending ARR 110000.00');
+    expect(populatedHtml).toContain('110.00%');
+    expect(populatedHtml).toContain('5000.00');
+    expect(populatedHtml).toContain('Add Cohort Row');
+    expect(populatedHtml).toContain('Save Cohorts');
+    expect(populatedHtml).toContain('tabular-nums');
+    expect(populatedHtml).not.toContain('rounded-full');
+    expect(populatedHtml).not.toContain('<h1');
+
+    const viewerPartialHtml = renderToStaticMarkup(
+      createElement(DashboardsPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P04',
+        dashboard: baseDashboard,
+        loadState: 'idle',
+        loadError: null,
+        templateId: 'executive_summary',
+        onChangeTemplate: noop,
+        onRetry: noop,
+        onOpenImport: noop,
+        initialSaasWorkspace: {
+          ...saasWorkspacePopulated,
+          actorRole: 'viewer',
+          evaluatedKpis: [
+            {
+              key: 'saas.cac',
+              label: 'CAC',
+              category: 'saas',
+              formula: 'smExpense / newLogos',
+              sourceKeys: ['saas_cohort_fact', 'pl.opex.sm'],
+              boardPackKey: 'saas:saas.cac',
+              unit: 'currency',
+              format: 'currency',
+              basis: 'ytd',
+              phase: 'M3',
+              value: null,
+              formattedValue: 'n/m',
+              status: 'nm',
+            },
+          ],
+        },
+      }),
+    );
+    expect(viewerPartialHtml).toContain('read-only access');
+    expect(viewerPartialHtml).toContain('n/m denominator &lt;= 0');
+    expect(viewerPartialHtml).not.toContain('Save Cohorts');
+    expect(viewerPartialHtml).not.toContain('rounded-full');
+
+    const emptyCohortsHtml = renderToStaticMarkup(
+      createElement(DashboardsPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P04',
+        dashboard: baseDashboard,
+        loadState: 'idle',
+        loadError: null,
+        templateId: 'executive_summary',
+        onChangeTemplate: noop,
+        onRetry: noop,
+        onOpenImport: noop,
+        initialSaasWorkspace: {
+          ...saasWorkspacePopulated,
+          cohorts: [],
+          evaluatedKpis: [
+            {
+              key: 'saas.arr',
+              label: 'Ending ARR',
+              category: 'saas',
+              formula: 'SUM(endingArr)',
+              sourceKeys: ['saas_cohort_fact'],
+              boardPackKey: 'saas:saas.arr',
+              unit: 'currency',
+              format: 'currency',
+              basis: 'point_in_time',
+              phase: 'M3',
+              value: null,
+              formattedValue: 'not planned',
+              status: 'not_planned',
+            },
+          ],
+        },
+      }),
+    );
+    expect(emptyCohortsHtml).toContain('no cohort data');
+    expect(emptyCohortsHtml).toContain('Add First Cohort Row');
+
+    const loadingSaasHtml = renderToStaticMarkup(
+      createElement(DashboardsPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P04',
+        dashboard: baseDashboard,
+        loadState: 'idle',
+        loadError: null,
+        templateId: 'executive_summary',
+        onChangeTemplate: noop,
+        onRetry: noop,
+        onOpenImport: noop,
+        forcedSaasState: 'loading',
+      }),
+    );
+    expect(loadingSaasHtml).toContain('Evaluating SaaS cohorts and unit economics');
+
+    const errorSaasHtml = renderToStaticMarkup(
+      createElement(DashboardsPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P04',
+        dashboard: baseDashboard,
+        loadState: 'idle',
+        loadError: null,
+        templateId: 'executive_summary',
+        onChangeTemplate: noop,
+        onRetry: noop,
+        onOpenImport: noop,
+        forcedSaasState: 'error',
+      }),
+    );
+    expect(errorSaasHtml).toContain('SAAS_LOAD_FAILED');
+  });
+
+  it('WI-0053C: ProfitabilityPanel renders loading, empty, error, partial unallocated/viewer, and populated ranking states without pills or extra h1s', () => {
+    const baseWorkspace: ProfitabilityWorkspaceResponse = {
+      companyId: COMPANY_ID,
+      baseCurrency: 'USD',
+      currencyScale: 2,
+      fiscalYear: 2026,
+      throughPeriodCode: 'P04',
+      actorRole: 'owner',
+      rules: [
+        {
+          ruleKey: 'shared_ga',
+          dimensionType: 'project',
+          sourceAccountPattern: '62*',
+          allocationMethod: 'revenue_share',
+          poolAmountOverride: null,
+          active: true,
+        },
+      ],
+      availableOverheadAccounts: [
+        { code: '6200', name: 'Shared G&A Pool', statementLineKey: 'pl.opex.ga', balance: '100.00' },
+        { code: '6500', name: 'Corporate Facilities', statementLineKey: 'pl.opex.ga', balance: '50.00' },
+      ],
+      totalGlOverheadPool: '150.00',
+    };
+
+    const sampleReport: ProfitabilityReport = {
+      dimensionType: 'project',
+      currencyScale: 2,
+      totalRevenue: '300.00',
+      totalDirectCost: '90.00',
+      totalGrossContribution: '210.00',
+      totalPoolAmount: '100.00',
+      totalAllocatedOverhead: '100.00',
+      totalNetContribution: '110.00',
+      allocationTieOutDelta: '0.00',
+      tieOutValid: true,
+      glOverheadPoolTotal: '150.00',
+      unallocatedGlOverhead: '50.00',
+      poolBreakdowns: [
+        {
+          ruleKey: 'shared_ga',
+          sourceAccountPattern: '62*',
+          allocationMethod: 'revenue_share',
+          poolAmount: '100.00',
+          allocatedTotal: '100.00',
+          tieOutDelta: '0.00',
+          tieOutValid: true,
+        },
+      ],
+      rows: [
+        {
+          dimensionValue: 'PRJ-A',
+          revenue: '100.00',
+          directCost: '20.00',
+          grossContribution: '80.00',
+          grossMarginPct: '80.00',
+          grossMarginDisplay: '80.00%',
+          allocatedOverhead: '33.34',
+          allocatedByRule: { shared_ga: '33.34' },
+          netContribution: '46.66',
+          netMarginPct: '46.66',
+          netMarginDisplay: '46.66%',
+          rank: 1,
+        },
+      ],
+    };
+
+    const loadingHtml = renderToStaticMarkup(
+      createElement(ProfitabilityPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P04',
+        fiscalYear: 2026,
+        forcedState: 'loading',
+      }),
+    );
+    expect(loadingHtml).toContain('Loading dimensional profitability');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(ProfitabilityPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P04',
+        fiscalYear: 2026,
+        forcedState: 'error',
+      }),
+    );
+    expect(errorHtml).toContain('PROFITABILITY_LOAD_FAILED');
+
+    const emptyHtml = renderToStaticMarkup(
+      createElement(ProfitabilityPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P04',
+        fiscalYear: 2026,
+        forcedState: 'empty',
+        initialWorkspace: {
+          ...baseWorkspace,
+          rules: [],
+          availableOverheadAccounts: [],
+          totalGlOverheadPool: '0.00',
+        },
+      }),
+    );
+    expect(emptyHtml).toContain('Add First Allocation Rule');
+
+    const populatedHtml = renderToStaticMarkup(
+      createElement(ProfitabilityPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P04',
+        fiscalYear: 2026,
+        initialWorkspace: baseWorkspace,
+        initialReport: sampleReport,
+      }),
+    );
+    expect(populatedHtml).toContain('Dimensional Profitability &amp; Overhead Allocation');
+    expect(populatedHtml).toContain('Tie-out verified');
+    expect(populatedHtml).toContain('Unallocated GL overhead reconciliation: 50.00 of 150.00');
+    expect(populatedHtml).toContain('PRJ-A');
+    expect(populatedHtml).toContain('33.34');
+    expect(populatedHtml).toContain('46.66%');
+    expect(populatedHtml).toContain('Save Rules');
+    expect(populatedHtml).toContain('tabular-nums');
+    expect(populatedHtml).not.toContain('rounded-full');
+    expect(populatedHtml).not.toContain('<h1');
+
+    const viewerHtml = renderToStaticMarkup(
+      createElement(ProfitabilityPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        periodCode: 'P04',
+        fiscalYear: 2026,
+        initialWorkspace: { ...baseWorkspace, actorRole: 'viewer' },
+      }),
+    );
+    expect(viewerHtml).toContain('read-only rule access');
+    expect(viewerHtml).not.toContain('Save Rules');
+    expect(viewerHtml).not.toContain('rounded-full');
+  });
+
+  it('renders WI-0054C LongRangePlanPanel across all 5 UI states, 3-5Yr horizon toggle, cited MD&A tokens, and zero pills', () => {
+    const openingBs = {
+      baseFiscalYear: 2026,
+      baseRevenue: '1000.00',
+      cash: '200.00',
+      workingCapital: '100.00',
+      grossPpe: '500.00',
+      accumDepr: '100.00',
+      debt: '200.00',
+      commonStock: '300.00',
+      retainedEarnings: '200.00',
+    };
+    const assumptions = [2027, 2028, 2029].map((fiscalYear) => ({
+      fiscalYear,
+      revenueGrowthRate: '0.10',
+      cogsPctRevenue: '0.40',
+      opexPctRevenue: '0.30',
+      depreciationPctGrossPpe: '0.10',
+      interestRate: '0.05',
+      taxRate: '0.25',
+      workingCapitalPctRevenue: '0.10',
+      capexPctRevenue: '0.08',
+      netDebtIssuance: '0.00',
+      equityIssuance: '0.00',
+      dividends: '0.00',
+    }));
+    const activePlan = {
+      id: '8ba7b810-9dad-11d1-80b4-00c04fd430c8',
+      planName: '3Yr Strategic Case',
+      horizonYears: 3 as const,
+      status: 'draft' as const,
+      openingBalanceSheet: openingBs,
+      assumptions,
+      approvedBy: null,
+      approvedAt: null,
+      updatedAt: '2026-11-30T00:00:00.000Z',
+      evaluation: {
+        planName: '3Yr Strategic Case',
+        horizonYears: 3 as const,
+        currencyScale: 2 as const,
+        allYearsArticulate: true,
+        totalCumulativeRevenue: '3641.00',
+        totalCumulativeEbitda: '1092.30',
+        totalCumulativeFreeCashFlow: '566.54',
+        terminalEndingCash: '696.18',
+        terminalNetPpe: '472.24',
+        terminalRetainedEarnings: '757.52',
+        revenueCagrPct: '10.00',
+        revenueCagrDisplay: '10.00%',
+        years: [
+          {
+            fiscalYear: 2027,
+            revenue: '1100.00',
+            cogs: '440.00',
+            grossProfit: '660.00',
+            opex: '330.00',
+            ebitda: '330.00',
+            depreciation: '50.00',
+            ebit: '280.00',
+            interestExpense: '10.00',
+            ebt: '270.00',
+            taxExpense: '67.50',
+            netIncome: '202.50',
+            operatingCashFlow: '242.50',
+            investingCashFlow: '-88.00',
+            financingCashFlow: '0.00',
+            netChangeInCash: '154.50',
+            freeCashFlow: '154.50',
+            openingCash: '200.00',
+            endingCash: '354.50',
+            workingCapital: '110.00',
+            grossPpe: '588.00',
+            accumDepr: '150.00',
+            netPpe: '438.00',
+            totalAssets: '902.50',
+            debt: '200.00',
+            totalLiabilities: '200.00',
+            commonStock: '300.00',
+            retainedEarnings: '402.50',
+            totalEquity: '702.50',
+            imbalance: '0.00',
+            articulationValid: true,
+          },
+        ],
+        mdaBridge: [
+          {
+            stepKey: 'rev_bridge_2027',
+            fiscalYear: 2027,
+            label: 'FY2027 Revenue Expansion & Operating Bridge',
+            deltaAmount: '100.00',
+            endingValue: '1100.00',
+            citationToken: '[cite:lrp:year:2027:revenue]',
+            sentence:
+              'FY2027 revenue moves +100.00 to 1100.00 [cite:lrp:year:2027:revenue], generating EBITDA of 330.00 [cite:lrp:year:2027:ebitda].',
+          },
+        ],
+      },
+    };
+    const workspace: LrpWorkspaceResponse = {
+      companyId: COMPANY_ID,
+      baseCurrency: 'USD',
+      currencyScale: 2,
+      actorRole: 'owner',
+      activePlan,
+      defaultOpeningBalanceSheet: openingBs,
+    };
+
+    const loadingHtml = renderToStaticMarkup(
+      createElement(LongRangePlanPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        forcedState: 'loading',
+      }),
+    );
+    expect(loadingHtml).toContain('Loading 3-5Yr Long-Range Plan');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(LongRangePlanPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        forcedState: 'error',
+      }),
+    );
+    expect(errorHtml).toContain('LRP_LOAD_FAILED');
+
+    const emptyHtml = renderToStaticMarkup(
+      createElement(LongRangePlanPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        forcedState: 'empty',
+        initialWorkspace: { ...workspace, activePlan: null },
+      }),
+    );
+    expect(emptyHtml).toContain('Create 3–5Yr Long-Range Plan');
+
+    const populatedHtml = renderToStaticMarkup(
+      createElement(LongRangePlanPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        initialWorkspace: workspace,
+      }),
+    );
+    expect(populatedHtml).toContain('3Yr');
+    expect(populatedHtml).toContain('4Yr');
+    expect(populatedHtml).toContain('5Yr');
+    expect(populatedHtml).toContain('A - (L+E) = 0.00');
+    expect(populatedHtml).toContain('[cite:lrp:year:2027:revenue]');
+    expect(populatedHtml).toContain('excluded from Board Pack exports until approved');
+    expect(populatedHtml).toContain('Save &amp; Compute LRP');
+    expect(populatedHtml).toContain('Approve LRP');
+    expect(populatedHtml).toContain('tabular-nums');
+    expect(populatedHtml).not.toContain('rounded-full');
+    expect(populatedHtml).not.toContain('<h1');
+
+    const viewerHtml = renderToStaticMarkup(
+      createElement(LongRangePlanPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        initialWorkspace: { ...workspace, actorRole: 'viewer' },
+      }),
+    );
+    expect(viewerHtml).toContain('read-only access');
+    expect(viewerHtml).not.toContain('Save &amp; Compute LRP');
+    expect(viewerHtml).not.toContain('Approve LRP');
+    expect(viewerHtml).not.toContain('rounded-full');
   });
 });
 

@@ -12,7 +12,13 @@ import {
  * `not_planned`), accompanied by formatted display values issued verbatim by /core/metrics.
  */
 
-export const MetricCategorySchema = z.enum(['profitability', 'cash', 'balance_sheet', 'plan']);
+export const MetricCategorySchema = z.enum([
+  'profitability',
+  'cash',
+  'balance_sheet',
+  'plan',
+  'saas',
+]);
 export type MetricCategoryDto = z.infer<typeof MetricCategorySchema>;
 
 export const MetricUnitSchema = z.enum(['currency', 'percent', 'ratio']);
@@ -30,7 +36,7 @@ export const EvaluatedKpiSchema = z.object({
   unit: MetricUnitSchema,
   format: MetricFormatSchema,
   basis: MetricBasisSchema,
-  phase: z.literal('M2'),
+  phase: z.enum(['M2', 'M3']),
   value: z.string().nullable(),
   formattedValue: z.string().min(1),
   status: MetricStatusSchema,
@@ -85,6 +91,39 @@ export const DashboardReportBuilderSchema = z.object({
 });
 export type DashboardReportBuilderDto = z.infer<typeof DashboardReportBuilderSchema>;
 
+export const SaasCohortPeriodSummarySchema = z.object({
+  periodCode: z.string().regex(/^P\d{2}$/, 'Period code must follow P01..P13 format'),
+  startingArr: z.string(),
+  expansionArr: z.string(),
+  contractionArr: z.string(),
+  churnArr: z.string(),
+  endingArr: z.string(),
+  retainedEndingArr: z.string(),
+  startingLogos: z.number().int().nonnegative(),
+  newLogos: z.number().int().nonnegative(),
+  churnedLogos: z.number().int().nonnegative(),
+  endingLogos: z.number().int().nonnegative(),
+});
+export type SaasCohortPeriodSummary = z.infer<typeof SaasCohortPeriodSummarySchema>;
+
+export const SaasMetricsSummarySchema = z.object({
+  hasData: z.boolean(),
+  currencyScale: z.union([z.literal(0), z.literal(2), z.literal(3)]),
+  latestPeriodCode: z.string().nullable(),
+  totalEndingArr: z.string(),
+  netNewArr: z.string(),
+  nrrPct: z.string().nullable(),
+  grrPct: z.string().nullable(),
+  logoChurnPct: z.string().nullable(),
+  cac: z.string().nullable(),
+  ltv: z.string().nullable(),
+  ltvToCac: z.string().nullable(),
+  magicNumber: z.string().nullable(),
+  ruleOf40: z.string().nullable(),
+  periods: z.array(SaasCohortPeriodSummarySchema),
+});
+export type SaasMetricsSummary = z.infer<typeof SaasMetricsSummarySchema>;
+
 export const DashboardSummaryResponseSchema = z.object({
   companyId: z.string().uuid(),
   companyName: z.string().min(1),
@@ -103,5 +142,6 @@ export const DashboardSummaryResponseSchema = z.object({
   trend: z.array(DashboardTrendPointSchema),
   reportBuilder: DashboardReportBuilderSchema,
   sources: z.array(TrialBalanceSourceSchema),
+  saasSummary: SaasMetricsSummarySchema.optional(),
 });
 export type DashboardSummaryResponse = z.infer<typeof DashboardSummaryResponseSchema>;

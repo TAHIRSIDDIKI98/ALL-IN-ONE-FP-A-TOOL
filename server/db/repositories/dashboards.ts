@@ -31,6 +31,7 @@ import type { TrialBalanceSource } from '../../../shared/reports.js';
 import type { SqlExecutor } from '../migrate.js';
 import { getBudget } from './budget.js';
 import { activeBatchPredicate } from './import.js';
+import { evaluateCompanySaasMetrics } from './saas.js';
 
 /**
  * M2 Dashboards v1 & KPI Library Repository (MASTER_PROMPT §11.5: RPT1, RPT2, RPT4).
@@ -127,7 +128,7 @@ export async function computeCompanyDashboardFingerprint(
   db: SqlExecutor,
   companyId: string,
 ): Promise<string> {
-  const [batchesRes, accountsRes, plansRes] = await Promise.all([
+  const [batchesRes, accountsRes, plansRes, saasRes] = await Promise.all([
     db.query<BatchFingerprintRow>(
       `SELECT id, kind, status, source_hash
          FROM import_batch
@@ -151,6 +152,14 @@ export async function computeCompanyDashboardFingerprint(
         ORDER BY pv.scenario_id ASC, pv.id ASC`,
       [companyId],
     ),
+    db.query<{ cnt: string; arr_sum: string; max_updated: string | null }>(
+      `SELECT COUNT(*)::text AS cnt,
+              COALESCE(SUM(ending_arr), 0)::text AS arr_sum,
+              MAX(updated_at)::text AS max_updated
+         FROM saas_cohort_fact
+        WHERE company_id = $1`,
+      [companyId],
+    ),
   ]);
 
   return sha256Hex(
@@ -160,6 +169,7 @@ export async function computeCompanyDashboardFingerprint(
       plans: plansRes.rows.map(
         (r) => `${r.scenario_id}:${r.plan_version_id}:${String(r.version_no)}:${r.line_cnt}`,
       ),
+      saas: saasRes.rows[0] ?? { cnt: '0', arr_sum: '0', max_updated: null },
     }),
   );
 }
@@ -387,6 +397,32 @@ export async function computeDashboardSummaryUncached(
     planEbitda = hasEbitdaPlanLine ? planPnl.ebitda : null;
   }
 
+  const smDecimal = finalBundle.pnl.byKey.get('pl.opex.sm') ?? money('0');
+  const saasEval = await evaluateCompanySaasMetrics(db, {
+    companyId: params.companyId,
+    fiscalYear: throughRow.fiscal_year,
+    throughPeriodCode: throughRow.code,
+    currencyScale,
+    statementSnapshot: {
+      fiscalYear: throughRow.fiscal_year,
+      throughPeriodNo: throughRow.period_no,
+      revenue: serialize(finalBundle.pnl.revenue, currencyScale),
+      cogs: serialize(finalBundle.pnl.cogs, currencyScale),
+      grossProfit: serialize(finalBundle.pnl.grossProfit, currencyScale),
+      opex: serialize(finalBundle.pnl.opex, currencyScale),
+      ebitda: serialize(finalBundle.pnl.ebitda, currencyScale),
+      netIncome: serialize(finalBundle.pnl.netIncome, currencyScale),
+      smExpense: serialize(smDecimal, currencyScale),
+      totalAssets: serialize(finalBundle.balanceSheet.totalAssets, currencyScale),
+      totalLiabilities: serialize(finalBundle.balanceSheet.totalLiabilities, currencyScale),
+      totalEquity: serialize(finalBundle.balanceSheet.totalEquity, currencyScale),
+      cashBalance: serialize(finalBundle.balanceSheet.cashBalance, currencyScale),
+      operatingCashFlow: serialize(finalBundle.cashFlow.operatingCashFlow, currencyScale),
+      freeCashFlow: serialize(finalBundle.cashFlow.freeCashFlow, currencyScale),
+      endingCash: serialize(finalBundle.cashFlow.endingCash, currencyScale),
+    },
+  });
+
   const kpiLibrary = evaluateKpiLibrary({
     currencyScale,
     hasPlan,
@@ -413,6 +449,7 @@ export async function computeDashboardSummaryUncached(
       revenue: planRevenue,
       ebitda: planEbitda,
     },
+    saasSummary: saasEval.summary,
   });
 
   const mergedStatementLines = new Map<string, ReturnType<typeof money>>([
@@ -466,6 +503,10 @@ export async function computeDashboardSummaryUncached(
       sourceHash: String(row['sourceHash']),
       importedAt: String(row['importedAt']),
     })),
+    saasSummary: {
+      ...saasEval.summary,
+      periods: [...saasEval.summary.periods],
+    },
   };
 }
 

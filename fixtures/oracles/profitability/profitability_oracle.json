@@ -1,0 +1,119 @@
+{
+  "usdOddPennySplit": {
+    "dimensionType": "project",
+    "currencyScale": 2,
+    "slices": [
+      {
+        "dimensionValue": "PRJ-ATLAS",
+        "revenue": "100.00",
+        "directCost": "30.00",
+        "headcountWeight": "3.00"
+      },
+      {
+        "dimensionValue": "PRJ-BEACON",
+        "revenue": "100.00",
+        "directCost": "40.00",
+        "headcountWeight": "2.00"
+      },
+      {
+        "dimensionValue": "PRJ-CYPRESS",
+        "revenue": "100.00",
+        "directCost": "20.00",
+        "headcountWeight": "1.00"
+      }
+    ],
+    "rules": [
+      {
+        "ruleKey": "shared_ga_rev",
+        "dimensionType": "project",
+        "sourceAccountPattern": "62*",
+        "allocationMethod": "revenue_share",
+        "poolAmount": "100.00",
+        "active": true
+      },
+      {
+        "ruleKey": "ops_hc",
+        "dimensionType": "project",
+        "sourceAccountPattern": "64*",
+        "allocationMethod": "headcount_share",
+        "poolAmount": "50.00",
+        "active": true
+      }
+    ],
+    "expected": {
+      "totalRevenue": "300.00",
+      "totalDirectCost": "90.00",
+      "totalGrossContribution": "210.00",
+      "totalPoolAmount": "150.00",
+      "totalAllocatedOverhead": "150.00",
+      "totalNetContribution": "60.00",
+      "allocationTieOutDelta": "0.00",
+      "tieOutValid": true,
+      "rowsByKey": {
+        "PRJ-CYPRESS": {
+          "grossContribution": "80.00",
+          "allocatedOverhead": "41.66",
+          "netContribution": "38.34",
+          "netMarginPct": "38.34",
+          "rank": 1
+        },
+        "PRJ-ATLAS": {
+          "grossContribution": "70.00",
+          "allocatedOverhead": "58.34",
+          "netContribution": "11.66",
+          "netMarginPct": "11.66",
+          "rank": 2
+        },
+        "PRJ-BEACON": {
+          "grossContribution": "60.00",
+          "allocatedOverhead": "50.00",
+          "netContribution": "10.00",
+          "netMarginPct": "10.00",
+          "rank": 3
+        }
+      }
+    }
+  },
+  "jpyZeroScaleCase": {
+    "dimensionType": "customer",
+    "currencyScale": 0,
+    "slices": [
+      {
+        "dimensionValue": "CUST-ALPHA",
+        "revenue": "10000",
+        "directCost": "4000",
+        "fixedPctWeight": "60"
+      },
+      {
+        "dimensionValue": "CUST-BETA",
+        "revenue": "10000",
+        "directCost": "6000",
+        "fixedPctWeight": "40"
+      },
+      {
+        "dimensionValue": "CUST-GAMMA",
+        "revenue": "0",
+        "directCost": "500",
+        "fixedPctWeight": "0"
+      }
+    ],
+    "rules": [
+      {
+        "ruleKey": "support_pool",
+        "dimensionType": "customer",
+        "sourceAccountPattern": "6100",
+        "allocationMethod": "fixed_pct",
+        "poolAmount": "1001",
+        "active": true
+      }
+    ],
+    "expected": {
+      "totalAllocatedOverhead": "1001",
+      "allocationTieOutDelta": "0",
+      "alphaOverhead": "601",
+      "betaOverhead": "400",
+      "gammaNetMarginPct": null,
+      "gammaNetMarginDisplay": "n/m"
+    }
+  }
+}

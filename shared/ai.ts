@@ -110,5 +110,6 @@ export type FormulaEvalResponse = z.infer<typeof FormulaEvalResponseSchema>;
 export const NarrativeTransitionRequestSchema = z.object({
   targetStatus: NarrativeStatusSchema,
   reason: z.string().optional(),
+  editedText: z.string().min(1).optional(),
 });
 export type NarrativeTransitionRequest = z.infer<typeof NarrativeTransitionRequestSchema>;

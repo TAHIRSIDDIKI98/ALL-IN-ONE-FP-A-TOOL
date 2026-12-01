@@ -73,6 +73,17 @@ import {
   listScenarios,
   previewDriverPlan,
 } from './db/repositories/planning.js';
+import {
+  CreditFacilitySchema,
+  SaveWeeklyCashLinesRequestSchema,
+  SaveWeeklyCashLinesResponseSchema,
+  TreasuryForecastPayloadSchema,
+} from '../shared/treasury.js';
+import {
+  getTreasuryForecast,
+  upsertCreditFacility,
+  upsertWeeklyCashLines,
+} from './db/repositories/treasury.js';
 import { getAccountDrilldown, getFinancialStatements, getTrialBalance } from './db/repositories/reports.js';
 import {
   AddCompanyMemberRequestSchema,
@@ -114,10 +125,63 @@ import {
 } from './db/repositories/workforce.js';
 import { computeCompanyPvmBridge, getFluxAnalysis } from './db/repositories/variance.js';
 import {
+  CapexAssetSchema,
+  CapexScheduleRequestSchema,
+  CapexCommitRequestSchema,
+  CapexCommitResponseSchema,
+  CapexAssetScheduleSummarySchema,
+} from '../shared/capex.js';
+import { listCapexAssets, createCapexAsset, commitCapexScheduleToPlan } from './db/repositories/capex.js';
+import { computeAssetDepreciationSchedule } from '../core/modules/capex.js';
+import {
+  CommissionTierInputSchema,
+  SalesCommitRequestSchema,
+  SalesCommitResponseSchema,
+  SalesQuotaInputSchema,
+  SalesWorkspaceResponseSchema,
+  SaveCommissionTiersRequestSchema,
+  SaveSalesQuotasRequestSchema,
+} from '../shared/sales.js';
+import {
+  commitSalesPlan,
+  getSalesWorkspace,
+  upsertCommissionTiers,
+  upsertSalesQuotas,
+} from './db/repositories/sales.js';
+import {
   DashboardReportTemplateIdSchema,
   DashboardSummaryResponseSchema,
 } from '../shared/dashboards.js';
 import { getDashboardSummary } from './db/repositories/dashboards.js';
+import {
+  SaasCohortFactInputSchema,
+  SaasWorkspaceResponseSchema,
+  SaveSaasCohortsRequestSchema,
+} from '../shared/saas.js';
+import { getSaasWorkspace, upsertSaasCohorts } from './db/repositories/saas.js';
+import {
+  DimensionAllocationRuleInputSchema,
+  EvaluateProfitabilityRequestSchema,
+  ProfitabilityReportSchema,
+  ProfitabilityWorkspaceResponseSchema,
+  SaveProfitabilityRulesRequestSchema,
+} from '../shared/profitability.js';
+import {
+  evaluateCompanyProfitability,
+  getProfitabilityWorkspace,
+  upsertAllocationRules,
+} from './db/repositories/profitability.js';
+import {
+  ApproveLrpRequestSchema,
+  LrpStoredPlanSummarySchema,
+  LrpWorkspaceResponseSchema,
+  SaveLrpRequestSchema,
+} from '../shared/lrp.js';
+import {
+  getLongRangePlanWorkspace,
+  updateLongRangePlanStatus,
+  upsertLongRangePlan,
+} from './db/repositories/lrp.js';
 import {
   ApplyIndustryPackResponseSchema,
   IndustryPackCatalogResponseSchema,
@@ -224,15 +288,22 @@ import {
   NarrativeCommentarySchema,
 } from '../shared/ai.js';
 import {
-  getAiPolicyConfig,
-  updateAiPolicyConfig,
+  buildAllStatementFormulaFacts,
+  countAiEgressLastHour,
   createNarrativeCommentary,
-  getNarrativeCommentaries,
-  transitionNarrativeStatus,
+  getAiPolicyConfig,
   logAiEgressAudit,
+  resolveStatementFact,
+  transitionNarrativeStatus,
+  updateAiPolicyConfig,
 } from './db/repositories/ai.js';
 import { executeAiChokepoint } from './ai/chokepoint.js';
-import { type EngineFact, evaluateGuardedFormula } from '../core/ai/index.js';
+import {
+  buildFactsOnlyPrompt,
+  evaluateGuardedFormula,
+  redactSensitiveText,
+  type EngineFact,
+} from '../core/ai/index.js';
 
 /** Hard byte ceiling for an import upload (§4.4). Checked before any parsing or database work. */
 const MAX_IMPORT_BYTES = 5_000_000;
@@ -1338,6 +1409,101 @@ export function createSpineApp(context: SpineContext) {
   );
 
   /**
+   * M3 CapEx & Depreciation Operating Module endpoints (SPEC §7.5, WI-0049):
+   * Asset roster, depreciation schedule projection, and driver commit through planning engine.
+   */
+  app.get(
+    '/api/companies/:companyId/capex/assets',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const assets = await listCapexAssets(db, companyId);
+        res.status(200).json({ assets: assets.map((a) => CapexAssetSchema.parse(a)) });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/capex/assets',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: 'owner' | 'editor' | 'reviewer' | 'viewer' }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role ?? 'viewer';
+        if (role !== 'owner' && role !== 'editor') {
+          throw new AppError('TENANT_FORBIDDEN', {
+            userMessage: 'Only workspace owners and editors can create or modify CapEx assets.',
+          });
+        }
+        const body = parseBody(CapexAssetSchema.omit({ companyId: true }), req.body);
+        const saved = await db.transaction((tx) => createCapexAsset(tx, companyId, body));
+        res.status(200).json(CapexAssetSchema.parse(saved));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/capex/schedule',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const body = parseBody(CapexScheduleRequestSchema, req.body);
+        const assets = await listCapexAssets(db, companyId);
+        const summaries = assets.map((asset) =>
+          computeAssetDepreciationSchedule(asset, body.periods, body.currencyDecimals),
+        );
+        res.status(200).json({ summaries: summaries.map((s) => CapexAssetScheduleSummarySchema.parse(s)) });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/capex/commit',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: 'owner' | 'editor' | 'reviewer' | 'viewer' }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role ?? 'viewer';
+        if (role !== 'owner' && role !== 'editor') {
+          throw new AppError('TENANT_FORBIDDEN', {
+            userMessage: 'Only workspace owners and editors can commit CapEx schedules.',
+          });
+        }
+        const body = parseBody(CapexCommitRequestSchema, req.body);
+        const result = await db.transaction((tx) =>
+          commitCapexScheduleToPlan(tx, {
+            companyId,
+            scenarioId: body.scenarioId,
+            planVersionId: body.planVersionId ?? null,
+            fiscalYear: body.fiscalYear ?? null,
+            actorId: userId,
+            currencyDecimals: body.currencyDecimals,
+          }),
+        );
+        res.status(201).json(CapexCommitResponseSchema.parse(result));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  /**
    * M2 Variance Analysis endpoints (SPEC §3.10, WI-0036):
    * Flux waterfall bridge over committed BvA + exact Price-Volume-Mix (PVM) bridge.
    */
@@ -1960,6 +2126,378 @@ export function createSpineApp(context: SpineContext) {
     },
   );
 
+  /**
+   * M3 13-Week Cash & Treasury Module (§2.6, SPEC.md §7.6, DEC-029):
+   * Forecast get (tied to live GL bs.asset.cash), credit facility update, weekly cash lines update.
+   */
+  app.get(
+    '/api/companies/:companyId/treasury/forecast',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const rawScenarioId = typeof req.query['scenarioId'] === 'string' && req.query['scenarioId'].length > 0
+          ? readEntityUuidParam(req.query['scenarioId'], 'scenarioId')
+          : null;
+        const rawPlanVersionId = typeof req.query['planVersionId'] === 'string' && req.query['planVersionId'].length > 0
+          ? readEntityUuidParam(req.query['planVersionId'], 'planVersionId')
+          : null;
+        const forecast = await getTreasuryForecast(db, companyId, rawScenarioId, rawPlanVersionId);
+        res.status(200).json(TreasuryForecastPayloadSchema.parse(forecast));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.put(
+    '/api/companies/:companyId/treasury/facility',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: 'owner' | 'editor' | 'reviewer' | 'viewer' }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role ?? 'viewer';
+        if (role !== 'owner' && role !== 'editor') {
+          throw new AppError('TENANT_FORBIDDEN', {
+            userMessage: 'Only workspace owners and editors can update credit facilities.',
+          });
+        }
+        const body = parseBody(CreditFacilitySchema, req.body);
+        const updated = await db.transaction((tx) => upsertCreditFacility(tx, companyId, userId, body));
+        res.status(200).json(CreditFacilitySchema.parse(updated));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.put(
+    '/api/companies/:companyId/treasury/weeks',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: 'owner' | 'editor' | 'reviewer' | 'viewer' }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role ?? 'viewer';
+        if (role !== 'owner' && role !== 'editor') {
+          throw new AppError('TENANT_FORBIDDEN', {
+            userMessage: 'Only workspace owners and editors can update treasury forecast weeks.',
+          });
+        }
+        const body = parseBody(SaveWeeklyCashLinesRequestSchema, req.body);
+        const result = await db.transaction((tx) =>
+          upsertWeeklyCashLines(tx, {
+            companyId,
+            actorId: userId,
+            scenarioId: body.scenarioId ?? null,
+            planVersionId: body.planVersionId ?? null,
+            lines: body.lines,
+          }),
+        );
+        res.status(200).json(SaveWeeklyCashLinesResponseSchema.parse(result));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  /**
+   * M3 Sales Quotas & Commission Accrual endpoints (SPEC §7.7, WI-0051B, DEC-030):
+   * Rep quota ramp, progressive accelerator tiers, and One-Engine plan commit.
+   */
+  app.get(
+    '/api/companies/:companyId/sales/workspace',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const rawYear = typeof req.query['fiscalYear'] === 'string' ? req.query['fiscalYear'].trim() : '';
+        const fiscalYear =
+          rawYear.length > 0 && /^\d{4}$/.test(rawYear) ? Number.parseInt(rawYear, 10) : null;
+        const workspace = await getSalesWorkspace(db, {
+          companyId,
+          actorId: userId,
+          fiscalYear,
+        });
+        res.status(200).json(SalesWorkspaceResponseSchema.parse(workspace));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.put(
+    '/api/companies/:companyId/sales/quotas',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(SaveSalesQuotasRequestSchema, req.body);
+        const saved = await db.transaction((tx) =>
+          upsertSalesQuotas(tx, {
+            companyId,
+            actorId: userId,
+            quotas: body.quotas,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(200).json({ quotas: saved.map((q) => SalesQuotaInputSchema.parse(q)) });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.put(
+    '/api/companies/:companyId/sales/tiers',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(SaveCommissionTiersRequestSchema, req.body);
+        const saved = await db.transaction((tx) =>
+          upsertCommissionTiers(tx, {
+            companyId,
+            actorId: userId,
+            tiers: body.tiers,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(200).json({ tiers: saved.map((t) => CommissionTierInputSchema.parse(t)) });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/sales/commit',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(SalesCommitRequestSchema, req.body);
+        const result = await db.transaction((tx) =>
+          commitSalesPlan(tx, {
+            companyId,
+            actorId: userId,
+            request: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(201).json(SalesCommitResponseSchema.parse(result));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  /**
+   * M3 SaaS Metrics & Cohort Unit Economics endpoints (SPEC §7.8, WI-0052B, DEC-031):
+   * Cohort ARR bridge, retention percentages, and GL-tied unit economics.
+   */
+  app.get(
+    '/api/companies/:companyId/saas/cohorts',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const rawYear = typeof req.query['fiscalYear'] === 'string' ? req.query['fiscalYear'].trim() : '';
+        const fiscalYear =
+          rawYear.length > 0 && /^\d{4}$/.test(rawYear) ? Number.parseInt(rawYear, 10) : null;
+        const rawPeriod =
+          typeof req.query['throughPeriodCode'] === 'string' ? req.query['throughPeriodCode'].trim() : null;
+        const workspace = await getSaasWorkspace(db, {
+          companyId,
+          actorId: userId,
+          fiscalYear,
+          throughPeriodCode: rawPeriod && rawPeriod.length > 0 ? rawPeriod : null,
+        });
+        res.status(200).json(SaasWorkspaceResponseSchema.parse(workspace));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.put(
+    '/api/companies/:companyId/saas/cohorts',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(SaveSaasCohortsRequestSchema, req.body);
+        const saved = await db.transaction((tx) =>
+          upsertSaasCohorts(tx, {
+            companyId,
+            actorId: userId,
+            cohorts: body.cohorts,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res
+          .status(200)
+          .json({ cohorts: saved.map((c) => SaasCohortFactInputSchema.extend({ endingArr: z.string() }).parse(c)) });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  /**
+   * M3 Dimensional Profitability Analytics endpoints (SPEC §7.9, WI-0053B, DEC-032):
+   * Rule persistence + GL-tied zero-drift overhead allocation across project/customer/product.
+   */
+  app.get(
+    '/api/companies/:companyId/profitability/rules',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const rawYear = typeof req.query['fiscalYear'] === 'string' ? req.query['fiscalYear'].trim() : '';
+        const fiscalYear =
+          rawYear.length > 0 && /^\d{4}$/.test(rawYear) ? Number.parseInt(rawYear, 10) : null;
+        const rawPeriod =
+          typeof req.query['throughPeriodCode'] === 'string'
+            ? req.query['throughPeriodCode'].trim()
+            : null;
+        const workspace = await getProfitabilityWorkspace(db, {
+          companyId,
+          actorId: userId,
+          fiscalYear,
+          throughPeriodCode: rawPeriod && rawPeriod.length > 0 ? rawPeriod : null,
+        });
+        res.status(200).json(ProfitabilityWorkspaceResponseSchema.parse(workspace));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.put(
+    '/api/companies/:companyId/profitability/rules',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(SaveProfitabilityRulesRequestSchema, req.body);
+        const saved = await db.transaction((tx) =>
+          upsertAllocationRules(tx, {
+            companyId,
+            actorId: userId,
+            rules: body.rules,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res
+          .status(200)
+          .json({ rules: saved.map((r) => DimensionAllocationRuleInputSchema.parse(r)) });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/profitability/evaluate',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(EvaluateProfitabilityRequestSchema, req.body);
+        const report = await evaluateCompanyProfitability(db, {
+          companyId,
+          actorId: userId,
+          request: body,
+        });
+        res.status(200).json(ProfitabilityReportSchema.parse(report));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  /**
+   * M3 Long-Range 3-5Yr Plan & Cited MD&A Bridge endpoints (SPEC §7.10, WI-0054B, DEC-033):
+   * Multi-year articulating forecast workspace, save (owner/editor), and approve/lock (owner/reviewer).
+   */
+  app.get(
+    '/api/companies/:companyId/planning/lrp',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const planIdRaw = typeof req.query['planId'] === 'string' ? req.query['planId'].trim() : '';
+        const workspace = await getLongRangePlanWorkspace(db, {
+          companyId,
+          actorId: userId,
+          planId: planIdRaw.length > 0 ? planIdRaw : null,
+        });
+        res.status(200).json(LrpWorkspaceResponseSchema.parse(workspace));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.put(
+    '/api/companies/:companyId/planning/lrp',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(SaveLrpRequestSchema, req.body);
+        const saved = await db.transaction((tx) =>
+          upsertLongRangePlan(tx, {
+            companyId,
+            actorId: userId,
+            request: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(200).json(LrpStoredPlanSummarySchema.parse(saved));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/planning/lrp/:planId/approve',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const planIdParam = req.params['planId'];
+        const planId = typeof planIdParam === 'string' ? planIdParam.trim() : '';
+        if (!planId) {
+          throw new AppError('VALIDATION_FAILED', { userMessage: 'Long-range plan id is required.' });
+        }
+        const body = parseBody(ApproveLrpRequestSchema, req.body);
+        const updated = await db.transaction((tx) =>
+          updateLongRangePlanStatus(tx, {
+            companyId,
+            actorId: userId,
+            planId,
+            targetStatus: body.targetStatus,
+            note: body.note,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(200).json(LrpStoredPlanSummarySchema.parse(updated));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
   function toIso(val: unknown): string | null {
     if (val === null || val === undefined) return null;
     if (val instanceof Date) return val.toISOString();
@@ -1990,7 +2528,6 @@ export function createSpineApp(context: SpineContext) {
           })
         );
       } catch (error) {
-        console.error('AI policy get error:', error);
         next(error);
       }
     },
@@ -2049,10 +2586,29 @@ export function createSpineApp(context: SpineContext) {
         }
         const body = parseBody(GenerateCommentaryRequestSchema, req.body);
         const policy = await getAiPolicyConfig(db, companyId);
+        const currentRequestCount = await countAiEgressLastHour(db, companyId);
+        if (currentRequestCount >= policy.max_requests_per_hour) {
+          await db.transaction((tx) =>
+            logAiEgressAudit(tx, companyId, userId || null, {
+              feature: 'variance_commentary',
+              endpoint: req.originalUrl,
+              modelUsed: 'gemini-2.5-flash',
+              mode: 'deterministic_fallback',
+              promptBytes: 0,
+              redactionCount: 0,
+              fallbackReason: 'RATE_LIMITED',
+              promptHash: 'rate_limited',
+            }),
+          );
+          throw new AppError('RATE_LIMITED', {
+            retryAfterMs: 60_000,
+            details: { currentRequestCount, maxRequestsPerHour: policy.max_requests_per_hour },
+          });
+        }
 
         const periodRes = await db.query<{ id: string }>(
           `SELECT id FROM fiscal_period WHERE company_id = $1 AND code = $2`,
-          [companyId, body.periodCode]
+          [companyId, body.periodCode],
         );
         if (periodRes.rows.length === 0) {
           throw new AppError('PERIOD_NOT_FOUND', { userMessage: `Period ${body.periodCode} not found` });
@@ -2060,16 +2616,13 @@ export function createSpineApp(context: SpineContext) {
         const periodId = periodRes.rows[0]!.id;
 
         const statements = await getFinancialStatements(db, { companyId, throughPeriodCode: body.periodCode });
-        const facts: EngineFact[] = [
-          {
-            citationKey: `statement:pl.${body.statementLineKey}:${body.periodCode}`,
-            statementLineKey: body.statementLineKey,
-            periodCode: body.periodCode,
-            label: body.statementLineKey,
-            value: (statements.pnl as Record<string, unknown>)[body.statementLineKey] as string || '0.00',
-            basis: body.basis || 'YTD',
-          },
-        ];
+        const primaryFact = resolveStatementFact(
+          statements,
+          body.statementLineKey,
+          body.periodCode,
+          body.basis || 'YTD',
+        );
+        const facts: EngineFact[] = [primaryFact];
 
         const chokepointResult = await executeAiChokepoint({
           companyId,
@@ -2077,7 +2630,7 @@ export function createSpineApp(context: SpineContext) {
           feature: 'variance_commentary',
           aiEnabled: policy.ai_enabled,
           maxRequestsPerHour: policy.max_requests_per_hour,
-          currentRequestCount: 0,
+          currentRequestCount,
           untrustedUserText: body.basis ?? '',
           facts,
         });
@@ -2095,17 +2648,20 @@ export function createSpineApp(context: SpineContext) {
           });
         });
 
-        const sentences = [{ text: chokepointResult.responseText, citationKeys: [`statement:pl.${body.statementLineKey}:${body.periodCode}`] }];
+        const sentences =
+          chokepointResult.sentences.length > 0
+            ? [...chokepointResult.sentences]
+            : [{ text: chokepointResult.responseText, citationKeys: [primaryFact.citationKey] }];
         const commentary = await db.transaction((tx) =>
           createNarrativeCommentary(tx, companyId, userId || null, {
             periodId,
             statementLineKey: body.statementLineKey,
             status: 'ai_draft',
             provenance: chokepointResult.mode === 'llm' ? 'ai_draft' : 'deterministic_fallback',
-            disclosure: chokepointResult.responseText,
+            disclosure: chokepointResult.disclosure,
             sentencesJson: sentences,
-            citationCoveragePct: chokepointResult.validation?.citationCoveragePct || '100.00',
-          })
+            citationCoveragePct: chokepointResult.validation?.citationCoveragePct || '100.00%',
+          }),
         );
 
         res.status(201).json(
@@ -2126,10 +2682,9 @@ export function createSpineApp(context: SpineContext) {
             },
             mode: chokepointResult.mode,
             redactionCount: chokepointResult.redactionCount,
-          })
+          }),
         );
       } catch (error) {
-        console.error('Commentary generate error:', error);
         next(error);
       }
     },
@@ -2152,7 +2707,7 @@ export function createSpineApp(context: SpineContext) {
         const commentaryId = readEntityUuidParam(req.params['commentaryId'], 'commentaryId');
         const body = parseBody(NarrativeTransitionRequestSchema, req.body);
         const updated = await db.transaction((tx) =>
-          transitionNarrativeStatus(tx, companyId, userId, commentaryId, body.targetStatus, role)
+          transitionNarrativeStatus(tx, companyId, userId, commentaryId, body.targetStatus, role, body.editedText)
         );
         res.status(200).json(
           NarrativeCommentarySchema.parse({
@@ -2184,6 +2739,31 @@ export function createSpineApp(context: SpineContext) {
         const { companyId, userId } = await requireCompanyActor(req);
         const body = parseBody(NlqRequestSchema, req.body);
         const policy = await getAiPolicyConfig(db, companyId);
+        const currentRequestCount = await countAiEgressLastHour(db, companyId);
+        if (currentRequestCount >= policy.max_requests_per_hour) {
+          await db.transaction((tx) =>
+            logAiEgressAudit(tx, companyId, userId || null, {
+              feature: 'nlq_query',
+              endpoint: req.originalUrl,
+              modelUsed: 'gemini-2.5-flash',
+              mode: 'deterministic_fallback',
+              promptBytes: 0,
+              redactionCount: 0,
+              fallbackReason: 'RATE_LIMITED',
+              promptHash: 'rate_limited',
+            }),
+          );
+          throw new AppError('RATE_LIMITED', {
+            retryAfterMs: 60_000,
+            details: { currentRequestCount, maxRequestsPerHour: policy.max_requests_per_hour },
+          });
+        }
+
+        const periodsRes = await db.query<{ code: string }>(
+          `SELECT code FROM fiscal_period WHERE company_id = $1 ORDER BY period_no`,
+          [companyId],
+        );
+        const availablePeriods = periodsRes.rows.map((r) => r.code);
 
         const chokepointResult = await executeAiChokepoint({
           companyId,
@@ -2191,9 +2771,10 @@ export function createSpineApp(context: SpineContext) {
           feature: 'nlq_query',
           aiEnabled: policy.ai_enabled,
           maxRequestsPerHour: policy.max_requests_per_hour,
-          currentRequestCount: 0,
+          currentRequestCount,
           untrustedUserText: body.question,
           facts: [],
+          ...(availablePeriods.length > 0 ? { availablePeriods } : {}),
         });
 
         await db.transaction(async (tx) => {
@@ -2210,27 +2791,54 @@ export function createSpineApp(context: SpineContext) {
         });
 
         const plan = chokepointResult.parsedNlq;
-        const nlqRes = plan ? {
-          intent: plan.intent,
-          targetKeys: plan.targetKeys,
-          periodCode: plan.periodCode,
-          fiscalYear: plan.fiscalYear,
-          answerText: plan.rejectedReason ? `Query rejected: ${plan.rejectedReason}` : `Query intent resolved: ${plan.intent} for target keys [${plan.targetKeys.join(', ')}]`,
-          facts: [],
-          rejectedReason: plan.rejectedReason,
-        } : {
-          intent: 'unsupported',
-          targetKeys: [],
-          periodCode: null,
-          fiscalYear: null,
-          answerText: 'Could not resolve question.',
-          facts: [],
-          rejectedReason: 'UNSUPPORTED_INTENT',
-        };
+        let resolvedFacts: EngineFact[] = [];
+        const effectivePeriod =
+          body.periodCode ??
+          plan?.periodCode ??
+          (availablePeriods.length > 0 ? availablePeriods[availablePeriods.length - 1] ?? null : null);
+
+        if (plan && plan.rejectedReason === null && plan.targetKeys.length > 0 && effectivePeriod) {
+          const periodCheck = availablePeriods.includes(effectivePeriod);
+          if (periodCheck) {
+            const statements = await getFinancialStatements(db, {
+              companyId,
+              throughPeriodCode: effectivePeriod,
+              ...(plan.fiscalYear !== null ? { fiscalYear: plan.fiscalYear } : {}),
+            });
+            resolvedFacts = plan.targetKeys.map((key) =>
+              resolveStatementFact(statements, key, effectivePeriod, 'YTD'),
+            );
+          }
+        }
+
+        const nlqRes = plan
+          ? {
+              intent: plan.intent,
+              targetKeys: plan.targetKeys,
+              periodCode: effectivePeriod,
+              fiscalYear: plan.fiscalYear,
+              answerText: plan.rejectedReason
+                ? `Query rejected: ${plan.rejectedReason}`
+                : resolvedFacts.length > 0
+                  ? resolvedFacts
+                      .map((f) => `${f.label} (${f.periodCode}): ${f.value} [cite:${f.citationKey}]`)
+                      .join('; ')
+                  : `Query intent resolved: ${plan.intent} for target keys [${plan.targetKeys.join(', ')}]`,
+              facts: resolvedFacts,
+              rejectedReason: plan.rejectedReason,
+            }
+          : {
+              intent: 'unsupported' as const,
+              targetKeys: [],
+              periodCode: null,
+              fiscalYear: null,
+              answerText: 'Could not resolve question.',
+              facts: [],
+              rejectedReason: 'UNSUPPORTED_INTENT',
+            };
 
         res.status(200).json(NlqResponseSchema.parse(nlqRes));
       } catch (error) {
-        console.error('NLQ error:', error);
         next(error);
       }
     },
@@ -2244,7 +2852,7 @@ export function createSpineApp(context: SpineContext) {
         const { companyId, userId } = await requireCompanyActor(req);
         const memRes = await db.query<{ role: 'owner' | 'editor' | 'reviewer' | 'viewer' }>(
           `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
-          [companyId, userId]
+          [companyId, userId],
         );
         const role = memRes.rows[0]?.role || 'viewer';
         if (role === 'viewer') {
@@ -2252,23 +2860,44 @@ export function createSpineApp(context: SpineContext) {
         }
         const body = parseBody(FormulaEvalRequestSchema, req.body);
         const policy = await getAiPolicyConfig(db, companyId);
+        const currentRequestCount = await countAiEgressLastHour(db, companyId);
+        if (currentRequestCount >= policy.max_requests_per_hour) {
+          await db.transaction((tx) =>
+            logAiEgressAudit(tx, companyId, userId || null, {
+              feature: 'formula_builder',
+              endpoint: req.originalUrl,
+              modelUsed: 'gemini-2.5-flash',
+              mode: 'deterministic_fallback',
+              promptBytes: 0,
+              redactionCount: 0,
+              fallbackReason: 'RATE_LIMITED',
+              promptHash: 'rate_limited',
+            }),
+          );
+          throw new AppError('RATE_LIMITED', {
+            retryAfterMs: 60_000,
+            details: { currentRequestCount, maxRequestsPerHour: policy.max_requests_per_hour },
+          });
+        }
 
         const statements = await getFinancialStatements(db, { companyId, throughPeriodCode: body.periodCode });
         const facts: EngineFact[] = [
-          { citationKey: 'statement:pl.revenue', statementLineKey: 'revenue', periodCode: body.periodCode, label: 'Revenue', value: statements.pnl.revenue, basis: 'YTD' },
-          { citationKey: 'statement:pl.cogs', statementLineKey: 'cogs', periodCode: body.periodCode, label: 'COGS', value: statements.pnl.cogs, basis: 'YTD' },
-          { citationKey: 'statement:pl.grossProfit', statementLineKey: 'grossProfit', periodCode: body.periodCode, label: 'Gross Profit', value: statements.pnl.grossProfit, basis: 'YTD' },
-          { citationKey: 'statement:pl.netIncome', statementLineKey: 'netIncome', periodCode: body.periodCode, label: 'Net Income', value: statements.pnl.netIncome, basis: 'YTD' },
-          { citationKey: 'statement:bs.totalAssets', statementLineKey: 'totalAssets', periodCode: body.periodCode, label: 'Total Assets', value: statements.balanceSheet.totalAssets, basis: 'YTD' },
+          resolveStatementFact(statements, 'pl.revenue', body.periodCode, 'YTD'),
+          resolveStatementFact(statements, 'pl.cogs', body.periodCode, 'YTD'),
+          resolveStatementFact(statements, 'pl.gross_profit', body.periodCode, 'YTD'),
+          resolveStatementFact(statements, 'pl.net_income', body.periodCode, 'YTD'),
+          resolveStatementFact(statements, 'bs.totalAssets', body.periodCode, 'YTD'),
         ];
+        const factRecord = buildAllStatementFormulaFacts(statements, body.periodCode);
+        const redaction = redactSensitiveText(body.expression);
+        const prompt = buildFactsOnlyPrompt({
+          feature: 'formula_builder',
+          facts,
+          untrustedUserText: redaction.redactedText,
+        });
+        const promptBytes = Buffer.byteLength(prompt.systemInstruction + prompt.delimitedUserContext, 'utf8');
 
-        const factRecord: Record<string, string> = {};
-        for (const f of facts) {
-          factRecord[f.citationKey] = f.value;
-          factRecord[f.statementLineKey] = f.value;
-        }
-
-        const evaluated = evaluateGuardedFormula(body.expression, factRecord, 2);
+        const evaluated = evaluateGuardedFormula(body.expression, factRecord, body.currencyScale);
 
         await db.transaction(async (tx) => {
           await logAiEgressAudit(tx, companyId, userId || null, {
@@ -2276,10 +2905,10 @@ export function createSpineApp(context: SpineContext) {
             endpoint: req.originalUrl,
             modelUsed: 'gemini-2.5-flash',
             mode: 'deterministic_fallback',
-            promptBytes: 100,
-            redactionCount: 0,
+            promptBytes,
+            redactionCount: redaction.redactionCount,
             ...(evaluated.errorCode ? { fallbackReason: evaluated.errorCode } : {}),
-            promptHash: 'formula_eval',
+            promptHash: prompt.promptHash,
           });
         });
 
@@ -2290,7 +2919,7 @@ export function createSpineApp(context: SpineContext) {
             referencedKeys: evaluated.referencedKeys,
             value: evaluated.value,
             errorCode: evaluated.errorCode,
-          })
+          }),
         );
       } catch (error) {
         next(error);

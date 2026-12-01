@@ -3,6 +3,34 @@
 All notable changes to OneFP&A are recorded here under Semantic Versioning (`MASTER_PROMPT §12.15`).
 Every claim maps to a `VERIFIED` gate in `TASKBOARD.md` (`Q6`).
 
+## [0.3.3] - 2026-12-01 (M3 Wave 2 Commercial Modules & 3–5Yr Long-Range Plan)
+
+### Added & Verified
+- **Sales Quotas & Commission Accrual (`WI-0051A`, `WI-0051B`, `WI-0051C`, `DEC-030`)**: Pure `/core/modules/sales.ts` (ramped rep quotas, progressive accelerator tiers, commission accrual compiling to `pl.revenue.*` & `pl.opex.sm` drivers via `/core/planning`), `0011_m3_sales.sql` (`sales_quota`, `commission_tier`), `server/db/repositories/sales.ts`, RBAC `/api/companies/:companyId/sales/*` commit routes, and `SalesPlanningPanel` mounted inside `/model-grid?tab=planning` (`DEC-015`).
+- **SaaS Cohort Unit Economics (`WI-0052A`, `WI-0052B`, `WI-0052C`, `DEC-031`)**: Extended single `/core/metrics#METRIC_DEFINITIONS` catalog (`RPT1`) with ARR, NRR, GRR, Logo Churn (`n/m` on zero denominator), CAC, LTV:CAC, Magic Number, and Rule of 40; added `0012_m3_saas_cohorts.sql` (`saas_cohort_fact`), cache-consistent `dashboards.ts` & Board Pack tie-out, and `SaaS Cohort & Unit Economics` table inside `/statements?tab=dashboards` (`DEC-015`).
+- **Dimensional Profitability & Overhead Allocation (`WI-0053A`, `WI-0053B`, `WI-0053C`, `DEC-032`)**: Pure `/core/modules/profitability.ts` using deterministic largest-remainder `allocate` (`§5.4`, zero penny drift across 10,000 test cases), `0013_m3_profitability.sql` (`dimension_allocation_rule`), GL pool tie-out routes, and `ProfitabilityPanel` inside `/statements?tab=bva` (`DEC-015`).
+- **Long-Range Plan 3–5Yr & Cited MD&A Bridge (`WI-0054A`, `WI-0054B`, `WI-0054C`, `DEC-033`)**: Pure `/core/planning` 3–5Yr plug-free articulating P&L/BS/CF roll-forward (`A = L + E` in every horizon year) + cited `[cite:lrp:...]` MD&A variance bridge, `0014_m3_lrp.sql` (`long_range_plan`, `48` schema tables total), `NAR2` approved/locked-only Board Pack `'lrp'` sheet/PDF/PPTX tie-out, and `LongRangePlanPanel` inside `/model-grid?tab=planning` (`DEC-015`).
+
+## [0.3.2] - 2026-11-29 (M3 Wave 1 Operating Modules: CapEx & 13-Week Treasury)
+
+### Added & Verified
+- **CapEx & Depreciation Operating Module (`WI-0049A`, `WI-0049B`, `WI-0049C`, `DEC-028`)**: Pure Decimal kernel `/core/modules/capex.ts` (Straight-line, Double-declining `2/life` with SL-remaining switch, salvage floor, disposal gain/loss, period-scoped BS gross PP&E & accumulated depreciation, USD `2`-dec odd-cent & JPY `0`-dec oracle tie-outs) compiling onto `/core/planning` drivers (`§2.4`), `0009_m3_capex.sql` (`capex_asset`, `capex_schedule_event`), `server/db/repositories/capex.ts`, RBAC `/api/companies/:companyId/capex/*` endpoints committing into `plan_line`, and `CapexPanel` mounted inside `/statements?tab=capex` (`DEC-015`).
+- **13-Week Direct Cash & Treasury Runway (`WI-0050A`, `WI-0050B`, `WI-0050C`, `DEC-029`)**: Pure `/core/modules/treasury.ts` (13-week direct receipts/disbursements, revolver draw/paydown automation, minimum-cash covenant breach alerts, runway months with `'n/m'` on positive cashflow, USD & JPY `0`-dec oracle tie-outs), `0010_m3_treasury.sql` (`credit_facility`, `treasury_forecast_line`), `server/db/repositories/treasury.ts` tying Week 1 opening cash to live GL `bs.asset.cash`, RBAC `/api/companies/:companyId/treasury/*` endpoints, and `TreasuryPanel` inside `/statements?tab=treasury` (`DEC-015`).
+- **Statements Tab Accessibility Refinement**: Preserved the `Financial Statements` 10-tab navigation strip (`CapEx & Depreciation`, `Treasury & Runway`, `Consolidation`, `AI & Commentary`, etc.) for initialized company workspaces prior to GL postings using inline per-tab `InlineEmptyState` / `InlineErrorState` frames (`1 h1`, zero `.rounded-full` pills).
+
+## [0.3.1] - 2026-11-28 (Wave 0 Remediation, Cited AI Intelligence & Wave 1 Unlock)
+
+### Added & Fixed
+- **Cited AI Variance Commentary, NLQ & Guarded Formula Builder (`WI-0048B`, `WI-0048C`, `WI-R2`, `WI-R6`)**: `0008_m3_ai_intelligence.sql` (`ai_policy_config`, `narrative_commentary`, immutable `ai_egress_audit` trigger), `server/ai/chokepoint.ts` (`checkEgressPolicy`, redaction, timeout, Gemini HTTP transport hook, uncited-numeral fallback), live hourly SQL rate-limit enforcement (`429 RATE_LIMITED`), nested `statements.pnl.byKey`/`balanceSheet.byKey` citation tie-out, `NAR2` `approved`/`locked`-only Board Pack export filter (`XLSX`/`PDF`/`PPTX`), 6 Zod-validated client methods (`src/api/client.ts`), and `AiIntelligencePanel.tsx` inside `/statements?tab=ai` (`"AI-drafted — verify before use"`, clickable `[cite:...]` links, owner kill-switch/consent toggle, 5 UI states, zero `rounded-full` status pills).
+- **Wave 0 Gate Hardening & E2E Tab Coverage (`WI-R1`, `WI-R3`, `WI-R4`, `WI-R5`, `WI-R7`)**: Removed stray `/bun.lock` (`FD-008`), extended `S-DEBUG` in `scripts/work-integrity.mjs` to ban `console.log`/`error`/`warn`/`debug` across product & test AST (`gates.test.ts`), extended `e2e/spine-harness.spec.ts` across M3 Close/Exceptions/Consolidation/AI tabs, closed all open code debt items (`FD-001`–`FD-005`), reconciled `scripts/integrity-ratchet.json`, and issued Neon pre-flight `DEC-028` (CapEx) & `DEC-029` (Treasury) unlocking Wave 1.
+
+## [Unreleased] - 2026-11-28 (Phase A Full-Scope Plan of Record)
+
+### Added & Changed
+- **Full-Scope Plan of Record (`DEC-027`, `ADR-0005`)**: Enumerated all `163` work items (`AGENT=149`, `OWNER=8`, `EXTERNAL=6`) across `11` waves (`BASELINE` + `WAVE-0`..`WAVE-9`) and `59` gate families (52 constitutional + `VERT`, `BI`, `EXT`, `UX`, `AI_EXT`, `TASTE`, `OMNI`) in `docs/SCOPE_REGISTER.md`, with byte-deterministic generation (`scripts/generate-work-plan.mjs` + `scripts/gates.test.ts` test) emitting `docs/WORK_PLAN.md` and `docs/WORK_PLAN.csv`.
+- **Frontend Design Constitution & Fast Verification (`DEC-027`)**: Added mandatory `docs/ui-ux-reference/OneFPA_UI_UX_Reference.html` across all 7 spine screens and `?tab=` sub-views, added `scripts/verify-fast.mjs` + `plan:generate`/`plan:check`/`verify:fast` npm scripts, and appended `SPEC.md §7.4–§7.6` (Wave 0 Repairs `WI-R1`–`WI-R7`, Wave 1 CapEx `WI-0049A/B/C`, Treasury `WI-0050A/B/C`) synced deterministically into `/docs/user-guide/` (`DOC2`).
+- **Forensic Audit & Phase C Dossier (`DEC-026`, `DEC-027`)**: Created `docs/FABRICATION_DEBT.md` (`FD-001`–`FD-009`), `docs/AUDIT_PACKAGE.md` (32-vector Phase C audit checklist + unmet `OWNER`/`EXTERNAL` gate register), classified `WI-0048B` as `EXISTS_UNVERIFIED` pending Wave 0 `WI-R2`, scheduled missing `WI-0048C` as `WI-R6`, removed stray `/bun.lock` (`FD-008`), and archived closed M0–M2 history into `docs/taskboard-archive.md` keeping live `TASKBOARD.md` `< 80 KB`.
+
 ## [0.3.0] - 2026-11-26 (M3 xP&A + Intelligence — in progress)
 
 Milestone M3 is opened under `DEC-022` following verified M2 completion (`docs/m2-gate-review.md`, `WI-0044`).

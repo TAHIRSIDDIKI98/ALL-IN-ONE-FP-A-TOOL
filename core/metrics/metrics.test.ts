@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import oracleData from '../../fixtures/oracles/metrics/dashboard_kpis_oracle.json' with { type: 'json' };
+import saasOracle from '../../fixtures/oracles/metrics/saas_oracle.json' with { type: 'json' };
 import { money } from '../money/index.js';
 import { STATEMENT_LINE_MAP } from '../statements/index.js';
 import {
   buildKpiTrendSeries,
   buildReportBlocks,
+  computeSaasCohortMetrics,
   evaluateKpiLibrary,
   METRIC_CATALOG_BY_KEY,
   METRIC_DEFINITIONS,
   REPORT_TEMPLATES,
+  SaasCoreError,
   type CurrencyScale,
   type MetricKey,
   type ReportTemplateId,
@@ -45,7 +48,7 @@ describe('/core/metrics KPI Library & Report Builder (§11.5)', () => {
     for (const def of METRIC_DEFINITIONS) {
       expect(keys.has(def.key)).toBe(false);
       keys.add(def.key);
-      expect(def.phase).toBe('M2');
+      expect(['M2', 'M3']).toContain(def.phase);
       expect(def.formula.length).toBeGreaterThan(3);
       expect(def.sourceKeys.length).toBeGreaterThan(0);
       for (const sourceKey of def.sourceKeys) {
@@ -200,5 +203,99 @@ describe('/core/metrics KPI Library & Report Builder (§11.5)', () => {
         customBlocks: [{ id: 'bad-2', kind: 'statement_line', title: 'Bogus Line', citationKey: 'pl.fake' }],
       }),
     ).toThrow(/UNKNOWN_REPORT_CITATION:statement_line:pl\.fake/);
+  });
+
+  it('WI-0052A: evaluates SaaS cohorts & single-catalog SaaS KPIs against golden oracle, n/m denominators, empty not_planned, and negative checks', () => {
+    const std = saasOracle.standardCase;
+    const summary = computeSaasCohortMetrics(std.cohorts, std.financialContext, 2);
+
+    expect(summary.hasData).toBe(true);
+    expect(summary.latestPeriodCode).toBe(std.expectedSummary.latestPeriodCode);
+    expect(summary.totalEndingArr).toBe(std.expectedSummary.totalEndingArr);
+    expect(summary.netNewArr).toBe(std.expectedSummary.netNewArr);
+    expect(summary.nrrPct).toBe(std.expectedSummary.nrrPct);
+    expect(summary.grrPct).toBe(std.expectedSummary.grrPct);
+    expect(summary.logoChurnPct).toBe(std.expectedSummary.logoChurnPct);
+    expect(summary.cac).toBe(std.expectedSummary.cac);
+    expect(summary.ltv).toBe(std.expectedSummary.ltv);
+    expect(summary.ltvToCac).toBe(std.expectedSummary.ltvToCac);
+    expect(summary.magicNumber).toBe(std.expectedSummary.magicNumber);
+    expect(summary.ruleOf40).toBe(std.expectedSummary.ruleOf40);
+
+    const kpiLib = evaluateKpiLibrary({
+      currencyScale: 2,
+      hasPlan: false,
+      pnl: { revenue: '140000.00', cogs: '28000.00', grossProfit: '112000.00', opex: '70000.00', ebitda: '42000.00', netIncome: '21000.00' },
+      balanceSheet: { totalAssets: '200000.00', totalLiabilities: '50000.00', totalEquity: '150000.00', cashBalance: '90000.00' },
+      cashFlow: { operatingCashFlow: '30000.00', freeCashFlow: '21000.00', endingCash: '90000.00' },
+      saasSummary: summary,
+    });
+    for (const [k, exp] of Object.entries(std.expectedKpis)) {
+      expect(kpiLib.byKey[k]?.value).toBe(exp.value);
+      expect(kpiLib.byKey[k]?.formattedValue).toBe(exp.formattedValue);
+      expect(kpiLib.byKey[k]?.status).toBe(exp.status);
+    }
+
+    // Zero denominator edge case yields 'nm' / 'n/m' without div-by-zero
+    const nmSummary = computeSaasCohortMetrics(
+      saasOracle.zeroDenominatorNmCase.cohorts,
+      saasOracle.zeroDenominatorNmCase.financialContext,
+      2,
+    );
+    const nmLib = evaluateKpiLibrary({
+      currencyScale: 2,
+      hasPlan: false,
+      pnl: { revenue: '12000.00', cogs: '0.00', grossProfit: '12000.00', opex: '0.00', ebitda: '12000.00', netIncome: '12000.00' },
+      balanceSheet: { totalAssets: '12000.00', totalLiabilities: '0.00', totalEquity: '12000.00', cashBalance: '12000.00' },
+      cashFlow: { operatingCashFlow: '12000.00', freeCashFlow: '12000.00', endingCash: '12000.00' },
+      saasSummary: nmSummary,
+    });
+    expect(nmLib.byKey['saas.arr']?.formattedValue).toBe('12000.00');
+    for (const nmKey of saasOracle.zeroDenominatorNmCase.expectedNmKeys) {
+      expect(nmLib.byKey[nmKey]?.status).toBe('nm');
+      expect(nmLib.byKey[nmKey]?.formattedValue).toBe('n/m');
+      expect(nmLib.byKey[nmKey]?.value).toBeNull();
+    }
+
+    // Empty cohorts -> not_planned
+    const emptySummary = computeSaasCohortMetrics([], std.financialContext, 2);
+    expect(emptySummary.hasData).toBe(false);
+    const emptyLib = evaluateKpiLibrary({
+      currencyScale: 2,
+      hasPlan: false,
+      pnl: { revenue: '0.00', cogs: '0.00', grossProfit: '0.00', opex: '0.00', ebitda: '0.00', netIncome: '0.00' },
+      balanceSheet: { totalAssets: '0.00', totalLiabilities: '0.00', totalEquity: '0.00', cashBalance: '0.00' },
+      cashFlow: { operatingCashFlow: '0.00', freeCashFlow: '0.00', endingCash: '0.00' },
+      saasSummary: emptySummary,
+    });
+    expect(emptyLib.byKey['saas.nrr_pct']?.status).toBe('not_planned');
+
+    // Negative: non-articulating endingArr rejected
+    expect(() =>
+      computeSaasCohortMetrics(
+        [
+          {
+            ...std.cohorts[0]!,
+            endingArr: '999999.00',
+          },
+        ],
+        std.financialContext,
+        2,
+      ),
+    ).toThrow(SaasCoreError);
+
+    // Negative: churnedLogos > startingLogos rejected
+    expect(() =>
+      computeSaasCohortMetrics(
+        [
+          {
+            ...std.cohorts[0]!,
+            churnedLogos: 99,
+          },
+        ],
+        std.financialContext,
+        2,
+      ),
+    ).toThrow(/cannot exceed startingLogos/);
   });
 });

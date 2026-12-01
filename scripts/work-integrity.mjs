@@ -7,11 +7,11 @@
  *  - S-SUPPRESS (INT3): zero `any`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable` in product code (monotonic <= 0)
  *  - S-DEAD-CONTROL (INT4): every JSX `<button>` either has `type="submit"` inside a form or a real `onClick` handler (never `() => {}` no-op, never dead disabled "coming soon" chrome)
  *  - S-TEST-INTEGRITY (INT5): every `it(...)` / `test(...)` block contains at least one real `expect(...)` assertion
- *  - S-SWALLOW & S-DEBUG (INT7): zero empty `catch {}` blocks and zero `console.log` / `debugger` in product code (`/core`, `/shared`, `/server`, `/src`)
+ *  - S-SWALLOW & S-DEBUG (INT7): zero empty `catch {}` blocks and zero `console.(log|error|warn|debug)` / `debugger` in product & test files
  *  - S-COMMIT (INT8): every authored commit after the recorded codex boundary is conventional and
  *    carries its single WI id (GitHub pull-request merge commits and pre-codex history are out of scope)
  *  - INT1 & INT9: every `VERIFIED` row in TASKBOARD.md §Work Items has non-empty pasted evidence AND a corresponding verbatim §13.9 attestation in TASKBOARD.md §Attestations
- *  - S-CUTLINE (INT11): bans out-of-phase directories/files (`monte-carlo`, `marketplace`, `capex`, `treasury`, `ai-chat`, etc.) until their phase/WI opens (`consolidation` unlocked by M3 WI-0047 / DEC-024)
+ *  - S-CUTLINE (INT11): bans out-of-phase directories/files (`monte-carlo`, `marketplace`, `benchmarks`, `ai-chat`, etc.) until their phase/WI opens (`consolidation` unlocked DEC-024; `capex` DEC-028; `treasury` DEC-029)
  *  - S-RATCHET (INT6, INT13): verifies test file count, `it()` count, assertion count, and `/core` source-to-test ratio never decrease against `scripts/integrity-ratchet.json`.
  */
 import { execSync, spawnSync } from 'node:child_process';
@@ -24,14 +24,13 @@ const ts = require('typescript');
 
 const PRODUCT_DIRS = ['core', 'shared', 'server', 'src'];
 const TEST_DIRS = ['core', 'shared', 'server', 'src', 'db', 'fixtures', 'e2e', 'scripts'];
+const BANNED_CONSOLE_METHODS = new Set(['log', 'error', 'warn', 'debug']);
 
 const OUT_OF_PHASE_NAMES = new Set([
   'montecarlo',
   'monte-carlo',
   'marketplace',
   'benchmarks',
-  'capex',
-  'treasury',
   'AIChatPage.tsx',
   'DashboardBuilderPage.tsx',
   'ScenarioBuilderPage.tsx',
@@ -92,15 +91,17 @@ function scanProductAst(filePath, source, relPath) {
       violations.push(`S-DEBUG ${relPath}:${lineOf(node)} banned \`debugger\` statement`);
     }
 
-    // E4: console.log in product code
+    // E4: console.(log|error|warn|debug) in product code
     if (
       ts.isCallExpression(node) &&
       ts.isPropertyAccessExpression(node.expression) &&
       ts.isIdentifier(node.expression.expression) &&
       node.expression.expression.text === 'console' &&
-      node.expression.name.text === 'log'
+      BANNED_CONSOLE_METHODS.has(node.expression.name.text)
     ) {
-      violations.push(`S-DEBUG ${relPath}:${lineOf(node)} banned \`console.log\` in product code`);
+      violations.push(
+        `S-DEBUG ${relPath}:${lineOf(node)} banned \`console.${node.expression.name.text}\` in product code`,
+      );
     }
 
     // B1: throw new Error("not implemented")
@@ -197,6 +198,22 @@ function scanTestFileAst(filePath, source, relPath) {
   };
 
   const visit = (node) => {
+    // E4 / WI-R3: zero debugger or console.(log|error|warn|debug) in test files
+    if (node.kind === ts.SyntaxKind.DebuggerStatement) {
+      violations.push(`S-DEBUG ${relPath}:${lineOf(node)} banned \`debugger\` statement in test file`);
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === 'console' &&
+      BANNED_CONSOLE_METHODS.has(node.expression.name.text)
+    ) {
+      violations.push(
+        `S-DEBUG ${relPath}:${lineOf(node)} banned \`console.${node.expression.name.text}\` in test file`,
+      );
+    }
+
     // Detect skipped/disabled tests (C1: it.skip / describe.skip / test.skip)
     if (
       ts.isCallExpression(node) &&

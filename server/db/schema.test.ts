@@ -190,7 +190,7 @@ describe('WI-0007 M1 18-Table Schema Migrations on PGLite (D1–D7, D9)', () => 
     const actualTables = tablesRes.rows.map((r) => r.tablename);
     const expectedTables = [...schemaSnapshot.tables].sort();
     expect(actualTables).toEqual(expectedTables);
-    expect(actualTables).toHaveLength(39);
+    expect(actualTables).toHaveLength(schemaSnapshot.tables.length);
 
     // Idempotent second run applies 0 new files
     const secondRun = await applyMigrations(db);
@@ -1008,5 +1008,375 @@ describe('WI-0007 M1 18-Table Schema Migrations on PGLite (D1–D7, D9)', () => 
       db.query(`DELETE FROM ai_egress_audit WHERE id = $1`, [auditId])
     ).rejects.toThrow(/AI_EGRESS_AUDIT_IMMUTABLE/);
   });
+
+  it('WI-0049B: supports capex asset creation and enforces CapEx constraints and cross-tenant FKs', async () => {
+    const s = await seedBaseTenants(db, 'capextest');
+    const assetId = crypto.randomUUID();
+    await db.query(
+      `INSERT INTO capex_asset (company_id, id, asset_code, description, asset_class, entity_code, in_service_period_code, useful_life_months, method, cost_gross, salvage_value)
+       VALUES ($1, $2, 'AST-TEST', 'Test Asset', 'it_hardware', '001', 'P01', 12, 'straight_line', '12000.00', '0.00')`,
+      [s.companyA, assetId],
+    );
+
+    const res = await db.query<{ asset_code: string }>(
+      `SELECT asset_code FROM capex_asset WHERE company_id = $1 AND id = $2`,
+      [s.companyA, assetId],
+    );
+    expect(res.rows).toHaveLength(1);
+    expect(res.rows[0]?.asset_code).toBe('AST-TEST');
+
+    // Negative: salvage > cost_gross rejected by CHECK
+    await expect(
+      db.query(
+        `INSERT INTO capex_asset (company_id, asset_code, description, asset_class, entity_code, in_service_period_code, useful_life_months, method, cost_gross, salvage_value)
+         VALUES ($1, 'AST-BAD-SALV', 'Bad Salvage', 'it_hardware', '001', 'P01', 12, 'straight_line', '1000.00', '1500.00')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: useful_life_months <= 0 rejected by CHECK
+    await expect(
+      db.query(
+        `INSERT INTO capex_asset (company_id, asset_code, description, asset_class, entity_code, in_service_period_code, useful_life_months, method, cost_gross, salvage_value)
+         VALUES ($1, 'AST-BAD-LIFE', 'Zero Life', 'it_hardware', '001', 'P01', 0, 'straight_line', '1000.00', '0.00')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('WI-0050B: enforces credit_facility & treasury_forecast_line constraints and cross-tenant composite FKs', async () => {
+    const s = await seedBaseTenants(db, 'treasurytest');
+
+    // Negative: negative commitment_limit rejected
+    await expect(
+      db.query(
+        `INSERT INTO credit_facility (company_id, facility_name, commitment_limit, current_drawn, interest_rate_pct, min_cash_buffer)
+         VALUES ($1, 'Bad Limit', '-100.00', '0.00', '5.0000', '0.00')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: current_drawn > commitment_limit rejected
+    await expect(
+      db.query(
+        `INSERT INTO credit_facility (company_id, facility_name, commitment_limit, current_drawn, interest_rate_pct, min_cash_buffer)
+         VALUES ($1, 'Over Drawn', '1000.00', '1500.00', '5.0000', '0.00')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Valid credit facility
+    await db.query(
+      `INSERT INTO credit_facility (company_id, facility_name, commitment_limit, current_drawn, interest_rate_pct, min_cash_buffer)
+       VALUES ($1, 'Primary Revolver', '100000.00', '25000.00', '5.0000', '50000.00')`,
+      [s.companyA],
+    );
+
+    const scenRes = await db.query<{ id: string }>(
+      `INSERT INTO scenario (company_id, kind, name, status)
+       VALUES ($1, 'forecast', 'Treasury Scenario', 'draft') RETURNING id`,
+      [s.companyA],
+    );
+    const scenA = scenRes.rows[0]!.id;
+    const verRes = await db.query<{ id: string }>(
+      `INSERT INTO plan_version (company_id, scenario_id, version_no, label, is_current)
+       VALUES ($1, $2, 1, 'Treasury v1', true) RETURNING id`,
+      [s.companyA, scenA],
+    );
+    const verA = verRes.rows[0]!.id;
+
+    // Negative: week_index outside 1..13 rejected
+    await expect(
+      db.query(
+        `INSERT INTO treasury_forecast_line (company_id, scenario_id, plan_version_id, week_index, week_label, cash_receipts, cash_disbursements, ending_cash)
+         VALUES ($1, $2, $3, 14, 'W14', '100.00', '50.00', '50.00')`,
+        [s.companyA, scenA, verA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: negative cash_receipts rejected
+    await expect(
+      db.query(
+        `INSERT INTO treasury_forecast_line (company_id, scenario_id, plan_version_id, week_index, week_label, cash_receipts, cash_disbursements, ending_cash)
+         VALUES ($1, $2, $3, 1, 'W01', '-10.00', '50.00', '0.00')`,
+        [s.companyA, scenA, verA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: cross-tenant composite FK rejected (companyB trying to reference companyA's scenario)
+    await expect(
+      db.query(
+        `INSERT INTO treasury_forecast_line (company_id, scenario_id, plan_version_id, week_index, week_label, cash_receipts, cash_disbursements, ending_cash)
+         VALUES ($1, $2, $3, 1, 'W01', '100.00', '50.00', '50.00')`,
+        [s.companyB, scenA, verA],
+      ),
+    ).rejects.toThrow();
+
+    // Positive: valid row inserts cleanly
+    await db.query(
+      `INSERT INTO treasury_forecast_line (company_id, scenario_id, plan_version_id, week_index, week_label, cash_receipts, cash_disbursements, ending_cash)
+       VALUES ($1, $2, $3, 1, 'W01', '10000.00', '85000.00', '50000.00')`,
+      [s.companyA, scenA, verA],
+    );
+    const savedLine = await db.query<{ week_label: string }>(
+      `SELECT week_label FROM treasury_forecast_line WHERE company_id = $1 AND week_index = 1`,
+      [s.companyA],
+    );
+    expect(savedLine.rows[0]?.week_label).toBe('W01');
+  });
+
+  it('WI-0051B: enforces constraints and tenant isolation on sales_quota and commission_tier', async () => {
+    const s = await seedBaseTenants(db, 'salestest');
+
+    // Negative: negative monthly_quota rejected
+    await expect(
+      db.query(
+        `INSERT INTO sales_quota (company_id, rep_code, rep_name, start_period_code, ramp_months, monthly_quota)
+         VALUES ($1, 'AE-NEG', 'Neg Rep', 'P01', 2, '-500.00')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: malformed start_period_code rejected
+    await expect(
+      db.query(
+        `INSERT INTO sales_quota (company_id, rep_code, rep_name, start_period_code, ramp_months, monthly_quota)
+         VALUES ($1, 'AE-BADP', 'Bad Period', 'JAN', 2, '1000.00')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: inverted commission tier max <= min rejected
+    await expect(
+      db.query(
+        `INSERT INTO commission_tier (company_id, tier_code, min_attainment_pct, max_attainment_pct, commission_rate)
+         VALUES ($1, 'T-INV', '100.00', '80.00', '0.10')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: commission_rate > 1 rejected
+    await expect(
+      db.query(
+        `INSERT INTO commission_tier (company_id, tier_code, min_attainment_pct, max_attainment_pct, commission_rate)
+         VALUES ($1, 'T-RATE', '0.00', '100.00', '1.25')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: cross-tenant created_by FK rejected
+    const foreignUserId = crypto.randomUUID();
+    await expect(
+      db.query(
+        `INSERT INTO sales_quota (company_id, rep_code, rep_name, start_period_code, ramp_months, monthly_quota, created_by)
+         VALUES ($1, 'AE-XTEN', 'Cross Tenant', 'P01', 2, '10000.00', $2)`,
+        [s.companyA, foreignUserId],
+      ),
+    ).rejects.toThrow();
+
+    // Positive inserts succeed with composite tenant scoping
+    await db.query(
+      `INSERT INTO sales_quota (company_id, rep_code, rep_name, start_period_code, ramp_months, monthly_quota, created_by)
+       VALUES ($1, 'AE-01', 'Alice Enterprise', 'P01', 3, '100000.00', $2)`,
+      [s.companyA, s.userId],
+    );
+    await db.query(
+      `INSERT INTO commission_tier (company_id, tier_code, min_attainment_pct, max_attainment_pct, commission_rate, created_by)
+       VALUES ($1, 'BASE', '0.00', '100.00', '0.0800', $2)`,
+      [s.companyA, s.userId],
+    );
+
+    const saved = await db.query<{ rep_code: string }>(
+      `SELECT rep_code FROM sales_quota WHERE company_id = $1`,
+      [s.companyA],
+    );
+    expect(saved.rows.map((r: { rep_code: string }) => r.rep_code)).toEqual(['AE-01']);
+  });
+
+  it('WI-0052B: enforces constraints and tenant isolation on saas_cohort_fact', async () => {
+    const s = await seedBaseTenants(db, 'saastest');
+
+    // Negative: negative starting_arr rejected
+    await expect(
+      db.query(
+        `INSERT INTO saas_cohort_fact (company_id, cohort_month, period_code, starting_arr, ending_arr, starting_logos, new_logos, churned_logos)
+         VALUES ($1, '2026-01', 'P01', '-100.00', '0.00', 5, 1, 0)`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: churned_logos > starting_logos rejected
+    await expect(
+      db.query(
+        `INSERT INTO saas_cohort_fact (company_id, cohort_month, period_code, starting_arr, ending_arr, starting_logos, new_logos, churned_logos)
+         VALUES ($1, '2026-01', 'P01', '1000.00', '500.00', 2, 0, 5)`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: malformed cohort_month rejected
+    await expect(
+      db.query(
+        `INSERT INTO saas_cohort_fact (company_id, cohort_month, period_code, starting_arr, ending_arr, starting_logos, new_logos, churned_logos)
+         VALUES ($1, '2026-Q1', 'P01', '1000.00', '1000.00', 2, 0, 0)`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: cross-tenant created_by FK rejected
+    const foreignUserId = crypto.randomUUID();
+    await expect(
+      db.query(
+        `INSERT INTO saas_cohort_fact (company_id, cohort_month, period_code, starting_arr, ending_arr, starting_logos, new_logos, churned_logos, created_by)
+         VALUES ($1, '2026-01', 'P01', '1000.00', '1000.00', 2, 0, 0, $2)`,
+        [s.companyA, foreignUserId],
+      ),
+    ).rejects.toThrow();
+
+    // Positive insert succeeds
+    await db.query(
+      `INSERT INTO saas_cohort_fact (company_id, cohort_month, period_code, starting_arr, expansion_arr, contraction_arr, churn_arr, ending_arr, starting_logos, new_logos, churned_logos, created_by)
+       VALUES ($1, '2026-01', 'P03', '100000.00', '25000.00', '5000.00', '10000.00', '110000.00', 10, 0, 1, $2)`,
+      [s.companyA, s.userId],
+    );
+
+    // Negative: duplicate (company_id, cohort_month, period_code) rejected
+    await expect(
+      db.query(
+        `INSERT INTO saas_cohort_fact (company_id, cohort_month, period_code, starting_arr, ending_arr, starting_logos, new_logos, churned_logos)
+         VALUES ($1, '2026-01', 'P03', '50000.00', '50000.00', 5, 0, 0)`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    const saved = await db.query<{ cohort_month: string; period_code: string }>(
+      `SELECT cohort_month, period_code FROM saas_cohort_fact WHERE company_id = $1`,
+      [s.companyA],
+    );
+    expect(saved.rows).toEqual([{ cohort_month: '2026-01', period_code: 'P03' }]);
+  });
+
+  it('WI-0053B: enforces dimension_type, allocation_method, unique rule_key, and tenant created_by FK on dimension_allocation_rule', async () => {
+    const s = await seedBaseTenants(db, 'proftest');
+
+    // Negative: invalid dimension_type rejected
+    await expect(
+      db.query(
+        `INSERT INTO dimension_allocation_rule (company_id, rule_key, dimension_type, source_account_pattern, allocation_method)
+         VALUES ($1, 'bad_dim', 'region', '6*', 'revenue_share')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: invalid allocation_method rejected
+    await expect(
+      db.query(
+        `INSERT INTO dimension_allocation_rule (company_id, rule_key, dimension_type, source_account_pattern, allocation_method)
+         VALUES ($1, 'bad_method', 'project', '6*', 'magic_guess')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: cross-tenant created_by FK rejected
+    const foreignUserId = crypto.randomUUID();
+    await expect(
+      db.query(
+        `INSERT INTO dimension_allocation_rule (company_id, rule_key, dimension_type, source_account_pattern, allocation_method, created_by)
+         VALUES ($1, 'r1', 'project', '6*', 'revenue_share', $2)`,
+        [s.companyA, foreignUserId],
+      ),
+    ).rejects.toThrow();
+
+    // Positive insert succeeds
+    await db.query(
+      `INSERT INTO dimension_allocation_rule (company_id, rule_key, dimension_type, source_account_pattern, allocation_method, pool_amount_override, created_by)
+       VALUES ($1, 'ga_rev_split', 'project', '62*', 'revenue_share', NULL, $2)`,
+      [s.companyA, s.userId],
+    );
+
+    // Negative: duplicate (company_id, dimension_type, rule_key) rejected
+    await expect(
+      db.query(
+        `INSERT INTO dimension_allocation_rule (company_id, rule_key, dimension_type, source_account_pattern, allocation_method)
+         VALUES ($1, 'ga_rev_split', 'project', '63*', 'equal_weight')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    const saved = await db.query<{ rule_key: string; dimension_type: string }>(
+      `SELECT rule_key, dimension_type FROM dimension_allocation_rule WHERE company_id = $1`,
+      [s.companyA],
+    );
+    expect(saved.rows).toEqual([{ rule_key: 'ga_rev_split', dimension_type: 'project' }]);
+  });
+
+  it('WI-0054B: enforces horizon_years, status, unique plan_name, and composite created_by/approved_by FKs on long_range_plan', async () => {
+    const s = await seedBaseTenants(db, 'lrptest');
+    const opening = JSON.stringify({
+      baseFiscalYear: 2026,
+      baseRevenue: '1000.00',
+      cash: '200.00',
+      workingCapital: '100.00',
+      grossPpe: '500.00',
+      accumDepr: '100.00',
+      debt: '200.00',
+      commonStock: '300.00',
+      retainedEarnings: '200.00',
+    });
+    const assumptions = JSON.stringify([]);
+
+    // Negative: horizon_years outside (3,4,5) rejected
+    await expect(
+      db.query(
+        `INSERT INTO long_range_plan (company_id, plan_name, horizon_years, opening_bs_json, assumptions_json)
+         VALUES ($1, 'BadHorizon', 2, $2::jsonb, $3::jsonb)`,
+        [s.companyA, opening, assumptions],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: invalid status rejected
+    await expect(
+      db.query(
+        `INSERT INTO long_range_plan (company_id, plan_name, horizon_years, opening_bs_json, assumptions_json, status)
+         VALUES ($1, 'BadStatus', 3, $2::jsonb, $3::jsonb, 'archived')`,
+        [s.companyA, opening, assumptions],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: cross-tenant created_by FK rejected
+    const foreignUserId = crypto.randomUUID();
+    await expect(
+      db.query(
+        `INSERT INTO long_range_plan (company_id, plan_name, horizon_years, opening_bs_json, assumptions_json, created_by)
+         VALUES ($1, 'ForeignCreator', 3, $2::jsonb, $3::jsonb, $4)`,
+        [s.companyA, opening, assumptions, foreignUserId],
+      ),
+    ).rejects.toThrow();
+
+    // Positive insert succeeds
+    await db.query(
+      `INSERT INTO long_range_plan (company_id, plan_name, horizon_years, opening_bs_json, assumptions_json, status, created_by)
+       VALUES ($1, 'FY27-31 Strategic Plan', 5, $2::jsonb, $3::jsonb, 'draft', $4)`,
+      [s.companyA, opening, assumptions, s.userId],
+    );
+
+    // Negative: duplicate (company_id, plan_name) rejected
+    await expect(
+      db.query(
+        `INSERT INTO long_range_plan (company_id, plan_name, horizon_years, opening_bs_json, assumptions_json)
+         VALUES ($1, 'FY27-31 Strategic Plan', 4, $2::jsonb, $3::jsonb)`,
+        [s.companyA, opening, assumptions],
+      ),
+    ).rejects.toThrow();
+
+    const saved = await db.query<{ plan_name: string; horizon_years: number; status: string }>(
+      `SELECT plan_name, horizon_years, status FROM long_range_plan WHERE company_id = $1`,
+      [s.companyA],
+    );
+    expect(saved.rows).toEqual([
+      { plan_name: 'FY27-31 Strategic Plan', horizon_years: 5, status: 'draft' },
+    ]);
+  });
 });
+
 

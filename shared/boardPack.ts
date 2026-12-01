@@ -21,9 +21,10 @@ export const NOT_PLANNED = 'not planned';
 export const BOARD_PACK_KEY_NAMESPACES = {
   statement: 'statement:',
   variance: 'bva:',
+  lrp: 'lrp:',
 } as const;
 
-export const BoardPackSectionSchema = z.enum(['cover', 'pl', 'bs', 'cf', 'bva']);
+export const BoardPackSectionSchema = z.enum(['cover', 'pl', 'bs', 'cf', 'bva', 'lrp']);
 export type BoardPackSection = z.infer<typeof BoardPackSectionSchema>;
 
 /** One printed line of the pack: key, presentation label, engine value and optional basis text. */

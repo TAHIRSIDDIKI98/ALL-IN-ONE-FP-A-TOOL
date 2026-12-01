@@ -1,10 +1,16 @@
-import { useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import type {
   DashboardReportTemplateId,
   DashboardSummaryResponse,
   EvaluatedKpiDto,
   MetricCategoryDto,
 } from '../../shared/dashboards.js';
+import {
+  ApiClientError,
+  createApiClient,
+  type SaasCohortFactInput,
+  type SaasWorkspaceResponse,
+} from '../api/client.js';
 import {
   InlineEmptyState,
   InlineErrorState,
@@ -20,6 +26,7 @@ const CATEGORY_OPTIONS: readonly { readonly id: CategoryFilter; readonly label: 
   { id: 'cash', label: 'Cash & Liquidity' },
   { id: 'balance_sheet', label: 'Balance Sheet' },
   { id: 'plan', label: 'Plan & Variance' },
+  { id: 'saas', label: 'SaaS & Unit Economics' },
 ];
 
 const TEMPLATE_OPTIONS: readonly { readonly id: DashboardReportTemplateId; readonly label: string }[] = [
@@ -45,6 +52,8 @@ function formatCategoryLabel(category: MetricCategoryDto): string {
       return 'Balance Sheet';
     case 'plan':
       return 'Plan';
+    case 'saas':
+      return 'SaaS';
   }
 }
 
@@ -59,6 +68,9 @@ function renderKpiValue(kpi: EvaluatedKpiDto): ReactElement {
 }
 
 export function DashboardsPanel(props: {
+  readonly companyId?: string | null;
+  readonly authToken?: string | null;
+  readonly periodCode?: string;
   readonly dashboard: DashboardSummaryResponse | null;
   readonly loadState: 'idle' | 'loading' | 'error';
   readonly loadError: { readonly code: string; readonly message: string } | null;
@@ -66,10 +78,134 @@ export function DashboardsPanel(props: {
   readonly onChangeTemplate: (next: DashboardReportTemplateId) => void;
   readonly onRetry: () => void;
   readonly onOpenImport: () => void;
+  readonly initialSaasWorkspace?: SaasWorkspaceResponse | null;
+  readonly forcedSaasState?: 'loading' | 'error';
+  readonly onSaasCohortsUpdated?: () => void;
 }): ReactElement {
-  const { dashboard, loadState, loadError, templateId } = props;
+  const {
+    companyId,
+    authToken,
+    periodCode,
+    dashboard,
+    loadState,
+    loadError,
+    templateId,
+    initialSaasWorkspace,
+    forcedSaasState,
+    onSaasCohortsUpdated,
+  } = props;
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  const [saasWorkspace, setSaasWorkspace] = useState<SaasWorkspaceResponse | null>(
+    initialSaasWorkspace === undefined ? null : initialSaasWorkspace,
+  );
+  const [saasLoadState, setSaasLoadState] = useState<'idle' | 'loading' | 'error'>(
+    forcedSaasState === 'loading'
+      ? 'loading'
+      : forcedSaasState === 'error'
+        ? 'error'
+        : 'idle',
+  );
+  const [saasError, setSaasError] = useState<{ code: string; message: string } | null>(
+    forcedSaasState === 'error'
+      ? { code: 'SAAS_LOAD_FAILED', message: 'Unable to load SaaS cohort telemetry.' }
+      : null,
+  );
+  const [cohortsDraft, setCohortsDraft] = useState<SaasCohortFactInput[]>(
+    initialSaasWorkspace
+      ? initialSaasWorkspace.cohorts.map((c) => ({ ...c }))
+      : [],
+  );
+  const [saasSaveBusy, setSaasSaveBusy] = useState(false);
+  const [saasSaveError, setSaasSaveError] = useState<{ code: string; message: string } | null>(null);
+  const [saasSaveNotice, setSaasSaveNotice] = useState<string | null>(null);
+
+  const loadSaasWorkspace = useCallback(async () => {
+    if (!companyId || !authToken) return;
+    setSaasLoadState('loading');
+    setSaasError(null);
+    try {
+      const ws = await createApiClient({ getToken: () => authToken }).getSaasCohorts(companyId, {
+        ...(periodCode ? { throughPeriodCode: periodCode } : {}),
+        ...(dashboard ? { fiscalYear: dashboard.range.fiscalYear } : {}),
+      });
+      setSaasWorkspace(ws);
+      setCohortsDraft(ws.cohorts.map((c) => ({ ...c })));
+      setSaasLoadState('idle');
+    } catch (error: unknown) {
+      setSaasLoadState('error');
+      setSaasError(
+        error instanceof ApiClientError
+          ? { code: error.code, message: error.message }
+          : {
+              code: 'INTERNAL_ERROR',
+              message: error instanceof Error ? error.message : 'Unable to load SaaS cohorts.',
+            },
+      );
+    }
+  }, [companyId, authToken, periodCode, dashboard?.range.fiscalYear]);
+
+  useEffect(() => {
+    if (forcedSaasState !== undefined || initialSaasWorkspace !== undefined) return;
+    if (!companyId || !authToken) return;
+    void loadSaasWorkspace();
+  }, [forcedSaasState, initialSaasWorkspace, companyId, authToken, loadSaasWorkspace]);
+
+  const handleSaveCohorts = async (): Promise<void> => {
+    if (!companyId || !authToken) return;
+    setSaasSaveBusy(true);
+    setSaasSaveError(null);
+    setSaasSaveNotice(null);
+    try {
+      const payload = cohortsDraft.map((row) => ({
+        cohortMonth: row.cohortMonth.trim(),
+        periodCode: row.periodCode.trim(),
+        startingArr: row.startingArr.trim(),
+        expansionArr: row.expansionArr.trim(),
+        contractionArr: row.contractionArr.trim(),
+        churnArr: row.churnArr.trim(),
+        startingLogos: row.startingLogos,
+        newLogos: row.newLogos,
+        churnedLogos: row.churnedLogos,
+      }));
+      await createApiClient({ getToken: () => authToken }).saveSaasCohorts(companyId, {
+        cohorts: payload,
+      });
+      setSaasSaveNotice(`Saved ${String(payload.length)} SaaS cohort row(s).`);
+      await loadSaasWorkspace();
+      onSaasCohortsUpdated?.();
+    } catch (error: unknown) {
+      setSaasSaveError(
+        error instanceof ApiClientError
+          ? { code: error.code, message: error.message }
+          : {
+              code: 'INTERNAL_ERROR',
+              message: error instanceof Error ? error.message : 'Failed to save SaaS cohorts.',
+            },
+      );
+    } finally {
+      setSaasSaveBusy(false);
+    }
+  };
+
+  const handleAddCohortRow = (): void => {
+    const defaultPeriod = periodCode && /^P\d{2}$/.test(periodCode) ? periodCode : 'P01';
+    setCohortsDraft((prev) => [
+      ...prev,
+      {
+        cohortMonth: '2026-01',
+        periodCode: defaultPeriod,
+        startingArr: '0.00',
+        expansionArr: '0.00',
+        contractionArr: '0.00',
+        churnArr: '0.00',
+        startingLogos: 0,
+        newLogos: 0,
+        churnedLogos: 0,
+      },
+    ]);
+  };
 
   if (loadState === 'loading') {
     return <LoadingState label="Evaluating KPI catalog, period trend, and Report Builder from committed ledger postings..." />;
@@ -431,6 +567,307 @@ export function DashboardsPanel(props: {
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section
+        aria-labelledby="saas-cohorts-heading"
+        data-testid="saas-cohorts-section"
+        className="rounded border border-slate-200 bg-white p-4 space-y-4"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
+          <div>
+            <h3 id="saas-cohorts-heading" className="text-sm font-semibold text-slate-900">
+              SaaS Cohort Retention &amp; Unit Economics
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-600">
+              NRR, GRR, Logo Churn, CAC, LTV:CAC, Magic Number, and Rule of 40 evaluated server-side from cohort facts and committed S&amp;M / margin ledger lines.
+            </p>
+          </div>
+          {saasWorkspace !== null && (
+            <div className="flex items-center gap-2 text-xs text-slate-600 font-mono tabular-nums">
+              <span>{saasWorkspace.baseCurrency}</span>
+              <span>·</span>
+              <span>Ending ARR {saasWorkspace.summary.totalEndingArr}</span>
+            </div>
+          )}
+        </div>
+
+        {saasLoadState === 'loading' ? (
+          <LoadingState label="Evaluating SaaS cohorts and unit economics against GL ledger margins..." />
+        ) : saasLoadState === 'error' ? (
+          <InlineErrorState
+            code={saasError?.code ?? 'SAAS_LOAD_FAILED'}
+            message={saasError?.message ?? 'Unable to load SaaS cohorts.'}
+            onRetry={() => void loadSaasWorkspace()}
+          />
+        ) : (() => {
+          const saasKpis: readonly EvaluatedKpiDto[] =
+            saasWorkspace !== null
+              ? saasWorkspace.evaluatedKpis
+              : dashboard.kpis.filter((k) => k.category === 'saas');
+          const canEditSaas =
+            saasWorkspace !== null &&
+            (saasWorkspace.actorRole === 'owner' || saasWorkspace.actorRole === 'editor');
+          const hasNm = saasKpis.some((k) => k.status === 'nm');
+          const hasCohortRows = saasWorkspace !== null && saasWorkspace.cohorts.length > 0;
+
+          return (
+            <div className="space-y-4">
+              {saasWorkspace !== null && !canEditSaas && (
+                <PartialBanner
+                  detail={`Role "${saasWorkspace.actorRole}" has read-only access to SaaS cohort unit economics; owner or editor access is required to save cohort changes.`}
+                />
+              )}
+
+              {saasKpis.length > 0 && hasNm && (
+                <PartialBanner detail="One or more SaaS ratios display 'n/m' because a denominator (prior S&M spend, new logos, starting ARR, or logo churn) is <= 0; zero is never invented." />
+              )}
+
+              {saasKpis.length > 0 && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {saasKpis.map((kpi) => (
+                    <div key={kpi.key} className="rounded border border-slate-200 bg-slate-50 px-3 py-2.5">
+                      <p className="text-xs font-medium text-slate-600">{kpi.label}</p>
+                      <p className="mt-1 text-lg font-semibold text-slate-900 font-mono tabular-nums">
+                        {kpi.formattedValue}
+                      </p>
+                      <p className="mt-0.5 text-[11px] font-mono text-slate-500">
+                        {kpi.status === 'not_planned'
+                          ? 'no cohort data'
+                          : kpi.status === 'nm'
+                            ? 'n/m denominator <= 0'
+                            : kpi.formula}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {saasSaveError !== null && (
+                <div role="alert" className="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900">
+                  <span className="font-mono font-semibold">[{saasSaveError.code}]</span> {saasSaveError.message}
+                </div>
+              )}
+
+              {saasSaveNotice !== null && (
+                <div role="status" className="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                  {saasSaveNotice}
+                </div>
+              )}
+
+              {saasWorkspace !== null && !hasCohortRows && cohortsDraft.length === 0 ? (
+                <InlineEmptyState
+                  disclosure="No SaaS cohort facts are persisted yet; all SaaS KPIs display 'not planned' until cohort rows are saved."
+                  ctaLabel={canEditSaas ? 'Add First Cohort Row' : 'Reload Cohort Workspace'}
+                  onAction={canEditSaas ? handleAddCohortRow : () => void loadSaasWorkspace()}
+                />
+              ) : null}
+
+              {(saasWorkspace !== null && (hasCohortRows || cohortsDraft.length > 0)) && (
+                <div className="space-y-3">
+                  <div className="overflow-x-auto rounded border border-slate-200">
+                    <table className="min-w-full divide-y divide-slate-200 text-xs">
+                      <caption className="sr-only">SaaS Cohort ARR Bridge and Logo Retention</caption>
+                      <thead className="bg-slate-50 text-left uppercase tracking-wide text-slate-600">
+                        <tr>
+                          <th scope="col" className="px-2.5 py-2">Cohort</th>
+                          <th scope="col" className="px-2.5 py-2">Period</th>
+                          <th scope="col" className="px-2.5 py-2 text-right">Start ARR</th>
+                          <th scope="col" className="px-2.5 py-2 text-right">Expansion</th>
+                          <th scope="col" className="px-2.5 py-2 text-right">Contraction</th>
+                          <th scope="col" className="px-2.5 py-2 text-right">Churn ARR</th>
+                          <th scope="col" className="px-2.5 py-2 text-right">Ending ARR</th>
+                          <th scope="col" className="px-2.5 py-2 text-right">Start Logos</th>
+                          <th scope="col" className="px-2.5 py-2 text-right">New Logos</th>
+                          <th scope="col" className="px-2.5 py-2 text-right">Churned</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {canEditSaas
+                          ? cohortsDraft.map((row, idx) => (
+                              <tr key={`${row.cohortMonth}-${row.periodCode}-${String(idx)}`}>
+                                <td className="px-2 py-1.5">
+                                  <input
+                                    type="text"
+                                    aria-label={`Cohort month row ${String(idx + 1)}`}
+                                    value={row.cohortMonth}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setCohortsDraft((prev) =>
+                                        prev.map((item, i) => (i === idx ? { ...item, cohortMonth: val } : item)),
+                                      );
+                                    }}
+                                    className="w-24 rounded border border-slate-300 px-1.5 py-1 font-mono text-xs"
+                                  />
+                                </td>
+                                <td className="px-2 py-1.5">
+                                  <input
+                                    type="text"
+                                    aria-label={`Period code row ${String(idx + 1)}`}
+                                    value={row.periodCode}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setCohortsDraft((prev) =>
+                                        prev.map((item, i) => (i === idx ? { ...item, periodCode: val } : item)),
+                                      );
+                                    }}
+                                    className="w-16 rounded border border-slate-300 px-1.5 py-1 font-mono text-xs"
+                                  />
+                                </td>
+                                <td className="px-2 py-1.5 text-right">
+                                  <input
+                                    type="text"
+                                    aria-label={`Starting ARR row ${String(idx + 1)}`}
+                                    value={row.startingArr}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setCohortsDraft((prev) =>
+                                        prev.map((item, i) => (i === idx ? { ...item, startingArr: val } : item)),
+                                      );
+                                    }}
+                                    className="w-24 rounded border border-slate-300 px-1.5 py-1 text-right font-mono tabular-nums text-xs"
+                                  />
+                                </td>
+                                <td className="px-2 py-1.5 text-right">
+                                  <input
+                                    type="text"
+                                    aria-label={`Expansion ARR row ${String(idx + 1)}`}
+                                    value={row.expansionArr}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setCohortsDraft((prev) =>
+                                        prev.map((item, i) => (i === idx ? { ...item, expansionArr: val } : item)),
+                                      );
+                                    }}
+                                    className="w-24 rounded border border-slate-300 px-1.5 py-1 text-right font-mono tabular-nums text-xs"
+                                  />
+                                </td>
+                                <td className="px-2 py-1.5 text-right">
+                                  <input
+                                    type="text"
+                                    aria-label={`Contraction ARR row ${String(idx + 1)}`}
+                                    value={row.contractionArr}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setCohortsDraft((prev) =>
+                                        prev.map((item, i) => (i === idx ? { ...item, contractionArr: val } : item)),
+                                      );
+                                    }}
+                                    className="w-24 rounded border border-slate-300 px-1.5 py-1 text-right font-mono tabular-nums text-xs"
+                                  />
+                                </td>
+                                <td className="px-2 py-1.5 text-right">
+                                  <input
+                                    type="text"
+                                    aria-label={`Churn ARR row ${String(idx + 1)}`}
+                                    value={row.churnArr}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setCohortsDraft((prev) =>
+                                        prev.map((item, i) => (i === idx ? { ...item, churnArr: val } : item)),
+                                      );
+                                    }}
+                                    className="w-24 rounded border border-slate-300 px-1.5 py-1 text-right font-mono tabular-nums text-xs"
+                                  />
+                                </td>
+                                <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-slate-900">
+                                  {row.endingArr ?? 'server'}
+                                </td>
+                                <td className="px-2 py-1.5 text-right">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    aria-label={`Starting logos row ${String(idx + 1)}`}
+                                    value={row.startingLogos}
+                                    onChange={(e) => {
+                                      const val = Number.parseInt(e.target.value || '0', 10);
+                                      setCohortsDraft((prev) =>
+                                        prev.map((item, i) =>
+                                          i === idx ? { ...item, startingLogos: Number.isNaN(val) ? 0 : val } : item,
+                                        ),
+                                      );
+                                    }}
+                                    className="w-16 rounded border border-slate-300 px-1.5 py-1 text-right font-mono tabular-nums text-xs"
+                                  />
+                                </td>
+                                <td className="px-2 py-1.5 text-right">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    aria-label={`New logos row ${String(idx + 1)}`}
+                                    value={row.newLogos}
+                                    onChange={(e) => {
+                                      const val = Number.parseInt(e.target.value || '0', 10);
+                                      setCohortsDraft((prev) =>
+                                        prev.map((item, i) =>
+                                          i === idx ? { ...item, newLogos: Number.isNaN(val) ? 0 : val } : item,
+                                        ),
+                                      );
+                                    }}
+                                    className="w-16 rounded border border-slate-300 px-1.5 py-1 text-right font-mono tabular-nums text-xs"
+                                  />
+                                </td>
+                                <td className="px-2 py-1.5 text-right">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    aria-label={`Churned logos row ${String(idx + 1)}`}
+                                    value={row.churnedLogos}
+                                    onChange={(e) => {
+                                      const val = Number.parseInt(e.target.value || '0', 10);
+                                      setCohortsDraft((prev) =>
+                                        prev.map((item, i) =>
+                                          i === idx ? { ...item, churnedLogos: Number.isNaN(val) ? 0 : val } : item,
+                                        ),
+                                      );
+                                    }}
+                                    className="w-16 rounded border border-slate-300 px-1.5 py-1 text-right font-mono tabular-nums text-xs"
+                                  />
+                                </td>
+                              </tr>
+                            ))
+                          : saasWorkspace.cohorts.map((row) => (
+                              <tr key={`${row.cohortMonth}-${row.periodCode}`}>
+                                <td className="px-2.5 py-2 font-mono text-slate-900">{row.cohortMonth}</td>
+                                <td className="px-2.5 py-2 font-mono text-slate-700">{row.periodCode}</td>
+                                <td className="px-2.5 py-2 text-right font-mono tabular-nums text-slate-900">{row.startingArr}</td>
+                                <td className="px-2.5 py-2 text-right font-mono tabular-nums text-slate-900">{row.expansionArr}</td>
+                                <td className="px-2.5 py-2 text-right font-mono tabular-nums text-slate-900">{row.contractionArr}</td>
+                                <td className="px-2.5 py-2 text-right font-mono tabular-nums text-slate-900">{row.churnArr}</td>
+                                <td className="px-2.5 py-2 text-right font-mono font-semibold tabular-nums text-slate-900">{row.endingArr}</td>
+                                <td className="px-2.5 py-2 text-right font-mono tabular-nums text-slate-700">{String(row.startingLogos)}</td>
+                                <td className="px-2.5 py-2 text-right font-mono tabular-nums text-slate-700">{String(row.newLogos)}</td>
+                                <td className="px-2.5 py-2 text-right font-mono tabular-nums text-slate-700">{String(row.churnedLogos)}</td>
+                              </tr>
+                            ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {canEditSaas && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleAddCohortRow}
+                        className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        Add Cohort Row
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saasSaveBusy}
+                        onClick={() => void handleSaveCohorts()}
+                        className="rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                      >
+                        {saasSaveBusy ? 'Saving Cohorts...' : 'Save Cohorts'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </section>
     </div>
   );

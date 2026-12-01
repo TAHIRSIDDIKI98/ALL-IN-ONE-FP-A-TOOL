@@ -1,0 +1,79 @@
+{
+  "threeYearUsdPlan": {
+    "planName": "FY27-FY29 Strategic Expansion Plan",
+    "horizonYears": 3,
+    "currencyScale": 2,
+    "openingBalanceSheet": {
+      "baseFiscalYear": 2026,
+      "baseRevenue": "1000000.00",
+      "cash": "200000.00",
+      "workingCapital": "100000.00",
+      "grossPpe": "500000.00",
+      "accumDepr": "100000.00",
+      "debt": "200000.00",
+      "commonStock": "300000.00",
+      "retainedEarnings": "200000.00"
+    },
+    "assumptions": [
+      {
+        "fiscalYear": 2027,
+        "revenueGrowthRate": "0.20",
+        "cogsPctRevenue": "0.30",
+        "opexPctRevenue": "0.40",
+        "depreciationPctGrossPpe": "0.10",
+        "interestRate": "0.05",
+        "taxRate": "0.25",
+        "workingCapitalPctRevenue": "0.10",
+        "capexPctRevenue": "0.05",
+        "netDebtIssuance": "0.00",
+        "equityIssuance": "0.00",
+        "dividends": "20000.00"
+      },
+      {
+        "fiscalYear": 2028,
+        "revenueGrowthRate": "0.25",
+        "cogsPctRevenue": "0.30",
+        "opexPctRevenue": "0.38",
+        "depreciationPctGrossPpe": "0.10",
+        "interestRate": "0.05",
+        "taxRate": "0.25",
+        "workingCapitalPctRevenue": "0.10",
+        "capexPctRevenue": "0.05",
+        "netDebtIssuance": "-50000.00",
+        "equityIssuance": "0.00",
+        "dividends": "30000.00"
+      },
+      {
+        "fiscalYear": 2029,
+        "revenueGrowthRate": "0.15",
+        "cogsPctRevenue": "0.28",
+        "opexPctRevenue": "0.37",
+        "depreciationPctGrossPpe": "0.10",
+        "interestRate": "0.05",
+        "taxRate": "0.25",
+        "workingCapitalPctRevenue": "0.10",
+        "capexPctRevenue": "0.04",
+        "netDebtIssuance": "-50000.00",
+        "equityIssuance": "0.00",
+        "dividends": "40000.00"
+      }
+    ],
+    "expected": {
+      "allYearsArticulate": true,
+      "revenueCagrPct": "19.93",
+      "fy2027": {
+        "revenue": "1200000.00",
+        "ebitda": "360000.00",
+        "depreciation": "50000.00",
+        "interestExpense": "10000.00",
+        "netIncome": "225000.00",
+        "operatingCashFlow": "255000.00",
+        "freeCashFlow": "195000.00",
+        "endingCash": "375000.00",
+        "netPpe": "410000.00",
+        "retainedEarnings": "405000.00",
+        "imbalance": "0.00"
+      }
+    }
+  }
+}

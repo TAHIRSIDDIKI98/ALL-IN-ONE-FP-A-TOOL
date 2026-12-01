@@ -45,6 +45,8 @@ import {
 import { WorkforcePanel, type WorkforceActionFailure } from '../components/WorkforcePanel.js';
 import { CloseManagementPanel } from '../components/CloseManagementPanel.js';
 import { ExceptionsInboxPanel } from '../components/ExceptionsInboxPanel.js';
+import { LongRangePlanPanel } from '../components/LongRangePlanPanel.js';
+import { SalesPlanningPanel } from '../components/SalesPlanningPanel.js';
 import {
   buildDriverDefinitions,
   buildWorkforcePositionsPayload,
@@ -1170,6 +1172,29 @@ export function PlanningView(props: {
     />
   );
 
+  const salesPanel = (
+    <SalesPlanningPanel
+      companyId={props.companyId}
+      authToken={props.authToken}
+      fiscalYear={props.fiscalYear}
+      {...(props.forcedState !== undefined ? { forcedState: props.forcedState } : {})}
+      onCommitted={() => {
+        setScenarioReload((k) => k + 1);
+        setForecastReload((k) => k + 1);
+      }}
+      onOpenImport={() => onNavigate('/import')}
+    />
+  );
+
+  const lrpPanel = (
+    <LongRangePlanPanel
+      companyId={props.companyId}
+      authToken={props.authToken}
+      {...(props.forcedState !== undefined ? { forcedState: props.forcedState } : {})}
+      onOpenImport={() => onNavigate('/import')}
+    />
+  );
+
   if (scenarios === null || scenarios.length === 0) {
     return (
       <div className="space-y-6">
@@ -1180,6 +1205,8 @@ export function PlanningView(props: {
         />
         {authoringPanel}
         {workforcePanel}
+        {salesPanel}
+        {lrpPanel}
         {workflowPanel}
       </div>
     );
@@ -1341,6 +1368,10 @@ export function PlanningView(props: {
       </section>
 
       {workforcePanel}
+
+      {salesPanel}
+
+      {lrpPanel}
 
       {workflowPanel}
     </div>

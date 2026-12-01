@@ -11,7 +11,9 @@ import {
   NOT_PLANNED,
   type BoardPackReport,
 } from '../../shared/boardPack.js';
-import { renderBoardPack } from './boardPack.js';
+import { attachApprovedCommentariesToRows, renderBoardPack } from './boardPack.js';
+import { getApprovedCommentaries, type NarrativeCommentaryRow } from '../db/repositories/ai.js';
+import type { SqlExecutor } from '../db/migrate.js';
 
 /**
  * Independent cross-artifact expectations (MASTER_PROMPT §5.6 A6, §7.5, U5/G7).
@@ -282,5 +284,143 @@ describe('Board-pack cross-artifact tie-out (A6, U5, G7)', () => {
     expect(METRIC_CATALOG_BY_KEY.get('pnl.net_income')?.boardPackKey).toBe('statement:pnl.netIncome');
     expect(METRIC_CATALOG_BY_KEY.get('bs.total_assets')?.boardPackKey).toBe('statement:bs.totalAssets');
     expect(METRIC_CATALOG_BY_KEY.get('cf.ending_cash')?.boardPackKey).toBe('statement:cf.endingCash');
+  });
+
+  it('excludes ai_draft/human_edited commentary and renders only approved/locked commentary across XLSX, PDF, and PPTX (NAR2)', async () => {
+    let capturedSql = '';
+    const mockRow: NarrativeCommentaryRow = {
+      id: '7ba7b810-9dad-11d1-80b4-00c04fd430c8',
+      company_id: '3f2504e0-4f89-41d3-9a0c-0305e82c3301',
+      period_id: '8ba7b810-9dad-11d1-80b4-00c04fd430c8',
+      statement_line_key: 'pnl.netIncome',
+      version_no: 2,
+      status: 'approved',
+      provenance: 'ai_draft',
+      disclosure: 'AI-drafted — verify before use',
+      sentences_json: [
+        {
+          text: 'Approved net income held steady at 300.00 [cite:statement:pnl.netIncome:P04].',
+          citationKeys: ['statement:pnl.netIncome:P04'],
+        },
+      ],
+      citation_coverage_pct: '100.00%',
+      created_by: null,
+      approved_by: null,
+      approved_at: '2026-11-28T00:00:00.000Z',
+      created_at: '2026-11-28T00:00:00.000Z',
+    };
+    const draftRow: NarrativeCommentaryRow = {
+      ...mockRow,
+      id: '9ba7b810-9dad-11d1-80b4-00c04fd430c8',
+      statement_line_key: 'pnl.netIncome',
+      version_no: 1,
+      status: 'ai_draft',
+      sentences_json: [
+        { text: 'UNAPPROVED DRAFT SHOULD NEVER EXPORT.', citationKeys: ['statement:pnl.netIncome:P04'] },
+      ],
+    };
+    const editedRow: NarrativeCommentaryRow = {
+      ...mockRow,
+      id: 'aba7b810-9dad-11d1-80b4-00c04fd430c8',
+      statement_line_key: 'pnl.netIncome',
+      version_no: 3,
+      status: 'human_edited',
+      sentences_json: [
+        { text: 'UNAPPROVED HUMAN EDIT SHOULD NEVER EXPORT.', citationKeys: ['statement:pnl.netIncome:P04'] },
+      ],
+    };
+
+    const mockSql: SqlExecutor = {
+      async exec(): Promise<void> {},
+      async query<T extends Record<string, unknown>>(sql: string): Promise<{ rows: T[] }> {
+        capturedSql = sql;
+        return { rows: [mockRow as unknown as T] };
+      },
+    };
+
+    const approvedFromSql = await getApprovedCommentaries(mockSql, mockRow.company_id, mockRow.period_id);
+    expect(capturedSql).toContain("status IN ('approved', 'locked')");
+
+    // Negative: passing draft + human_edited rows must leave row.detail === null
+    const excludedRows = attachApprovedCommentariesToRows(pack.rows, [draftRow, editedRow]);
+    const excludedNi = excludedRows.find((r) => r.key === 'statement:pnl.netIncome');
+    expect(excludedNi?.detail).toBeNull();
+
+    // Positive: approved commentary attaches verbatim with AI disclosure and renders across XLSX, PDF, PPTX
+    const mergedRows = attachApprovedCommentariesToRows(pack.rows, [draftRow, ...approvedFromSql, editedRow]);
+    const mergedNi = mergedRows.find((r) => r.key === 'statement:pnl.netIncome');
+    expect(mergedNi?.detail).toBe(
+      'Approved net income held steady at 300.00 [cite:statement:pnl.netIncome:P04]. (AI-drafted — verify before use)',
+    );
+
+    const exportedPack = BoardPackReportSchema.parse({ ...pack, rows: mergedRows });
+    const workbook = await loadWorkbook(await renderBoardPack(exportedPack, 'xlsx'));
+    const xlsxCells: string[] = [];
+    for (const sheet of workbook.worksheets) {
+      sheet.eachRow((row) => {
+        const values = row.values;
+        for (const cell of Array.isArray(values) ? values : Object.values(values)) {
+          if (typeof cell === 'string') xlsxCells.push(cell);
+        }
+      });
+    }
+    const pdfText = extractPdfText(await renderBoardPack(exportedPack, 'pdf'));
+    const pptxSlides = extractPptxSlides(await renderBoardPack(exportedPack, 'pptx'));
+
+    expect(xlsxCells).toContain(mergedNi!.detail!);
+    expect(pdfText).toContain('Approved net income held steady at 300.00');
+    expect(pptxSlides.runs).toContain(mergedNi!.detail!);
+    expect(xlsxCells.join('\n')).not.toContain('UNAPPROVED DRAFT SHOULD NEVER EXPORT');
+    expect(pdfText).not.toContain('UNAPPROVED DRAFT SHOULD NEVER EXPORT');
+    expect(pptxSlides.joined).not.toContain('UNAPPROVED DRAFT SHOULD NEVER EXPORT');
+  });
+
+  it('WI-0054B: renders approved LRP summary and cited MD&A rows identically across XLSX, PDF, and PPTX', async () => {
+    const lrpPack = BoardPackReportSchema.parse({
+      ...pack,
+      rows: [
+        ...pack.rows,
+        {
+          section: 'lrp',
+          key: 'lrp:summary.cagr',
+          label: '3Yr Base LRP (3Yr Revenue CAGR)',
+          value: '10.00%',
+          detail: 'Status approved; cumulative EBITDA 1655.00; terminal cash 910.00',
+        },
+        {
+          section: 'lrp',
+          key: 'lrp:mda.rev_bridge_2027',
+          label: 'FY2027 Revenue Expansion & Operating Bridge',
+          value: '1100.00',
+          detail:
+            'FY2027 revenue moves +100.00 to 1100.00 [cite:lrp:year:2027:revenue], generating EBITDA of 330.00 [cite:lrp:year:2027:ebitda].',
+        },
+      ],
+    });
+
+    const workbook = await loadWorkbook(await renderBoardPack(lrpPack, 'xlsx'));
+    expect(workbook.worksheets.map((w) => w.name)).toContain('Long-Range Plan & Cited MD&A');
+    const xlsxCells: string[] = [];
+    for (const sheet of workbook.worksheets) {
+      sheet.eachRow((row) => {
+        const values = row.values;
+        for (const cell of Array.isArray(values) ? values : Object.values(values)) {
+          if (typeof cell === 'string') xlsxCells.push(cell);
+        }
+      });
+    }
+
+    const pdfText = extractPdfText(await renderBoardPack(lrpPack, 'pdf'));
+    const pptxSlides = extractPptxSlides(await renderBoardPack(lrpPack, 'pptx'));
+    // 1 title + 1 cover + 1 pl + 1 bs + 1 cf + 1 bva + 1 lrp + 1 provenance = 8 slides
+    expect(pptxSlides.slideCount).toBe(8);
+
+    expect(xlsxCells).toContain('3Yr Base LRP (3Yr Revenue CAGR)');
+    expect(xlsxCells).toContain('10.00%');
+    expect(pdfText).toContain('3Yr Base LRP (3Yr Revenue CAGR)');
+    expect(pdfText).toContain('[cite:lrp:year:2027:revenue]');
+    expect(pptxSlides.runs).toContain('3Yr Base LRP (3Yr Revenue CAGR)');
+    expect(pptxSlides.runs).toContain('10.00%');
+    expect(pptxSlides.joined).toContain('[cite:lrp:year:2027:revenue]');
   });
 });

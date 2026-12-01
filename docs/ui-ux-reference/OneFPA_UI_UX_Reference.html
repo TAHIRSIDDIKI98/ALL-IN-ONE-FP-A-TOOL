@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OneFP&amp;A UI/UX Reference &amp; Design Constitution (Mandatory Executor Read)</title>
+  <style>
+    :root {
+      --bg-canvas: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --border-hairline: #cbd5e1;
+      --border-strong: #94a3b8;
+      --ink-primary: #0f172a;
+      --ink-secondary: #334155;
+      --ink-muted: #475569;
+      --accent-primary: #1e3a8a;
+      --accent-primary-hover: #172554;
+      --state-favorable-bg: #ecfdf5;
+      --state-favorable-ink: #065f46;
+      --state-favorable-border: #6ee7b7;
+      --state-unfavorable-bg: #fff1f2;
+      --state-unfavorable-ink: #9f1239;
+      --state-unfavorable-border: #fda4af;
+      --state-warn-bg: #fffbeb;
+      --state-warn-ink: #92400e;
+      --state-warn-border: #fcd34d;
+      --state-ai-bg: #eef2ff;
+      --state-ai-ink: #3730a3;
+      --state-ai-border: #a5b4fc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      line-height: 1.5;
+    }
+    .page { max-width: 1200px; margin: 0 auto; padding: 24px; }
+    header {
+      background: var(--ink-primary);
+      color: #ffffff;
+      padding: 20px 24px;
+      border-radius: 6px;
+      margin-bottom: 24px;
+    }
+    header h1 { margin: 0 0 6px; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em; }
+    header p { margin: 0; color: #cbd5e1; font-size: 0.9rem; }
+    section {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    h2 { margin: 0 0 12px; font-size: 1.125rem; border-bottom: 1px solid var(--border-hairline); padding-bottom: 8px; }
+    h3 { margin: 16px 0 8px; font-size: 0.95rem; color: var(--ink-secondary); }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: var(--bg-subtle);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.85em;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .grid-5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .card {
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      padding: 14px;
+      background: var(--bg-surface);
+    }
+    /* ZERO-PILL DISCIPLINE: status tags are sharp-cornered rectangular badges (`rounded` 4px, never `rounded-full`). */
+    .badge {
+      display: inline-block;
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border: 1px solid var(--border-hairline);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .badge-ok { background: var(--state-favorable-bg); color: var(--state-favorable-ink); border-color: var(--state-favorable-border); }
+    .badge-bad { background: var(--state-unfavorable-bg); color: var(--state-unfavorable-ink); border-color: var(--state-unfavorable-border); }
+    .badge-warn { background: var(--state-warn-bg); color: var(--state-warn-ink); border-color: var(--state-warn-border); }
+    .badge-ai { background: var(--state-ai-bg); color: var(--state-ai-ink); border-color: var(--state-ai-border); }
+    .num { font-variant-numeric: tabular-nums; font-family: ui-monospace, monospace; text-align: right; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    th, td { border: 1px solid var(--border-hairline); padding: 8px 10px; text-align: left; }
+    th { background: var(--bg-subtle); font-weight: 600; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      border-radius: 4px; padding: 7px 14px; font-size: 0.875rem; font-weight: 600;
+      border: 1px solid var(--border-strong); background: #fff; color: var(--ink-primary); cursor: pointer;
+    }
+    .btn-primary { background: var(--accent-primary); color: #fff; border-color: var(--accent-primary); }
+    .callout { padding: 10px 12px; border-radius: 4px; border-left: 4px solid; font-size: 0.875rem; }
+    .callout-ai { background: var(--state-ai-bg); border-color: var(--state-ai-ink); color: var(--state-ai-ink); }
+    .callout-error { background: var(--state-unfavorable-bg); border-color: var(--state-unfavorable-ink); color: var(--state-unfavorable-ink); }
+    .callout-partial { background: var(--state-warn-bg); border-color: var(--state-warn-ink); color: var(--state-warn-ink); }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>OneFP&amp;A UI/UX Reference &amp; Design Constitution (TASTE · UX · A11y)</h1>
+      <p>Mandatory read for every frontend sub-WI (<code>WI-####C</code>) per MASTER_PROMPT §9.1–§9.10, §14.9, DEC-015, and ADR-0005. Tailwind CSS only in product code; inline CSS here is standalone documentation.</p>
+    </header>
+
+    <section>
+      <h2>1. Structural Invariants (Non-Negotiable)</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Seven-Screen Spine + Deep-Link Tabs (DEC-015)</h3>
+          <p>Routes remain strictly <strong>7 screens</strong>: <code>/sign-in</code>, <code>/setup</code>, <code>/import</code>, <code>/coa-mapper</code>, <code>/model-grid</code>, <code>/statements</code>, <code>/board-pack</code>. Never add an 8th route or extra <code>&lt;h1&gt;</code>.</p>
+          <table>
+            <thead><tr><th>Screen</th><th>Mounted M2/M3 Tabs (<code>?tab=</code>)</th></tr></thead>
+            <tbody>
+              <tr><td><code>/model-grid</code></td><td><code>actuals</code> · <code>planning</code> (Drivers/Rolling/Workflow/Workforce) · <code>close</code> · <code>exceptions</code></td></tr>
+              <tr><td><code>/statements</code></td><td><code>pl</code> · <code>bs</code> · <code>cf</code> · <code>bva</code> · <code>flux</code> · <code>dashboards</code> · <code>consolidation</code> · <code>ai</code> · <code>capex</code> · <code>treasury</code></td></tr>
+              <tr><td><code>/import</code></td><td>Actuals · Budget · Connectors · Onboarding Validation &amp; Rehearsal</td></tr>
+              <tr><td><code>/coa-mapper</code></td><td>Source-to-Target Mapping · Data-Only Industry Packs</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3>Accessibility, Typography &amp; Zero-Pill Discipline (TASTE1–4, U7)</h3>
+          <ul>
+            <li><strong>Landmarks</strong>: Exactly ONE skip link (<code>href="#main-content"</code>), <code>header[role="banner"]</code>, <code>nav[aria-label]</code>, <code>main#main-content</code>, <code>footer[role="contentinfo"]</code>.</li>
+            <li><strong>Single Heading</strong>: Exactly ONE <code>&lt;h1&gt;</code> per screen; panels use <code>&lt;h2&gt;</code>/<code>&lt;h3&gt;</code>.</li>
+            <li><strong>Contrast &amp; Motion</strong>: Text contrast &ge; 4.5:1 (UI/large text &ge; 3:1); honor <code>prefers-reduced-motion</code>; mirror cleanly under <code>dir="rtl"</code> (<code>ar-SA</code>).</li>
+            <li><strong>Zero-Pill Ban</strong>: Never use <code>rounded-full</code> for status indicators, tags, or KPI badges. Use sharp-edged <code>rounded</code> (4px) badges paired with explicit text + icon/arrow (color is never the sole signal).</li>
+            <li><strong>Numbers</strong>: Always render server-issued decimal strings with <code>tabular-nums text-right</code>. Never compute money in JSX/TSX; never coerce absent values to <code>0</code> or <code>—%</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Mandatory Five-State Discipline (§9.2, U2–U3, U8)</h2>
+      <p>Every panel renders strictly ONE discrete state — never mixed skeletons over partial content, and never zeroed placeholder cards.</p>
+      <div class="grid-5">
+        <div class="card">
+          <span class="badge">1. LOADING</span>
+          <p>Mount <strong>ONE</strong> <code>role="status"</code> live region announcing polite label (e.g., <code>Loading commentary...</code>). All mutating controls disabled; no stale content leaked.</p>
+        </div>
+        <div class="card">
+          <span class="badge">2. EMPTY</span>
+          <p>Clear scope note + working primary CTA (e.g., Import GL / Create Assets) + explicit missing-feed disclosure. Zero fabricated rows or <code>$0.00</code> placeholders.</p>
+        </div>
+        <div class="card">
+          <span class="badge badge-bad">3. ERROR</span>
+          <div class="callout callout-error"><code>role="alert"</code> renders verbatim server <code>code</code> + <code>userMessage</code> (e.g., <code>PERIOD_LOCKED</code>) + Retry button bound to the <strong>exact failed action</strong>.</div>
+        </div>
+        <div class="card">
+          <span class="badge badge-warn">4. PARTIAL</span>
+          <div class="callout callout-partial">Visible data renders cleanly; missing plan/feed cells print <code>not planned</code> or <code>null</code> with top disclosure banner.</div>
+        </div>
+        <div class="card">
+          <span class="badge badge-ok">5. POPULATED</span>
+          <p>Server-issued decimal strings, live drill-to-source buttons, honest basis footer, zero dead controls (every <code>&lt;button&gt;</code> wired to real action or <code>type="submit"</code>).</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Canonical Ledger Table, AI Boundary &amp; Drill-to-Source Contracts (§9.4, AID1, AI5)</h2>
+      <div class="callout callout-ai" style="margin-bottom: 12px;">
+        <strong>Mandatory AI Banner (<code>AID1</code>):</strong> Every AI surface and exported draft displays <code>AI-drafted — verify before use</code> alongside provenance (<code>ai_draft</code> vs <code>deterministic_fallback</code> vs <code>human_edited</code>). Every cited numeral renders as an interactive drill link (<code>AI5</code>).
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Canonical Key</th>
+            <th>Line Item / Asset</th>
+            <th class="num">Actual / Carrying</th>
+            <th class="num">Plan / Depr.</th>
+            <th class="num">Variance $</th>
+            <th class="num">Variance %</th>
+            <th>Basis / Favorability</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>pl.revenue.product</code></td>
+            <td>Product Revenue</td>
+            <td class="num"><button type="button" class="btn">6,509,493.00</button></td>
+            <td class="num">6,200,000.00</td>
+            <td class="num">+309,493.00</td>
+            <td class="num">4.99%</td>
+            <td><span class="badge badge-ok">&#9650; Favorable</span></td>
+          </tr>
+          <tr>
+            <td><code>pl.da.depreciation</code></td>
+            <td>Depreciation Expense (YTD)</td>
+            <td class="num"><button type="button" class="btn">18,000.00</button></td>
+            <td class="num"><code>not planned</code></td>
+            <td class="num"><code>null</code></td>
+            <td class="num"><code>n/m</code></td>
+            <td><span class="badge badge-warn">Unplanned Actual</span></td>
+          </tr>
+          <tr>
+            <td><code>bs.asset.cash</code></td>
+            <td>Drill Tie-Out Failure Guard</td>
+            <td class="num"><span class="badge badge-bad">#DRILL</span></td>
+            <td class="num">0.00</td>
+            <td class="num">—</td>
+            <td class="num">—</td>
+            <td>Rendered red if <code>&Sigma;(drill rows) !== displayed</code> (§9.4)</td>
+          </tr>
+        </tbody>
+      </table>
+      <p style="margin-top: 10px; font-size: 0.85rem; color: var(--ink-muted);">
+        <strong>Anti-Trap Check for Flash-Lite:</strong> Before opening a PR / finishing <code>WI-####C</code>, confirm: (1) <code>src/spine.test.tsx</code> route &amp; <code>h1</code> count assertions pass, (2) zero <code>rounded-full</code> badges in new TSX, (3) zero currency/dollar literals or JS numeric money formatting outside <code>/core/money</code>, (4) client bundle stays &lt; 250 KB gzip (lazy-load heavy panels if needed).
+      </p>
+    </section>
+  </div>
+</body>
+</html>

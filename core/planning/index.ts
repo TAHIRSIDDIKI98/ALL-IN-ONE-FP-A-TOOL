@@ -631,3 +631,5 @@ export function compareScenarios(params: {
     totalDelta: formatMoney(sub(grandTarget, grandBase), currencyScale),
   };
 }
+
+export * from './lrp.js';

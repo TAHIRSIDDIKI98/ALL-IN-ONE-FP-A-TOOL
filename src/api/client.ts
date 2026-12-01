@@ -36,6 +36,72 @@ import type {
   WorkforceSavePositionsRequest,
   WorkforceWorkspaceResponse,
 } from '../../shared/workforce.js';
+import {
+  CapexAssetSchema,
+  CapexAssetScheduleSummarySchema,
+  CapexCommitResponseSchema,
+  type AssetClass,
+  type CapexAssetInput,
+  type CapexAssetScheduleSummary,
+  type CapexCommitRequest,
+  type CapexCommitResponse,
+  type CapexMethod,
+  type CapexScheduleLine,
+  type CapexScheduleRequest,
+} from '../../shared/capex.js';
+import {
+  CreditFacilitySchema,
+  SaveWeeklyCashLinesResponseSchema,
+  TreasuryForecastPayloadSchema,
+  type CreditFacilityInput,
+  type RunwaySummary,
+  type SaveWeeklyCashLinesRequest,
+  type SaveWeeklyCashLinesResponse,
+  type TreasuryBreachItem,
+  type TreasuryForecastPayload,
+  type WeeklyCashLineInput,
+  type WeeklyCashProjectionRow,
+} from '../../shared/treasury.js';
+import {
+  CommissionTierInputSchema,
+  SalesCommitResponseSchema,
+  SalesQuotaInputSchema,
+  SalesWorkspaceResponseSchema,
+  type CommissionTierInput,
+  type RepPeriodProjection,
+  type SalesCommitRequest,
+  type SalesCommitResponse,
+  type SalesPlanComputation,
+  type SalesQuotaInput,
+  type SalesWorkspaceResponse,
+  type SaveCommissionTiersRequest,
+  type SaveSalesQuotasRequest,
+} from '../../shared/sales.js';
+import {
+  SaasCohortFactInputSchema,
+  SaasWorkspaceResponseSchema,
+  type SaasCohortFactInput,
+  type SaasFinancialContext,
+  type SaasMetricsSummary,
+  type SaasWorkspaceResponse,
+  type SaveSaasCohortsRequest,
+} from '../../shared/saas.js';
+import {
+  DimensionAllocationRuleInputSchema,
+  ProfitabilityReportSchema,
+  ProfitabilityWorkspaceResponseSchema,
+  type AllocationMethod,
+  type DimensionAllocationRuleInput,
+  type DimensionProfitabilityRow,
+  type DimensionSliceInput,
+  type DimensionType,
+  type EvaluateProfitabilityRequest,
+  type ProfitabilityOverheadAccount,
+  type ProfitabilityPoolTieOut,
+  type ProfitabilityReport,
+  type ProfitabilityWorkspaceResponse,
+  type SaveProfitabilityRulesRequest,
+} from '../../shared/profitability.js';
 import type {
   FluxAnalysisResponse,
   PvmBridgeRequest,
@@ -102,7 +168,22 @@ import type {
   RectifyExceptionRequest,
 } from '../../shared/exceptions.js';
 import type { PeriodWriteAdvisory } from '../../shared/import.js';
-import type { BoardPackExportFormat } from '../../shared/boardPack.js';
+import type { BoardPackExportFormat, BoardPackSection } from '../../shared/boardPack.js';
+import {
+  LrpStoredPlanSummarySchema,
+  LrpWorkspaceResponseSchema,
+  type ApproveLrpRequest,
+  type LrpHorizonYears,
+  type LrpMdaBridgeStep,
+  type LrpOpeningBalanceSheet,
+  type LrpPlanEvaluation,
+  type LrpProjectedYear,
+  type LrpStatus,
+  type LrpStoredPlanSummary,
+  type LrpWorkspaceResponse,
+  type LrpYearAssumptionInput,
+  type SaveLrpRequest,
+} from '../../shared/lrp.js';
 import type {
   ConsolidationEntitySummary,
   ConsolidationRunSummary,
@@ -118,6 +199,26 @@ import type {
   UpsertEntityOwnershipRequest,
   UpsertFxRateRequest,
 } from '../../shared/consolidation.js';
+import {
+  AiPolicyConfigSchema,
+  FormulaEvalResponseSchema,
+  GenerateCommentaryResponseSchema,
+  NarrativeCommentarySchema,
+  NlqResponseSchema,
+  type AiFeature,
+  type AiPolicyConfigDto,
+  type CommentarySentenceDto,
+  type EngineFactDto,
+  type FormulaEvalRequest,
+  type FormulaEvalResponse,
+  type GenerateCommentaryRequest,
+  type GenerateCommentaryResponse,
+  type NarrativeCommentaryDto,
+  type NarrativeStatus,
+  type NarrativeTransitionRequest,
+  type NlqRequest,
+  type NlqResponse,
+} from '../../shared/ai.js';
 export type {
   BoardPackExportFormat,
   ConsolidationEntitySummary,
@@ -173,10 +274,39 @@ export type {
   OnboardingRehearseResponse,
   OnboardingValidateRequest,
   OnboardingValidationReport,
+  AiFeature,
+  AiPolicyConfigDto,
+  CommentarySentenceDto,
+  EngineFactDto,
+  FormulaEvalRequest,
+  FormulaEvalResponse,
+  GenerateCommentaryRequest,
+  GenerateCommentaryResponse,
+  NarrativeCommentaryDto,
+  NarrativeStatus,
+  NarrativeTransitionRequest,
+  NlqRequest,
+  NlqResponse,
   SyncConnectorRequest,
   SyncConnectorResponse,
   SyncMode,
   SyncRunSummary,
+  AssetClass,
+  CapexAssetInput,
+  CapexAssetScheduleSummary,
+  CapexCommitRequest,
+  CapexCommitResponse,
+  CapexMethod,
+  CapexScheduleLine,
+  CapexScheduleRequest,
+  CreditFacilityInput,
+  RunwaySummary,
+  SaveWeeklyCashLinesRequest,
+  SaveWeeklyCashLinesResponse,
+  TreasuryBreachItem,
+  TreasuryForecastPayload,
+  WeeklyCashLineInput,
+  WeeklyCashProjectionRow,
 };
 
 export interface ApiErrorEnvelope {
@@ -327,6 +457,13 @@ export interface ApiClient {
     companyId: string,
     request: DriverPlanCommitRequest,
   ): Promise<DriverPlanCommitResponse>;
+  listCapexAssets(companyId: string): Promise<readonly CapexAssetInput[]>;
+  createCapexAsset(companyId: string, request: CapexAssetInput): Promise<CapexAssetInput>;
+  computeCapexSchedule(
+    companyId: string,
+    request: CapexScheduleRequest,
+  ): Promise<readonly CapexAssetScheduleSummary[]>;
+  commitCapexSchedule(companyId: string, request: CapexCommitRequest): Promise<CapexCommitResponse>;
   getRollingForecast(
     companyId: string,
     query: {
@@ -495,7 +632,126 @@ export interface ApiClient {
     companyId: string,
     request: RunConsolidationRequest,
   ): Promise<ConsolidationRunSummary>;
+  getAiPolicy(companyId: string): Promise<AiPolicyConfigDto>;
+  updateAiPolicy(
+    companyId: string,
+    request: { readonly aiEnabled: boolean },
+  ): Promise<AiPolicyConfigDto>;
+  generateAiCommentary(
+    companyId: string,
+    request: GenerateCommentaryRequest,
+  ): Promise<GenerateCommentaryResponse>;
+  transitionNarrativeCommentary(
+    companyId: string,
+    commentaryId: string,
+    request: NarrativeTransitionRequest,
+  ): Promise<NarrativeCommentaryDto>;
+  runAiNlq(companyId: string, request: NlqRequest): Promise<NlqResponse>;
+  evaluateGuardedFormula(
+    companyId: string,
+    request: FormulaEvalRequest,
+  ): Promise<FormulaEvalResponse>;
+  getTreasuryForecast(
+    companyId: string,
+    query?: { readonly scenarioId?: string | null; readonly planVersionId?: string | null },
+  ): Promise<TreasuryForecastPayload>;
+  saveCreditFacility(
+    companyId: string,
+    request: CreditFacilityInput,
+  ): Promise<CreditFacilityInput>;
+  saveWeeklyCashLines(
+    companyId: string,
+    request: SaveWeeklyCashLinesRequest,
+  ): Promise<SaveWeeklyCashLinesResponse>;
+  getSalesWorkspace(
+    companyId: string,
+    query?: { readonly fiscalYear?: number | null },
+  ): Promise<SalesWorkspaceResponse>;
+  saveSalesQuotas(
+    companyId: string,
+    request: SaveSalesQuotasRequest,
+  ): Promise<{ readonly quotas: readonly SalesQuotaInput[] }>;
+  saveCommissionTiers(
+    companyId: string,
+    request: SaveCommissionTiersRequest,
+  ): Promise<{ readonly tiers: readonly CommissionTierInput[] }>;
+  commitSalesPlan(
+    companyId: string,
+    request: SalesCommitRequest,
+  ): Promise<SalesCommitResponse>;
+  getSaasCohorts(
+    companyId: string,
+    query?: { readonly fiscalYear?: number | null; readonly throughPeriodCode?: string | null },
+  ): Promise<SaasWorkspaceResponse>;
+  saveSaasCohorts(
+    companyId: string,
+    request: SaveSaasCohortsRequest,
+  ): Promise<{ readonly cohorts: readonly (SaasCohortFactInput & { readonly endingArr: string })[] }>;
+  getProfitabilityRules(
+    companyId: string,
+    query?: { readonly fiscalYear?: number | null; readonly throughPeriodCode?: string | null },
+  ): Promise<ProfitabilityWorkspaceResponse>;
+  saveProfitabilityRules(
+    companyId: string,
+    request: SaveProfitabilityRulesRequest,
+  ): Promise<{ readonly rules: readonly DimensionAllocationRuleInput[] }>;
+  evaluateProfitability(
+    companyId: string,
+    request: EvaluateProfitabilityRequest,
+  ): Promise<ProfitabilityReport>;
+  getLongRangePlan(
+    companyId: string,
+    query?: { readonly planId?: string | null },
+  ): Promise<LrpWorkspaceResponse>;
+  saveLongRangePlan(
+    companyId: string,
+    request: SaveLrpRequest,
+  ): Promise<LrpStoredPlanSummary>;
+  approveLongRangePlan(
+    companyId: string,
+    planId: string,
+    request: ApproveLrpRequest,
+  ): Promise<LrpStoredPlanSummary>;
 }
+
+export type {
+  AllocationMethod,
+  ApproveLrpRequest,
+  CommissionTierInput,
+  DimensionAllocationRuleInput,
+  DimensionProfitabilityRow,
+  DimensionSliceInput,
+  DimensionType,
+  EvaluateProfitabilityRequest,
+  LrpHorizonYears,
+  LrpMdaBridgeStep,
+  LrpOpeningBalanceSheet,
+  LrpPlanEvaluation,
+  LrpProjectedYear,
+  LrpStatus,
+  LrpStoredPlanSummary,
+  LrpWorkspaceResponse,
+  LrpYearAssumptionInput,
+  ProfitabilityOverheadAccount,
+  ProfitabilityPoolTieOut,
+  ProfitabilityReport,
+  ProfitabilityWorkspaceResponse,
+  RepPeriodProjection,
+  SaasCohortFactInput,
+  SaasFinancialContext,
+  SaasMetricsSummary,
+  SaasWorkspaceResponse,
+  SalesCommitRequest,
+  SalesCommitResponse,
+  SalesPlanComputation,
+  SalesQuotaInput,
+  SalesWorkspaceResponse,
+  SaveLrpRequest,
+  SaveCommissionTiersRequest,
+  SaveProfitabilityRulesRequest,
+  SaveSaasCohortsRequest,
+  SaveSalesQuotasRequest,
+};
 
 function boardPackQuery(period: string, fiscalYear?: number | null): string {
   const params = new URLSearchParams({ period });
@@ -1024,6 +1280,244 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         `/api/companies/${encodeURIComponent(companyId)}/consolidation/runs`,
         body,
       ),
+    listCapexAssets: async (companyId) => {
+      const raw = await request<{ readonly assets: unknown[] }>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/capex/assets`,
+      );
+      return raw.assets.map((item) => CapexAssetSchema.parse(item));
+    },
+    createCapexAsset: async (companyId, body) =>
+      CapexAssetSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/capex/assets`,
+          body,
+        ),
+      ),
+    computeCapexSchedule: async (companyId, body) => {
+      const raw = await request<{ readonly summaries: unknown[] }>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/capex/schedule`,
+        body,
+      );
+      return raw.summaries.map((item) => CapexAssetScheduleSummarySchema.parse(item));
+    },
+    commitCapexSchedule: async (companyId, body) =>
+      CapexCommitResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/capex/commit`,
+          body,
+        ),
+      ),
+    getAiPolicy: async (companyId) =>
+      AiPolicyConfigSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/ai/policy`,
+        ),
+      ),
+    updateAiPolicy: async (companyId, body) =>
+      AiPolicyConfigSchema.parse(
+        await request<unknown>(
+          'PUT',
+          `/api/companies/${encodeURIComponent(companyId)}/ai/policy`,
+          body,
+        ),
+      ),
+    generateAiCommentary: async (companyId, body) =>
+      GenerateCommentaryResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/ai/commentary/generate`,
+          body,
+        ),
+      ),
+    transitionNarrativeCommentary: async (companyId, commentaryId, body) =>
+      NarrativeCommentarySchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/ai/commentary/${encodeURIComponent(commentaryId)}/transition`,
+          body,
+        ),
+      ),
+    runAiNlq: async (companyId, body) =>
+      NlqResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/ai/nlq`,
+          body,
+        ),
+      ),
+    evaluateGuardedFormula: async (companyId, body) =>
+      FormulaEvalResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/ai/formula/evaluate`,
+          body,
+        ),
+      ),
+    getTreasuryForecast: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.scenarioId) params.set('scenarioId', query.scenarioId);
+      if (query?.planVersionId) params.set('planVersionId', query.planVersionId);
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return TreasuryForecastPayloadSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/treasury/forecast${suffix}`,
+        ),
+      );
+    },
+    saveCreditFacility: async (companyId, body) =>
+      CreditFacilitySchema.parse(
+        await request<unknown>(
+          'PUT',
+          `/api/companies/${encodeURIComponent(companyId)}/treasury/facility`,
+          body,
+        ),
+      ),
+    saveWeeklyCashLines: async (companyId, body) =>
+      SaveWeeklyCashLinesResponseSchema.parse(
+        await request<unknown>(
+          'PUT',
+          `/api/companies/${encodeURIComponent(companyId)}/treasury/weeks`,
+          body,
+        ),
+      ),
+    getSalesWorkspace: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.fiscalYear !== undefined && query.fiscalYear !== null) {
+        params.set('fiscalYear', String(query.fiscalYear));
+      }
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return SalesWorkspaceResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/sales/workspace${suffix}`,
+        ),
+      );
+    },
+    saveSalesQuotas: async (companyId, body) => {
+      const raw = await request<{ quotas: unknown[] }>(
+        'PUT',
+        `/api/companies/${encodeURIComponent(companyId)}/sales/quotas`,
+        body,
+      );
+      return { quotas: (raw.quotas ?? []).map((q) => SalesQuotaInputSchema.parse(q)) };
+    },
+    saveCommissionTiers: async (companyId, body) => {
+      const raw = await request<{ tiers: unknown[] }>(
+        'PUT',
+        `/api/companies/${encodeURIComponent(companyId)}/sales/tiers`,
+        body,
+      );
+      return { tiers: (raw.tiers ?? []).map((t) => CommissionTierInputSchema.parse(t)) };
+    },
+    commitSalesPlan: async (companyId, body) =>
+      SalesCommitResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/sales/commit`,
+          body,
+        ),
+      ),
+    getSaasCohorts: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.fiscalYear !== undefined && query.fiscalYear !== null) {
+        params.set('fiscalYear', String(query.fiscalYear));
+      }
+      if (query?.throughPeriodCode !== undefined && query.throughPeriodCode !== null && query.throughPeriodCode.trim().length > 0) {
+        params.set('throughPeriodCode', query.throughPeriodCode.trim());
+      }
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return SaasWorkspaceResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/saas/cohorts${suffix}`,
+        ),
+      );
+    },
+    saveSaasCohorts: async (companyId, body) => {
+      const raw = await request<{ cohorts: unknown[] }>(
+        'PUT',
+        `/api/companies/${encodeURIComponent(companyId)}/saas/cohorts`,
+        body,
+      );
+      return {
+        cohorts: (raw.cohorts ?? []).map((c) =>
+          SaasCohortFactInputSchema.extend({ endingArr: SaasCohortFactInputSchema.shape.startingArr }).parse(c),
+        ),
+      };
+    },
+    getProfitabilityRules: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.fiscalYear !== undefined && query.fiscalYear !== null) {
+        params.set('fiscalYear', String(query.fiscalYear));
+      }
+      if (
+        query?.throughPeriodCode !== undefined &&
+        query.throughPeriodCode !== null &&
+        query.throughPeriodCode.trim().length > 0
+      ) {
+        params.set('throughPeriodCode', query.throughPeriodCode.trim());
+      }
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return ProfitabilityWorkspaceResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/profitability/rules${suffix}`,
+        ),
+      );
+    },
+    saveProfitabilityRules: async (companyId, body) => {
+      const raw = await request<{ rules: unknown[] }>(
+        'PUT',
+        `/api/companies/${encodeURIComponent(companyId)}/profitability/rules`,
+        body,
+      );
+      return {
+        rules: (raw.rules ?? []).map((r) => DimensionAllocationRuleInputSchema.parse(r)),
+      };
+    },
+    evaluateProfitability: async (companyId, body) =>
+      ProfitabilityReportSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/profitability/evaluate`,
+          body,
+        ),
+      ),
+    getLongRangePlan: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.planId !== undefined && query.planId !== null && query.planId.trim().length > 0) {
+        params.set('planId', query.planId.trim());
+      }
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return LrpWorkspaceResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/planning/lrp${suffix}`,
+        ),
+      );
+    },
+    saveLongRangePlan: async (companyId, body) =>
+      LrpStoredPlanSummarySchema.parse(
+        await request<unknown>(
+          'PUT',
+          `/api/companies/${encodeURIComponent(companyId)}/planning/lrp`,
+          body,
+        ),
+      ),
+    approveLongRangePlan: async (companyId, planId, body) =>
+      LrpStoredPlanSummarySchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/planning/lrp/${encodeURIComponent(planId)}/approve`,
+          body,
+        ),
+      ),
   };
 }
 
@@ -1078,7 +1572,7 @@ export interface FinancialStatementsPayload {
 
 /** Board-pack wire model (shared/boardPack.ts); every row value is an engine-issued string. */
 export interface BoardPackRowPayload {
-  readonly section: 'cover' | 'pl' | 'bs' | 'cf' | 'bva';
+  readonly section: BoardPackSection;
   readonly key: string;
   readonly label: string;
   readonly value: string;

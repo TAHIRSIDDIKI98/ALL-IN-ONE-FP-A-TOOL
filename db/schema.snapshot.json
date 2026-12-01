@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "0008_m3_ai_intelligence",
-  "migration": "db/migrations/0008_m3_ai_intelligence.sql",
-  "tableCount": 39,
+  "schemaVersion": "0014_m3_lrp",
+  "migration": "db/migrations/0014_m3_lrp.sql",
+  "tableCount": 48,
   "tables": [
     "account",
     "ai_egress_audit",
@@ -9,15 +9,20 @@
     "app_user",
     "approval_task",
     "audit_log",
+    "capex_asset",
+    "capex_schedule_event",
     "close_cycle",
     "close_task",
     "close_task_template",
     "coa_mapping",
     "comment",
+    "commission_tier",
     "company",
     "connector_config",
     "consolidation_run",
+    "credit_facility",
     "department",
+    "dimension_allocation_rule",
     "entity",
     "entity_ownership",
     "exception_finding",
@@ -31,6 +36,7 @@
     "import_row_raw",
     "intercompany_rule",
     "job",
+    "long_range_plan",
     "membership",
     "narrative_commentary",
     "notification",
@@ -38,12 +44,55 @@
     "plan_line",
     "plan_version",
     "rectification_journal",
+    "saas_cohort_fact",
+    "sales_quota",
     "scenario",
     "statement_line",
     "sync_run",
+    "treasury_forecast_line",
     "workforce_position"
   ],
   "moneyColumns": [
+    {
+      "table": "capex_asset",
+      "column": "cost_gross",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "capex_asset",
+      "column": "salvage_value",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "capex_asset",
+      "column": "accum_depr_opening",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "capex_asset",
+      "column": "disposal_proceeds",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "capex_schedule_event",
+      "column": "total_depreciation",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "commission_tier",
+      "column": "min_attainment_pct",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "commission_tier",
+      "column": "max_attainment_pct",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "commission_tier",
+      "column": "commission_rate",
+      "type": "NUMERIC(28,6)"
+    },
     {
       "table": "consolidation_run",
       "column": "total_assets",
@@ -72,6 +121,26 @@
     {
       "table": "consolidation_run",
       "column": "total_eliminations",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "credit_facility",
+      "column": "commitment_limit",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "credit_facility",
+      "column": "current_drawn",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "credit_facility",
+      "column": "min_cash_buffer",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "column": "pool_amount_override",
       "type": "NUMERIC(28,6)"
     },
     {
@@ -115,6 +184,41 @@
       "type": "NUMERIC(28,6)"
     },
     {
+      "table": "saas_cohort_fact",
+      "column": "starting_arr",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "expansion_arr",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "contraction_arr",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "churn_arr",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "ending_arr",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "sales_quota",
+      "column": "monthly_quota",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "sales_quota",
+      "column": "attainment_ratio",
+      "type": "NUMERIC(28,6)"
+    },
+    {
       "table": "sync_run",
       "column": "total_debits",
       "type": "NUMERIC(28,6)"
@@ -122,6 +226,31 @@
     {
       "table": "sync_run",
       "column": "total_credits",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "cash_receipts",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "cash_disbursements",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "revolver_draw",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "revolver_paydown",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "ending_cash",
       "type": "NUMERIC(28,6)"
     },
     {
@@ -628,6 +757,174 @@
       "default": "now()"
     },
     {
+      "table": "capex_asset",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "capex_asset",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "capex_asset",
+      "column": "asset_code",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "capex_asset",
+      "column": "description",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "capex_asset",
+      "column": "asset_class",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "capex_asset",
+      "column": "entity_code",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "capex_asset",
+      "column": "department_code",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "capex_asset",
+      "column": "in_service_period_code",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "capex_asset",
+      "column": "useful_life_months",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "capex_asset",
+      "column": "method",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "capex_asset",
+      "column": "cost_gross",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "capex_asset",
+      "column": "salvage_value",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "capex_asset",
+      "column": "accum_depr_opening",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0.00"
+    },
+    {
+      "table": "capex_asset",
+      "column": "disposal_period_code",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "capex_asset",
+      "column": "disposal_proceeds",
+      "type": "numeric(28,6)",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "capex_asset",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "capex_asset",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "capex_schedule_event",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "capex_schedule_event",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "capex_schedule_event",
+      "column": "scenario_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "capex_schedule_event",
+      "column": "plan_version_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "capex_schedule_event",
+      "column": "total_assets_count",
+      "type": "integer",
+      "nullable": false,
+      "default": "0"
+    },
+    {
+      "table": "capex_schedule_event",
+      "column": "total_depreciation",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0.00"
+    },
+    {
+      "table": "capex_schedule_event",
+      "column": "committed_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "clock_timestamp()"
+    },
+    {
       "table": "close_cycle",
       "column": "id",
       "type": "uuid",
@@ -1062,6 +1359,69 @@
       "default": "now()"
     },
     {
+      "table": "commission_tier",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "commission_tier",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "commission_tier",
+      "column": "tier_code",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "commission_tier",
+      "column": "min_attainment_pct",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "commission_tier",
+      "column": "max_attainment_pct",
+      "type": "numeric(28,6)",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "commission_tier",
+      "column": "commission_rate",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "commission_tier",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "commission_tier",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "commission_tier",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "clock_timestamp()"
+    },
+    {
       "table": "company",
       "column": "id",
       "type": "uuid",
@@ -1321,6 +1681,62 @@
       "default": "now()"
     },
     {
+      "table": "credit_facility",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "credit_facility",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "credit_facility",
+      "column": "facility_name",
+      "type": "text",
+      "nullable": false,
+      "default": "'Primary Revolver'::text"
+    },
+    {
+      "table": "credit_facility",
+      "column": "commitment_limit",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "credit_facility",
+      "column": "current_drawn",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0.00"
+    },
+    {
+      "table": "credit_facility",
+      "column": "interest_rate_pct",
+      "type": "numeric(10,4)",
+      "nullable": false,
+      "default": "5.0000"
+    },
+    {
+      "table": "credit_facility",
+      "column": "min_cash_buffer",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0.00"
+    },
+    {
+      "table": "credit_facility",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "department",
       "column": "id",
       "type": "uuid",
@@ -1361,6 +1777,83 @@
       "type": "timestamp with time zone",
       "nullable": false,
       "default": "now()"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "column": "rule_key",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "column": "dimension_type",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "column": "source_account_pattern",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "column": "allocation_method",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "column": "pool_amount_override",
+      "type": "numeric(28,6)",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "column": "active",
+      "type": "boolean",
+      "nullable": false,
+      "default": "true"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "clock_timestamp()"
     },
     {
       "table": "entity",
@@ -2399,6 +2892,90 @@
       "default": null
     },
     {
+      "table": "long_range_plan",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "long_range_plan",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "long_range_plan",
+      "column": "plan_name",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "long_range_plan",
+      "column": "horizon_years",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "long_range_plan",
+      "column": "opening_bs_json",
+      "type": "jsonb",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "long_range_plan",
+      "column": "assumptions_json",
+      "type": "jsonb",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "long_range_plan",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": "'draft'::text"
+    },
+    {
+      "table": "long_range_plan",
+      "column": "approved_by",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "long_range_plan",
+      "column": "approved_at",
+      "type": "timestamp with time zone",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "long_range_plan",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "long_range_plan",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "long_range_plan",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "clock_timestamp()"
+    },
+    {
       "table": "membership",
       "column": "id",
       "type": "uuid",
@@ -2924,6 +3501,223 @@
       "default": "now()"
     },
     {
+      "table": "saas_cohort_fact",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "cohort_month",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "period_code",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "starting_arr",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "expansion_arr",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "contraction_arr",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "churn_arr",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "ending_arr",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "starting_logos",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "new_logos",
+      "type": "integer",
+      "nullable": false,
+      "default": "0"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "churned_logos",
+      "type": "integer",
+      "nullable": false,
+      "default": "0"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "sales_quota",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "sales_quota",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "sales_quota",
+      "column": "rep_code",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "sales_quota",
+      "column": "rep_name",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "sales_quota",
+      "column": "segment",
+      "type": "text",
+      "nullable": false,
+      "default": "'Enterprise'::text"
+    },
+    {
+      "table": "sales_quota",
+      "column": "entity_code",
+      "type": "text",
+      "nullable": false,
+      "default": "'HQ'::text"
+    },
+    {
+      "table": "sales_quota",
+      "column": "start_period_code",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "sales_quota",
+      "column": "ramp_months",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "sales_quota",
+      "column": "monthly_quota",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "sales_quota",
+      "column": "attainment_ratio",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "1.0000"
+    },
+    {
+      "table": "sales_quota",
+      "column": "bookings_by_period_json",
+      "type": "jsonb",
+      "nullable": false,
+      "default": "'{}'::jsonb"
+    },
+    {
+      "table": "sales_quota",
+      "column": "revenue_account_code",
+      "type": "text",
+      "nullable": false,
+      "default": "'4000'::text"
+    },
+    {
+      "table": "sales_quota",
+      "column": "commission_account_code",
+      "type": "text",
+      "nullable": false,
+      "default": "'6300'::text"
+    },
+    {
+      "table": "sales_quota",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "sales_quota",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "sales_quota",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "clock_timestamp()"
+    },
+    {
       "table": "scenario",
       "column": "id",
       "type": "uuid",
@@ -3153,6 +3947,97 @@
       "type": "timestamp with time zone",
       "nullable": true,
       "default": null
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "scenario_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "plan_version_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "week_index",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "week_label",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "cash_receipts",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "cash_disbursements",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "revolver_draw",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0.00"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "revolver_paydown",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0.00"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "ending_cash",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "covenant_breach",
+      "type": "boolean",
+      "nullable": false,
+      "default": "false"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
     },
     {
       "table": "workforce_position",
@@ -4072,6 +4957,302 @@
       "references": "audit_log.id"
     },
     {
+      "table": "capex_asset",
+      "name": "capex_asset_accum_depr_opening_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.accum_depr_opening"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_accum_depr_opening_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.accum_depr_opening"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_asset_class_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.asset_class"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_asset_class_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.asset_class"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_asset_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.asset_code"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.cost_gross"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.company_id"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_cost_gross_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.cost_gross"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_cost_gross_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.cost_gross"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.created_at"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_description_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.description"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_disposal_proceeds_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.disposal_proceeds"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_entity_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.entity_code"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.id"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_in_service_period_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.in_service_period_code"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_method_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.method"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_method_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.method"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_salvage_value_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.salvage_value"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.updated_at"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_useful_life_months_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.useful_life_months"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_useful_life_months_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_asset.useful_life_months"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "capex_asset.id"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_company_id_asset_code_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "asset_code"
+      ],
+      "references": "capex_asset.company_id"
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "capex_asset.id"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_committed_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_schedule_event.committed_at"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_schedule_event.company_id"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_schedule_event.id"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_plan_version_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_schedule_event.plan_version_id"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_scenario_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_schedule_event.scenario_id"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_total_assets_count_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_schedule_event.total_assets_count"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_total_assets_count_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_schedule_event.total_assets_count"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_total_depreciation_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_schedule_event.total_depreciation"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_total_depreciation_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "capex_schedule_event.total_depreciation"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_company_id_plan_version_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "plan_version_id"
+      ],
+      "references": "plan_version.id"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_company_id_scenario_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "scenario_id"
+      ],
+      "references": "scenario.id"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "capex_schedule_event.id"
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "capex_schedule_event.id"
+    },
+    {
       "table": "close_cycle",
       "name": "close_cycle_company_id_not_null",
       "type": "CHECK",
@@ -4909,6 +6090,131 @@
       "references": "comment.id"
     },
     {
+      "table": "commission_tier",
+      "name": "commission_tier_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "commission_tier.max_attainment_pct"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_commission_rate_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "commission_tier.commission_rate"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_commission_rate_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "commission_tier.commission_rate"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "commission_tier.company_id"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "commission_tier.created_at"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "commission_tier.id"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_min_attainment_pct_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "commission_tier.min_attainment_pct"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_min_attainment_pct_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "commission_tier.min_attainment_pct"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_tier_code_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "commission_tier.tier_code"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_tier_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "commission_tier.tier_code"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "commission_tier.updated_at"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_company_id_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "created_by"
+      ],
+      "references": "membership.company_id"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "commission_tier.id"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "commission_tier.id"
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_company_id_tier_code_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "tier_code"
+      ],
+      "references": "commission_tier.company_id"
+    },
+    {
       "table": "company",
       "name": "company_base_currency_check",
       "type": "CHECK",
@@ -5349,6 +6655,128 @@
       "references": "consolidation_run.id"
     },
     {
+      "table": "credit_facility",
+      "name": "credit_facility_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "credit_facility.commitment_limit"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_commitment_limit_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "credit_facility.commitment_limit"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_commitment_limit_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "credit_facility.commitment_limit"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "credit_facility.company_id"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_current_drawn_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "credit_facility.current_drawn"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_facility_name_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "credit_facility.facility_name"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "credit_facility.id"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_interest_rate_pct_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "credit_facility.interest_rate_pct"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_interest_rate_pct_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "credit_facility.interest_rate_pct"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_min_cash_buffer_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "credit_facility.min_cash_buffer"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_min_cash_buffer_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "credit_facility.min_cash_buffer"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "credit_facility.updated_at"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "credit_facility.id"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_company_id_facility_name_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "facility_name"
+      ],
+      "references": "credit_facility.company_id"
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "credit_facility.id"
+    },
+    {
       "table": "department",
       "name": "department_active_not_null",
       "type": "CHECK",
@@ -5441,6 +6869,153 @@
         "id"
       ],
       "references": "department.id"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_active_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.active"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_allocation_method_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.allocation_method"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_allocation_method_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.allocation_method"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.company_id"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.created_at"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_dimension_type_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.dimension_type"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_dimension_type_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.dimension_type"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.id"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_pool_amount_override_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.pool_amount_override"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_rule_key_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.rule_key"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_rule_key_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.rule_key"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_source_account_pattern_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.source_account_pattern"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_source_account_pattern_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.source_account_pattern"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_allocation_rule.updated_at"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_company_id_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "created_by"
+      ],
+      "references": "membership.company_id"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "dimension_allocation_rule.id"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_company_id_dimension_type_rule_ke_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "dimension_type",
+        "rule_key"
+      ],
+      "references": "dimension_allocation_rule.company_id"
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "dimension_allocation_rule.id"
     },
     {
       "table": "entity",
@@ -7464,6 +9039,148 @@
       "references": "job.company_id"
     },
     {
+      "table": "long_range_plan",
+      "name": "long_range_plan_assumptions_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "long_range_plan.assumptions_json"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "long_range_plan.company_id"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "long_range_plan.created_at"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_horizon_years_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "long_range_plan.horizon_years"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_horizon_years_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "long_range_plan.horizon_years"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "long_range_plan.id"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_opening_bs_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "long_range_plan.opening_bs_json"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_plan_name_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "long_range_plan.plan_name"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_plan_name_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "long_range_plan.plan_name"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "long_range_plan.status"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "long_range_plan.status"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "long_range_plan.updated_at"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_company_id_approved_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "approved_by"
+      ],
+      "references": "membership.company_id"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_company_id_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "created_by"
+      ],
+      "references": "membership.company_id"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "long_range_plan.id"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "long_range_plan.id"
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_company_id_plan_name_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "plan_name"
+      ],
+      "references": "long_range_plan.company_id"
+    },
+    {
       "table": "membership",
       "name": "membership_company_id_not_null",
       "type": "CHECK",
@@ -8557,6 +10274,418 @@
       "references": "rectification_journal.id"
     },
     {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.churned_logos"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_churn_arr_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.churn_arr"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_churn_arr_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.churn_arr"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_churned_logos_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.churned_logos"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_cohort_month_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.cohort_month"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_cohort_month_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.cohort_month"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.company_id"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_contraction_arr_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.contraction_arr"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_contraction_arr_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.contraction_arr"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.created_at"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_ending_arr_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.ending_arr"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_ending_arr_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.ending_arr"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_expansion_arr_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.expansion_arr"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_expansion_arr_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.expansion_arr"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.id"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_new_logos_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.new_logos"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_new_logos_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.new_logos"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_period_code_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.period_code"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_period_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.period_code"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_starting_arr_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.starting_arr"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_starting_arr_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.starting_arr"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_starting_logos_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.starting_logos"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_starting_logos_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.starting_logos"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "saas_cohort_fact.updated_at"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_company_id_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "created_by"
+      ],
+      "references": "membership.company_id"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "saas_cohort_fact.id"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_company_id_cohort_month_period_code_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "cohort_month",
+        "period_code"
+      ],
+      "references": "saas_cohort_fact.company_id"
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "saas_cohort_fact.id"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_attainment_ratio_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.attainment_ratio"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_attainment_ratio_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.attainment_ratio"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_bookings_by_period_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.bookings_by_period_json"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_commission_account_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.commission_account_code"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.company_id"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.created_at"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_entity_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.entity_code"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.id"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_monthly_quota_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.monthly_quota"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_monthly_quota_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.monthly_quota"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_ramp_months_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.ramp_months"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_ramp_months_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.ramp_months"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_rep_code_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.rep_code"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_rep_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.rep_code"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_rep_name_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.rep_name"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_rep_name_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.rep_name"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_revenue_account_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.revenue_account_code"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_segment_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.segment"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_start_period_code_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.start_period_code"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_start_period_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.start_period_code"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sales_quota.updated_at"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_company_id_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "created_by"
+      ],
+      "references": "membership.company_id"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "sales_quota.id"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "sales_quota.id"
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_company_id_rep_code_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "rep_code"
+      ],
+      "references": "sales_quota.company_id"
+    },
+    {
       "table": "scenario",
       "name": "scenario_company_id_not_null",
       "type": "CHECK",
@@ -8970,6 +11099,192 @@
         "id"
       ],
       "references": "sync_run.id"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_cash_disbursements_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.cash_disbursements"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_cash_disbursements_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.cash_disbursements"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_cash_receipts_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.cash_receipts"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_cash_receipts_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.cash_receipts"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.company_id"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_covenant_breach_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.covenant_breach"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.created_at"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_ending_cash_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.ending_cash"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.id"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_plan_version_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.plan_version_id"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_revolver_draw_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.revolver_draw"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_revolver_draw_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.revolver_draw"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_revolver_paydown_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.revolver_paydown"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_revolver_paydown_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.revolver_paydown"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_scenario_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.scenario_id"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_week_index_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.week_index"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_week_index_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.week_index"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_week_label_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "treasury_forecast_line.week_label"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_company_id_plan_version_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "plan_version_id"
+      ],
+      "references": "plan_version.id"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_company_id_scenario_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "scenario_id"
+      ],
+      "references": "scenario.id"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "treasury_forecast_line.id"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "treasury_forecast_line.id"
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_company_id_scenario_id_plan_version__key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "scenario_id",
+        "plan_version_id",
+        "week_index"
+      ],
+      "references": "treasury_forecast_line.company_id"
     },
     {
       "table": "workforce_position",
@@ -9397,6 +11712,66 @@
       ]
     },
     {
+      "table": "capex_asset",
+      "name": "capex_asset_company_id_asset_code_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "asset_code"
+      ]
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "capex_asset",
+      "name": "capex_asset_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "capex_asset",
+      "name": "idx_capex_asset_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "capex_schedule_event_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "capex_schedule_event",
+      "name": "idx_capex_schedule_event_company",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "committed_at"
+      ]
+    },
+    {
       "table": "close_cycle",
       "name": "close_cycle_company_id_id_key",
       "unique": true,
@@ -9561,6 +11936,41 @@
       ]
     },
     {
+      "table": "commission_tier",
+      "name": "commission_tier_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_company_id_tier_code_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "tier_code"
+      ]
+    },
+    {
+      "table": "commission_tier",
+      "name": "commission_tier_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "commission_tier",
+      "name": "idx_commission_tier_company",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "min_attainment_pct"
+      ]
+    },
+    {
       "table": "company",
       "name": "company_pkey",
       "unique": true,
@@ -9634,6 +12044,40 @@
       ]
     },
     {
+      "table": "credit_facility",
+      "name": "credit_facility_company_id_facility_name_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "facility_name"
+      ]
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "credit_facility",
+      "name": "credit_facility_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "credit_facility",
+      "name": "idx_credit_facility_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
       "table": "department",
       "name": "department_company_id_code_key",
       "unique": true,
@@ -9657,6 +12101,43 @@
       "unique": true,
       "columns": [
         "id"
+      ]
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_company_id_dimension_type_rule_ke_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "dimension_type",
+        "rule_key"
+      ]
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "dimension_allocation_rule_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "dimension_allocation_rule",
+      "name": "idx_dimension_allocation_rule_company",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "dimension_type",
+        "rule_key"
       ]
     },
     {
@@ -10085,6 +12566,42 @@
       ]
     },
     {
+      "table": "long_range_plan",
+      "name": "idx_long_range_plan_company_status",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "status",
+        "updated_at"
+      ]
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_company_id_plan_name_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "plan_name"
+      ]
+    },
+    {
+      "table": "long_range_plan",
+      "name": "long_range_plan_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
       "table": "membership",
       "name": "membership_company_id_id_key",
       "unique": true,
@@ -10298,6 +12815,78 @@
       ]
     },
     {
+      "table": "saas_cohort_fact",
+      "name": "idx_saas_cohort_fact_company",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "period_code",
+        "cohort_month"
+      ]
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_company_id_cohort_month_period_code_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "cohort_month",
+        "period_code"
+      ]
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "saas_cohort_fact",
+      "name": "saas_cohort_fact_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "sales_quota",
+      "name": "idx_sales_quota_company",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "rep_code"
+      ]
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_company_id_rep_code_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "rep_code"
+      ]
+    },
+    {
+      "table": "sales_quota",
+      "name": "sales_quota_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
       "table": "scenario",
       "name": "scenario_company_id_id_key",
       "unique": true,
@@ -10362,6 +12951,45 @@
     {
       "table": "sync_run",
       "name": "sync_run_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "idx_treasury_forecast_line_lookup",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "scenario_id",
+        "plan_version_id",
+        "week_index"
+      ]
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_company_id_scenario_id_plan_version__key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "scenario_id",
+        "plan_version_id",
+        "week_index"
+      ]
+    },
+    {
+      "table": "treasury_forecast_line",
+      "name": "treasury_forecast_line_pkey",
       "unique": true,
       "columns": [
         "id"

@@ -33,6 +33,9 @@
     "gate:licenses": "node scripts/license-check.mjs",
     "gate:work-integrity": "node scripts/work-integrity.mjs",
     "gate:bundle-size": "node scripts/bundle-size.mjs",
+    "plan:generate": "node scripts/generate-work-plan.mjs --write",
+    "plan:check": "node scripts/generate-work-plan.mjs --check",
+    "verify:fast": "node scripts/verify-fast.mjs",
     "verify": "node scripts/verify.mjs"
   },
   "dependencies": {

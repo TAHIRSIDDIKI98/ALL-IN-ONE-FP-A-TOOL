@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
@@ -5003,12 +5003,24 @@ describe('M1 Express spine API (/server/app.ts)', () => {
     expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
   }, 60_000);
 
-  it('supports AI policy configuration, commentary generation, workflow transition, NLQ, guarded formula evaluation, and egress audit logging', async () => {
+  it('WI-0048B / WI-R2: enforces live hourly egress rate limit, nested statements lookup, NAR2/NAR4 workflow, chokepoint transport fallback, and audit log integrity', async () => {
+    const { executeAiChokepoint } = await import('./ai/chokepoint.js');
     const owner: VerifiedIdentity = {
       firebaseUid: 'sandbox:ai-owner@onefpa.test',
       email: 'ai-owner@onefpa.test',
       displayName: 'AI Controller',
     };
+    const editor: VerifiedIdentity = {
+      firebaseUid: 'sandbox:ai-editor@onefpa.test',
+      email: 'ai-editor@onefpa.test',
+      displayName: 'AI Editor',
+    };
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:ai-viewer@onefpa.test',
+      email: 'ai-viewer@onefpa.test',
+      displayName: 'AI Viewer',
+    };
+
     const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
       method: 'POST',
       headers: { ...bearer(owner), 'content-type': 'application/json' },
@@ -5022,84 +5034,1776 @@ describe('M1 Express spine API (/server/app.ts)', () => {
       }),
     });
     expect(setupRes.status).toBe(201);
-    const setupData = (await setupRes.json()) as { companyId: string };
-    const companyId = setupData.companyId;
+    const { companyId } = (await setupRes.json()) as { companyId: string };
 
-    // 1. Get AI policy config (defaults to disabled)
-    const polRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/policy`, {
+    // Add editor and viewer members
+    for (const m of [
+      { email: editor.email, displayName: editor.displayName, role: 'editor' },
+      { email: viewer.email, displayName: viewer.displayName, role: 'viewer' },
+    ]) {
+      const mRes = await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+        method: 'POST',
+        headers: bearer(owner),
+        body: JSON.stringify(m),
+      });
+      expect(mRes.status).toBe(201);
+    }
+
+    // Seed CoA & balanced GL actuals so statements.pnl.byKey has real non-zero figures (FD-002)
+    const chartRes = await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        csvText: [
+          'code,name,type,normal_side,statement_line_key',
+          '1000,Cash,asset,debit,bs.asset.cash',
+          '4000,Product Revenue,revenue,credit,pl.revenue.product',
+          '5000,Direct COGS,expense,debit,pl.cogs.direct',
+        ].join('\n'),
+      }),
+    });
+    expect(chartRes.status).toBe(201);
+
+    const actualsRes = await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        kind: 'actuals',
+        sourceFilename: 'ai-test-actuals.csv',
+        csvText: [
+          'entry_ref,date,account_code,description,debit,credit',
+          'JE-AI-1,2026-01-15,1000,Cash receipt,12500.00,0.00',
+          'JE-AI-1,2026-01-15,4000,Product sales,0.00,12500.00',
+          'JE-AI-2,2026-01-20,5000,Direct material,4500.00,0.00',
+          'JE-AI-2,2026-01-20,1000,Vendor disbursement,0.00,4500.00',
+        ].join('\n'),
+      }),
+    });
+    expect(actualsRes.status).toBe(201);
+
+    const stmtRes = await fetch(`${baseUrl}/api/companies/${companyId}/statements?period=P01`, {
       headers: bearer(owner),
     });
-    const polText = await polRes.text();
-    if (polRes.status !== 200) {
-      console.log('POLICY GET ERROR:', polText);
-    }
+    expect(stmtRes.status).toBe(200);
+    const stmtBody = (await stmtRes.json()) as {
+      pnl: { revenue: string; cogs: string; byKey: Record<string, string> };
+    };
+    expect(stmtBody.pnl.byKey['pl.revenue.product']).toBe('12500.00');
+    expect(stmtBody.pnl.revenue).toBe('12500.00');
+
+    // 1. Policy config & negative RBAC/tenant checks (401, 403 intruder, 403 viewer)
+    expect((await fetch(`${baseUrl}/api/companies/${companyId}/ai/policy`)).status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/companies/${companyId}/ai/policy`, { headers: bearer(INTRUDER) })).status).toBe(403);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/ai/policy`, {
+          method: 'PUT',
+          headers: bearer(viewer),
+          body: JSON.stringify({ aiEnabled: true }),
+        })
+      ).status,
+    ).toBe(403);
+
+    const polRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/policy`, { headers: bearer(owner) });
     expect(polRes.status).toBe(200);
-    const pol = JSON.parse(polText) as { aiEnabled: boolean };
+    const pol = (await polRes.json()) as { aiEnabled: boolean; consentRecordedAt: string | null };
     expect(pol.aiEnabled).toBe(false);
+    expect(pol.consentRecordedAt).toBeNull();
 
-    // 2. Enable AI policy (owner only)
-    const putPolRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/policy`, {
-      method: 'PUT',
-      headers: { ...bearer(owner), 'content-type': 'application/json' },
-      body: JSON.stringify({ aiEnabled: true }),
-    });
-    expect(putPolRes.status).toBe(200);
-    const putPol = (await putPolRes.json()) as { aiEnabled: boolean };
-    expect(putPol.aiEnabled).toBe(true);
-
-    // 3. Generate AI variance commentary
-    const genRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/commentary/generate`, {
+    // 2. Generate commentary with AI disabled -> deterministic fallback still resolves real 12500.00 (FD-002, AI6)
+    const disabledGenRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/commentary/generate`, {
       method: 'POST',
-      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      headers: bearer(owner),
       body: JSON.stringify({
         periodCode: 'P01',
         statementLineKey: 'pl.revenue.product',
         basis: 'YTD Growth',
       }),
     });
-    const genText = await genRes.text();
-    if (genRes.status !== 201) {
-      console.log('COMMENTARY GENERATE ERROR:', genText);
-    }
+    expect(disabledGenRes.status).toBe(201);
+    const disabledGen = (await disabledGenRes.json()) as {
+      mode: string;
+      commentary: {
+        id: string;
+        versionNo: number;
+        status: string;
+        provenance: string;
+        disclosure: string;
+        sentences: Array<{ text: string; citationKeys: string[] }>;
+      };
+    };
+    expect(disabledGen.mode).toBe('deterministic_fallback');
+    expect(disabledGen.commentary.provenance).toBe('deterministic_fallback');
+    expect(disabledGen.commentary.disclosure).toBe('AI-drafted — verify before use');
+    expect(disabledGen.commentary.sentences[0]?.text).toContain('12500.00');
+    expect(disabledGen.commentary.sentences[0]?.citationKeys).toEqual(['statement:pl.revenue.product:P01']);
+
+    // Board pack must NOT include unapproved ai_draft commentary (NAR2)
+    const bpDraftRes = await fetch(`${baseUrl}/api/companies/${companyId}/board-pack?period=P01`, {
+      headers: bearer(owner),
+    });
+    expect(bpDraftRes.status).toBe(200);
+    const bpDraft = (await bpDraftRes.json()) as {
+      rows: Array<{ key: string; detail: string | null }>;
+    };
+    const draftRevRow = bpDraft.rows.find((r) => r.key === 'statement:pl.revenue.product');
+    expect(draftRevRow?.detail).toBeNull();
+
+    // 3. Enable AI policy (owner only) -> consent timestamp recorded (AID3/AID4)
+    const putPolRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/policy`, {
+      method: 'PUT',
+      headers: bearer(owner),
+      body: JSON.stringify({ aiEnabled: true }),
+    });
+    expect(putPolRes.status).toBe(200);
+    const putPol = (await putPolRes.json()) as { aiEnabled: boolean; consentRecordedAt: string | null };
+    expect(putPol.aiEnabled).toBe(true);
+    expect(putPol.consentRecordedAt).not.toBeNull();
+
+    // Generate v2 commentary (ai_draft)
+    const genRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/commentary/generate`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        periodCode: 'P01',
+        statementLineKey: 'pl.revenue.product',
+        basis: 'YTD Growth',
+      }),
+    });
     expect(genRes.status).toBe(201);
-    const genData = JSON.parse(genText) as { commentary: { id: string; status: string; provenance: string } };
-    expect(genData.commentary.id).toBeTypeOf('string');
+    const genData = (await genRes.json()) as {
+      commentary: { id: string; versionNo: number; status: string };
+    };
+    expect(genData.commentary.versionNo).toBe(2);
     expect(genData.commentary.status).toBe('ai_draft');
 
-    // 4. Transition commentary status (ai_draft -> approved)
-    const transRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/commentary/${genData.commentary.id}/transition`, {
-      method: 'POST',
-      headers: { ...bearer(owner), 'content-type': 'application/json' },
-      body: JSON.stringify({ targetStatus: 'approved' }),
-    });
-    expect(transRes.status).toBe(200);
-    const transData = (await transRes.json()) as { status: string };
-    expect(transData.status).toBe('approved');
+    // 4. Narrative edit creates v3 preserving v2 (NAR4), viewer/editor RBAC rejected, approve -> Board Pack includes, lock -> immutable
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/ai/commentary/${genData.commentary.id}/transition`, {
+          method: 'POST',
+          headers: bearer(viewer),
+          body: JSON.stringify({ targetStatus: 'human_edited' }),
+        })
+      ).status,
+    ).toBe(403);
 
-    // 5. Natural language query (NLQ)
+    const editRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/ai/commentary/${genData.commentary.id}/transition`,
+      {
+        method: 'POST',
+        headers: bearer(editor),
+        body: JSON.stringify({
+          targetStatus: 'human_edited',
+          editedText: 'Controller note: Product revenue reached 12500.00 in P01 [cite:statement:pl.revenue.product:P01].',
+        }),
+      },
+    );
+    expect(editRes.status).toBe(200);
+    const edited = (await editRes.json()) as { id: string; versionNo: number; status: string; provenance: string };
+    expect(edited.id).not.toBe(genData.commentary.id);
+    expect(edited.versionNo).toBe(3);
+    expect(edited.status).toBe('human_edited');
+    expect(edited.provenance).toBe('human_edited');
+
+    // Editor cannot approve (403 TENANT_FORBIDDEN)
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/ai/commentary/${edited.id}/transition`, {
+          method: 'POST',
+          headers: bearer(editor),
+          body: JSON.stringify({ targetStatus: 'approved' }),
+        })
+      ).status,
+    ).toBe(403);
+
+    // Owner approves v3 -> appears verbatim in Board Pack (NAR2)
+    const transRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/ai/commentary/${edited.id}/transition`,
+      {
+        method: 'POST',
+        headers: bearer(owner),
+        body: JSON.stringify({ targetStatus: 'approved' }),
+      },
+    );
+    expect(transRes.status).toBe(200);
+    expect(((await transRes.json()) as { status: string }).status).toBe('approved');
+
+    const bpApprovedRes = await fetch(`${baseUrl}/api/companies/${companyId}/board-pack?period=P01`, {
+      headers: bearer(owner),
+    });
+    expect(bpApprovedRes.status).toBe(200);
+    const bpApproved = (await bpApprovedRes.json()) as {
+      rows: Array<{ key: string; detail: string | null }>;
+    };
+    const approvedRevRow = bpApproved.rows.find((r) => r.key === 'statement:pl.revenue.product');
+    expect(approvedRevRow?.detail).toContain('Controller note: Product revenue reached 12500.00 in P01');
+    expect(approvedRevRow?.detail).toContain('AI-drafted — verify before use');
+
+    // Owner locks v3 -> subsequent edits fail 409 MODEL_VERSION_LOCKED
+    const lockRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/ai/commentary/${edited.id}/transition`,
+      {
+        method: 'POST',
+        headers: bearer(owner),
+        body: JSON.stringify({ targetStatus: 'locked' }),
+      },
+    );
+    expect(lockRes.status).toBe(200);
+    const lockedAttempt = await fetch(
+      `${baseUrl}/api/companies/${companyId}/ai/commentary/${edited.id}/transition`,
+      {
+        method: 'POST',
+        headers: bearer(owner),
+        body: JSON.stringify({ targetStatus: 'human_edited' }),
+      },
+    );
+    expect(lockedAttempt.status).toBe(409);
+    expect(((await lockedAttempt.json()) as { error: { code: string } }).error.code).toBe('MODEL_VERSION_LOCKED');
+
+    // 5. Natural language query (NLQ) happy + SQL injection rejection
     const nlqRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/nlq`, {
       method: 'POST',
-      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      headers: bearer(owner),
       body: JSON.stringify({ question: 'What was revenue in P01?' }),
     });
-    const nlqText = await nlqRes.text();
-    if (nlqRes.status !== 200) {
-      console.log('NLQ ERROR:', nlqText);
-    }
     expect(nlqRes.status).toBe(200);
-    const nlqData = JSON.parse(nlqText) as { intent: string };
-    expect(nlqData.intent).toBeDefined();
+    const nlqData = (await nlqRes.json()) as {
+      intent: string;
+      answerText: string;
+      facts: Array<{ citationKey: string; value: string }>;
+      rejectedReason: string | null;
+    };
+    expect(nlqData.intent).toBe('statement_metric');
+    expect(nlqData.rejectedReason).toBeNull();
+    expect(nlqData.facts[0]).toMatchObject({ citationKey: 'statement:pl.revenue:P01', value: '12500.00' });
+    expect(nlqData.answerText).toContain('12500.00');
 
-    // 6. Guarded formula evaluation
+    const nlqInjRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/nlq`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ question: 'SELECT * FROM gl_line; DROP TABLE account;--' }),
+    });
+    expect(nlqInjRes.status).toBe(200);
+    const nlqInj = (await nlqInjRes.json()) as { intent: string; rejectedReason: string | null; facts: unknown[] };
+    expect(nlqInj.intent).toBe('unsupported');
+    expect(nlqInj.rejectedReason).toBe('UNSAFE_OR_UNSUPPORTED_QUERY');
+    expect(nlqInj.facts).toEqual([]);
+
+    // 6. Guarded formula evaluation: nested statement keys, aliases, syntax reject, div/0, unknown period
     const formulaRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/formula/evaluate`, {
       method: 'POST',
-      headers: { ...bearer(owner), 'content-type': 'application/json' },
-      body: JSON.stringify({ expression: 'revenue * 2', periodCode: 'P01' }),
+      headers: bearer(owner),
+      body: JSON.stringify({ expression: 'revenue - cogs', periodCode: 'P01' }),
     });
     expect(formulaRes.status).toBe(200);
-    const formulaData = (await formulaRes.json()) as { valid: boolean; value: string | null };
-    expect(formulaData.valid).toBe(true);
+    expect(await formulaRes.json()).toMatchObject({ valid: true, value: '8000.00', errorCode: null });
+
+    const nestedFormulaRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/formula/evaluate`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ expression: 'pl.revenue.product * 2', periodCode: 'P01' }),
+    });
+    expect(nestedFormulaRes.status).toBe(200);
+    expect(await nestedFormulaRes.json()).toMatchObject({ valid: true, value: '25000.00', errorCode: null });
+
+    const badFormulaRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/formula/evaluate`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ expression: 'eval("1+1")', periodCode: 'P01' }),
+    });
+    expect(badFormulaRes.status).toBe(200);
+    expect(await badFormulaRes.json()).toMatchObject({ valid: false, errorCode: 'FORMULA_SYNTAX_REJECTED' });
+
+    const divZeroRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/formula/evaluate`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ expression: 'revenue / 0', periodCode: 'P01' }),
+    });
+    expect(divZeroRes.status).toBe(200);
+    expect(await divZeroRes.json()).toMatchObject({ valid: false, errorCode: 'FORMULA_DIVIDE_BY_ZERO' });
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/ai/formula/evaluate`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({ expression: 'revenue * 2', periodCode: 'P99' }),
+        })
+      ).status,
+    ).toBe(422);
+
+    // 7. Chokepoint egress policy, Gemini REST fetch mock, primary->secondary fallback, uncited numeral defense (FD-004)
+    const sampleFact = {
+      citationKey: 'statement:pl.revenue.product:P01',
+      statementLineKey: 'pl.revenue.product',
+      periodCode: 'P01',
+      label: 'Product Revenue',
+      value: '12500.00',
+      basis: 'YTD',
+    };
+    const killBlocked = await executeAiChokepoint({
+      companyId,
+      feature: 'variance_commentary',
+      aiEnabled: true,
+      maxRequestsPerHour: 60,
+      currentRequestCount: 0,
+      facts: [sampleFact],
+      killSwitchEnabled: true,
+    });
+    expect(killBlocked.mode).toBe('deterministic_fallback');
+    expect(killBlocked.fallbackReason).toBe('KILL_SWITCH_ACTIVE');
+
+    const badHost = await executeAiChokepoint({
+      companyId,
+      feature: 'variance_commentary',
+      aiEnabled: true,
+      maxRequestsPerHour: 60,
+      currentRequestCount: 0,
+      facts: [sampleFact],
+      upstreamHost: 'evil.example.com',
+    });
+    expect(badHost.mode).toBe('deterministic_fallback');
+    expect(badHost.fallbackReason).toBe('DISALLOWED_HOST');
+
+    const validFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: 'Product Revenue finished P01 at 12500.00 [cite:statement:pl.revenue.product:P01].',
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    const llmSuccess = await executeAiChokepoint({
+      companyId,
+      feature: 'variance_commentary',
+      aiEnabled: true,
+      maxRequestsPerHour: 60,
+      currentRequestCount: 0,
+      facts: [sampleFact],
+      apiKey: 'sandbox-fake-key',
+      fetchImpl: validFetch,
+    });
+    expect(llmSuccess.mode).toBe('llm');
+    expect(llmSuccess.modelUsed).toBe('gemini-2.5-flash');
+
+    const uncitedFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: 'Product Revenue jumped to 999999.00 [cite:statement:pl.revenue.product:P01].' }],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    const hallucinationBlocked = await executeAiChokepoint({
+      companyId,
+      feature: 'variance_commentary',
+      aiEnabled: true,
+      maxRequestsPerHour: 60,
+      currentRequestCount: 0,
+      facts: [sampleFact],
+      apiKey: 'sandbox-fake-key',
+      fetchImpl: uncitedFetch,
+    });
+    expect(hallucinationBlocked.mode).toBe('deterministic_fallback');
+    expect(hallucinationBlocked.fallbackReason).toContain('AI_UNCITED_NUMERAL_REJECTED');
+    expect(hallucinationBlocked.sentences[0]?.text).toContain('12500.00');
+
+    let calls = 0;
+    const secondaryFallbackFetch: typeof fetch = async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response('upstream unavailable', { status: 503 });
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: 'Product Revenue stood at 12500.00 [cite:statement:pl.revenue.product:P01].' }],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    };
+    const fallbackChainResult = await executeAiChokepoint({
+      companyId,
+      feature: 'variance_commentary',
+      aiEnabled: true,
+      maxRequestsPerHour: 60,
+      currentRequestCount: 0,
+      facts: [sampleFact],
+      apiKey: 'sandbox-fake-key',
+      fetchImpl: secondaryFallbackFetch,
+    });
+    expect(calls).toBe(2);
+    expect(fallbackChainResult.mode).toBe('llm');
+    expect(fallbackChainResult.modelUsed).toBe('gemini-2.5-flash-lite');
+
+    // 8. Live hourly rate limit enforcement (FD-001, AI8, SEC6) -> 429 RATE_LIMITED
+    await db.query(
+      `UPDATE ai_policy_config
+       SET max_requests_per_hour = (
+         SELECT COUNT(*)::int FROM ai_egress_audit WHERE company_id = $1
+       )
+       WHERE company_id = $1`,
+      [companyId],
+    );
+
+    const rateCommentRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/commentary/generate`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ periodCode: 'P01', statementLineKey: 'pl.revenue.product' }),
+    });
+    expect(rateCommentRes.status).toBe(429);
+    expect(((await rateCommentRes.json()) as { error: { code: string } }).error.code).toBe('RATE_LIMITED');
+
+    const rateNlqRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/nlq`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ question: 'What was revenue in P01?' }),
+    });
+    expect(rateNlqRes.status).toBe(429);
+    expect(((await rateNlqRes.json()) as { error: { code: string } }).error.code).toBe('RATE_LIMITED');
+
+    const rateFormulaRes = await fetch(`${baseUrl}/api/companies/${companyId}/ai/formula/evaluate`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ expression: 'revenue * 2', periodCode: 'P01' }),
+    });
+    expect(rateFormulaRes.status).toBe(429);
+    expect(((await rateFormulaRes.json()) as { error: { code: string } }).error.code).toBe('RATE_LIMITED');
+
+    // 9. Chained SHA-256 audit log remains valid across all mutations
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+  });
+
+  it('WI-0049B: enforces CapEx RBAC, computes schedule, commits drivers to plan_line/BvA, and enforces period/version locks', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:capex-owner@onefpa.test',
+      email: 'capex-owner@onefpa.test',
+      displayName: 'Capex Owner',
+    };
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:capex-viewer@onefpa.test',
+      email: 'capex-viewer@onefpa.test',
+      displayName: 'Capex Viewer',
+    };
+    const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        companyName: 'Capex HTTP Co',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'ENT-CHTT',
+        entityName: 'Capex HTTP Co HQ',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const { companyId } = (await setupRes.json()) as { companyId: string };
+
+    const addViewerRes = await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ email: viewer.email, displayName: viewer.displayName, role: 'viewer' }),
+    });
+    expect(addViewerRes.status).toBe(201);
+
+    // Import CoA accounts required for One-Engine CapEx compilation
+    const chartRes = await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        csvText: [
+          'code,name,type,normal_side,statement_line_key',
+          '1000,Cash,asset,debit,bs.asset.cash',
+          '1500,CapEx Outflow,asset,debit,cf.investing.capex',
+          '1510,PP&E Gross,asset,debit,bs.asset.ppe_gross',
+          '1520,Accumulated Depreciation,asset,credit,bs.asset.ppe_accum_depr',
+          '4000,Revenue,revenue,credit,pl.revenue.product',
+          '6500,Depreciation Expense,expense,debit,pl.da.depreciation',
+        ].join('\n'),
+      }),
+    });
+    expect(chartRes.status).toBe(201);
+
+    // Create a budget scenario/version via driver commit so BvA resolves committed CapEx plan lines
+    const initPlanRes = await fetch(`${baseUrl}/api/companies/${companyId}/planning/drivers/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        fiscalYear: 2026,
+        scenarioName: 'Budget FY2026',
+        scenarioKind: 'budget',
+        periods: ['P01', 'P02', 'P03'],
+        drivers: [
+          {
+            kind: 'fixed',
+            driverKey: 'rev-base',
+            accountCode: '4000',
+            assumptionLabel: 'Base Revenue',
+            amount: '50000.00',
+          },
+        ],
+      }),
+    });
+    expect(initPlanRes.status).toBe(201);
+    const initPlan = (await initPlanRes.json()) as { scenarioId: string; planVersionId: string };
+
+    const assetPayload = {
+      id: crypto.randomUUID(),
+      assetCode: 'AST-HTTP-01',
+      description: 'HTTP Test Server',
+      assetClass: 'it_hardware',
+      entityCode: 'ENT-CHTT',
+      inServicePeriodCode: 'P01',
+      usefulLifeMonths: 12,
+      method: 'straight_line',
+      costGross: '12000.00',
+      salvageValue: '0.00',
+      accumDeprOpening: '0.00',
+    };
+
+    // Negative: unauthenticated 401, viewer 403, intruder 403, salvage > cost 422
+    expect((await fetch(`${baseUrl}/api/companies/${companyId}/capex/assets`)).status).toBe(401);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/capex/assets`, {
+          method: 'POST',
+          headers: bearer(viewer),
+          body: JSON.stringify(assetPayload),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/capex/assets`, {
+          method: 'POST',
+          headers: bearer(INTRUDER),
+          body: JSON.stringify(assetPayload),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/capex/assets`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({ ...assetPayload, assetCode: 'AST-BAD', salvageValue: '20000.00' }),
+        })
+      ).status,
+    ).toBe(422);
+
+    const createRes = await fetch(`${baseUrl}/api/companies/${companyId}/capex/assets`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify(assetPayload),
+    });
+    expect(createRes.status).toBe(200);
+    const created = (await createRes.json()) as { assetCode: string };
+    expect(created.assetCode).toBe('AST-HTTP-01');
+
+    const listRes = await fetch(`${baseUrl}/api/companies/${companyId}/capex/assets`, {
+      headers: bearer(owner),
+    });
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as { assets: readonly unknown[] };
+    expect(listBody.assets).toHaveLength(1);
+
+    const schedRes = await fetch(`${baseUrl}/api/companies/${companyId}/capex/schedule`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        periods: ['P01', 'P02', 'P03', 'P04', 'P05', 'P06', 'P07', 'P08', 'P09', 'P10', 'P11', 'P12'],
+        currencyDecimals: 2,
+      }),
+    });
+    expect(schedRes.status).toBe(200);
+    const schedBody = (await schedRes.json()) as {
+      summaries: readonly { totalDepreciation: string }[];
+    };
+    expect(schedBody.summaries).toHaveLength(1);
+    expect(schedBody.summaries[0]?.totalDepreciation).toBe('12000.00');
+
+    // Viewer cannot commit CapEx schedule
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/capex/commit`, {
+          method: 'POST',
+          headers: bearer(viewer),
+          body: JSON.stringify({
+            scenarioId: initPlan.scenarioId,
+            planVersionId: initPlan.planVersionId,
+            currencyDecimals: 2,
+          }),
+        })
+      ).status,
+    ).toBe(403);
+
+    // Owner commits CapEx drivers into real plan_line rows and verifies BvA tie-out
+    const commitRes = await fetch(`${baseUrl}/api/companies/${companyId}/capex/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        scenarioId: initPlan.scenarioId,
+        planVersionId: initPlan.planVersionId,
+        fiscalYear: 2026,
+        currencyDecimals: 2,
+      }),
+    });
+    expect(commitRes.status).toBe(201);
+    const commitBody = (await commitRes.json()) as {
+      driversCount: number;
+      lineCount: number;
+      totalDepreciation: string;
+    };
+    expect(commitBody.driversCount).toBe(4);
+    expect(commitBody.lineCount).toBe(48);
+    expect(commitBody.totalDepreciation).toBe('12000.00');
+
+    // BvA through P01 picks up 1000.00 planned depreciation on account 6500
+    const bvaRes = await fetch(`${baseUrl}/api/companies/${companyId}/bva?period=P01`, {
+      headers: bearer(owner),
+    });
+    expect(bvaRes.status).toBe(200);
+    const bvaBody = (await bvaRes.json()) as {
+      rows: readonly { accountCode: string; plan: string | null }[];
+    };
+    const depRow = bvaBody.rows.find((r) => r.accountCode === '6500');
+    expect(depRow?.plan).toBe('1000.00');
+
+    // Locked plan version rejects commit with 409 MODEL_VERSION_LOCKED
+    await db.query(`UPDATE plan_version SET locked_at = now() WHERE id = $1`, [initPlan.planVersionId]);
+    const lockedVerRes = await fetch(`${baseUrl}/api/companies/${companyId}/capex/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        scenarioId: initPlan.scenarioId,
+        planVersionId: initPlan.planVersionId,
+        currencyDecimals: 2,
+      }),
+    });
+    expect(lockedVerRes.status).toBe(409);
+    expect(((await lockedVerRes.json()) as { error: { code: string } }).error.code).toBe('MODEL_VERSION_LOCKED');
+
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+  });
+
+  it('WI-0050B: ties Week 1 opening cash to GL bs.asset.cash, computes auto-draws/paydowns/breaches/runway, and enforces RBAC & audit log', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:treasury-owner@onefpa.test',
+      email: 'treasury-owner@onefpa.test',
+      displayName: 'Treasury Owner',
+    };
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:treasury-viewer@onefpa.test',
+      email: 'treasury-viewer@onefpa.test',
+      displayName: 'Treasury Viewer',
+    };
+
+    const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        companyName: 'Treasury Test Co',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'ENT-TRS',
+        entityName: 'Treasury HQ',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const { companyId } = (await setupRes.json()) as { companyId: string };
+
+    const addViewerRes = await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ email: viewer.email, displayName: viewer.displayName, role: 'viewer' }),
+    });
+    expect(addViewerRes.status).toBe(201);
+
+    // 1. Unauthenticated / cross-tenant blocked; initial company with no GL postings reads 0.00 honestly
+    expect((await fetch(`${baseUrl}/api/companies/${companyId}/treasury/forecast`)).status).toBe(401);
+    expect(
+      (await fetch(`${baseUrl}/api/companies/${companyId}/treasury/forecast`, { headers: bearer(INTRUDER) })).status,
+    ).toBe(403);
+
+    const emptyRes = await fetch(`${baseUrl}/api/companies/${companyId}/treasury/forecast`, {
+      headers: bearer(owner),
+    });
+    expect(emptyRes.status).toBe(200);
+    const emptyBody = (await emptyRes.json()) as {
+      openingCash: string;
+      hasPostedCash: boolean;
+      hasPersistedFacility: boolean;
+      hasPersistedWeeks: boolean;
+      runway: { runwayDisplay: string; runwayMonths: number | null };
+    };
+    expect(emptyBody.openingCash).toBe('0.00');
+    expect(emptyBody.hasPostedCash).toBe(false);
+    expect(emptyBody.hasPersistedFacility).toBe(false);
+    expect(emptyBody.hasPersistedWeeks).toBe(false);
+    expect(emptyBody.runway.runwayDisplay).toBe('n/m');
+
+    // 2. Import CoA + GL actuals giving bs.asset.cash = 125000.00
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            csvText: [
+              'code,name,type,normal_side,statement_line_key',
+              '1000,Operating Cash,asset,debit,bs.asset.cash',
+              '4000,Subscription Revenue,revenue,credit,pl.revenue.product',
+            ].join('\n'),
+          }),
+        })
+      ).status,
+    ).toBe(201);
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            kind: 'actuals',
+            sourceFilename: 'treasury-cash-seed.csv',
+            csvText: [
+              'entry_ref,date,account_code,description,debit,credit',
+              'JE-TRS-1,2026-01-15,1000,Customer cash collection,125000.00,0.00',
+              'JE-TRS-1,2026-01-15,4000,Annual subscription receipts,0.00,125000.00',
+            ].join('\n'),
+          }),
+        })
+      ).status,
+    ).toBe(201);
+
+    // 3. Forecast now automatically ties Week 1 openingCash to GL bs.asset.cash (125000.00)
+    const glTiedRes = await fetch(`${baseUrl}/api/companies/${companyId}/treasury/forecast`, {
+      headers: bearer(viewer),
+    });
+    expect(glTiedRes.status).toBe(200);
+    const glTied = (await glTiedRes.json()) as {
+      openingCash: string;
+      openingCashPeriodCode: string | null;
+      hasPostedCash: boolean;
+    };
+    expect(glTied.openingCash).toBe('125000.00');
+    expect(glTied.openingCashPeriodCode).toBe('P01');
+    expect(glTied.hasPostedCash).toBe(true);
+
+    // 4. Facility RBAC & validation checks + persistence
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/treasury/facility`, {
+          method: 'PUT',
+          headers: bearer(viewer),
+          body: JSON.stringify({
+            facilityName: 'Primary Revolver',
+            commitmentLimit: '100000.00',
+            currentDrawn: '25000.00',
+            interestRatePct: '5.0000',
+            minCashBuffer: '50000.00',
+          }),
+        })
+      ).status,
+    ).toBe(403);
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/treasury/facility`, {
+          method: 'PUT',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            facilityName: 'Overdrawn',
+            commitmentLimit: '10000.00',
+            currentDrawn: '25000.00',
+            interestRatePct: '5.0000',
+            minCashBuffer: '0.00',
+          }),
+        })
+      ).status,
+    ).toBe(422);
+
+    const oracleRaw = readFileSync(
+      join(process.cwd(), 'fixtures', 'oracles', 'treasury', 'treasury_oracle.json'),
+      'utf8',
+    );
+    const oracle = JSON.parse(oracleRaw) as {
+      standardCase: {
+        facility: Record<string, string>;
+        weeklyLines: readonly Record<string, unknown>[];
+        expectedWeek4Draw: string;
+        expectedWeek5Draw: string;
+        expectedWeek9Paydown: string;
+        expectedWeek12Paydown: string;
+        expectedFinalCash: string;
+        expectedRunwayDisplay: string;
+      };
+      positiveCashflowCase: {
+        weeklyLines: readonly Record<string, unknown>[];
+      };
+    };
+
+    const putFacRes = await fetch(`${baseUrl}/api/companies/${companyId}/treasury/facility`, {
+      method: 'PUT',
+      headers: bearer(owner),
+      body: JSON.stringify(oracle.standardCase.facility),
+    });
+    expect(putFacRes.status).toBe(200);
+
+    // 5. Save 13 weeks (viewer 403, owner 200) and verify exact oracle tie-out
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/treasury/weeks`, {
+          method: 'PUT',
+          headers: bearer(viewer),
+          body: JSON.stringify({ lines: oracle.standardCase.weeklyLines }),
+        })
+      ).status,
+    ).toBe(403);
+
+    const putWeeksRes = await fetch(`${baseUrl}/api/companies/${companyId}/treasury/weeks`, {
+      method: 'PUT',
+      headers: bearer(owner),
+      body: JSON.stringify({ lines: oracle.standardCase.weeklyLines }),
+    });
+    expect(putWeeksRes.status).toBe(200);
+
+    const stdRes = await fetch(`${baseUrl}/api/companies/${companyId}/treasury/forecast`, {
+      headers: bearer(owner),
+    });
+    expect(stdRes.status).toBe(200);
+    const stdBody = (await stdRes.json()) as {
+      hasPersistedFacility: boolean;
+      hasPersistedWeeks: boolean;
+      rows: readonly {
+        revolverDraw: string;
+        revolverPaydown: string;
+        endingCash: string;
+        covenantBreach: boolean;
+      }[];
+      breaches: readonly { weekIndex: number; deficitAmount: string; covenantStatus: string }[];
+      runway: { runwayMonths: number | null; runwayDisplay: string };
+    };
+    expect(stdBody.hasPersistedFacility).toBe(true);
+    expect(stdBody.hasPersistedWeeks).toBe(true);
+    expect(stdBody.rows[3]?.revolverDraw).toBe(oracle.standardCase.expectedWeek4Draw);
+    expect(stdBody.rows[4]?.revolverDraw).toBe(oracle.standardCase.expectedWeek5Draw);
+    expect(stdBody.rows[8]?.revolverPaydown).toBe(oracle.standardCase.expectedWeek9Paydown);
+    expect(stdBody.rows[11]?.revolverPaydown).toBe(oracle.standardCase.expectedWeek12Paydown);
+    expect(stdBody.rows[12]?.endingCash).toBe(oracle.standardCase.expectedFinalCash);
+    expect(stdBody.breaches).toEqual([]);
+    expect(stdBody.runway.runwayMonths).toBe(7.0);
+    expect(stdBody.runway.runwayDisplay).toBe(oracle.standardCase.expectedRunwayDisplay);
+
+    // 6. Tightening minCashBuffer triggers structured BREACH items without inventing numbers
+    await fetch(`${baseUrl}/api/companies/${companyId}/treasury/facility`, {
+      method: 'PUT',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        facilityName: 'Primary Revolver',
+        commitmentLimit: '100000.00',
+        currentDrawn: '90000.00',
+        interestRatePct: '5.0000',
+        minCashBuffer: '120000.00',
+      }),
+    });
+    const breachRes = await fetch(`${baseUrl}/api/companies/${companyId}/treasury/forecast`, {
+      headers: bearer(owner),
+    });
+    const breachBody = (await breachRes.json()) as {
+      breaches: readonly { weekIndex: number; covenantStatus: string }[];
+    };
+    expect(breachBody.breaches.length).toBeGreaterThan(0);
+    expect(breachBody.breaches[0]?.covenantStatus).toBe('BREACH');
+
+    // 7. Cash-positive weeks yield null / "n/m"
+    await fetch(`${baseUrl}/api/companies/${companyId}/treasury/weeks`, {
+      method: 'PUT',
+      headers: bearer(owner),
+      body: JSON.stringify({ lines: oracle.positiveCashflowCase.weeklyLines }),
+    });
+    const posRes = await fetch(`${baseUrl}/api/companies/${companyId}/treasury/forecast`, {
+      headers: bearer(owner),
+    });
+    const posBody = (await posRes.json()) as {
+      runway: { runwayMonths: number | null; runwayDisplay: string };
+    };
+    expect(posBody.runway.runwayMonths).toBeNull();
+    expect(posBody.runway.runwayDisplay).toBe('n/m');
+
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+  });
+
+  it('WI-0051B: persists sales quotas & tiers, enforces RBAC & hard-closed period lock, ties to golden oracle, and commits One-Engine plan_line drivers', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:sales-owner@onefpa.test',
+      email: 'sales-owner@onefpa.test',
+      displayName: 'Sales Owner',
+    };
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:sales-viewer@onefpa.test',
+      email: 'sales-viewer@onefpa.test',
+      displayName: 'Sales Viewer',
+    };
+
+    const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        companyName: 'Sales Test Co',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'ENT-SLS',
+        entityName: 'Sales HQ',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const { companyId } = (await setupRes.json()) as { companyId: string };
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({ email: viewer.email, displayName: viewer.displayName, role: 'viewer' }),
+        })
+      ).status,
+    ).toBe(201);
+
+    // 1. Unauthenticated / cross-tenant blocked
+    expect((await fetch(`${baseUrl}/api/companies/${companyId}/sales/workspace`)).status).toBe(401);
+    expect(
+      (await fetch(`${baseUrl}/api/companies/${companyId}/sales/workspace`, { headers: bearer(INTRUDER) }))
+        .status,
+    ).toBe(403);
+
+    // 2. Seed CoA with Revenue (4000) & S&M Commissions (6300)
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            csvText: [
+              'code,name,type,normal_side,statement_line_key',
+              '4000,Subscription Bookings Revenue,revenue,credit,pl.revenue.product',
+              '6300,Sales Commissions Expense,expense,debit,pl.opex.sm',
+            ].join('\n'),
+          }),
+        })
+      ).status,
+    ).toBe(201);
+
+    const oracleRaw = readFileSync(
+      join(process.cwd(), 'fixtures', 'oracles', 'sales', 'sales_oracle.json'),
+      'utf8',
+    );
+    const oracle = JSON.parse(oracleRaw) as {
+      tiers: readonly Record<string, unknown>[];
+      usdCase: {
+        quotas: readonly Record<string, unknown>[];
+        expectedTotals: {
+          totalEffectiveQuota: string;
+          totalProjectedBookings: string;
+          totalCommissionAccrual: string;
+          blendedAttainmentPct: string;
+        };
+      };
+    };
+
+    // 3. Viewer writes rejected 403; overlapping tiers rejected 422
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/sales/tiers`, {
+          method: 'PUT',
+          headers: bearer(viewer),
+          body: JSON.stringify({ tiers: oracle.tiers }),
+        })
+      ).status,
+    ).toBe(403);
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/sales/tiers`, {
+          method: 'PUT',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            tiers: [
+              { tierCode: 'T1', minAttainmentPct: '0.00', maxAttainmentPct: '100.00', commissionRate: '0.08' },
+              { tierCode: 'T2', minAttainmentPct: '90.00', maxAttainmentPct: null, commissionRate: '0.12' },
+            ],
+          }),
+        })
+      ).status,
+    ).toBe(422);
+
+    // 4. Save golden tiers & quotas; workspace evaluation matches oracle cent-for-cent
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/sales/tiers`, {
+          method: 'PUT',
+          headers: bearer(owner),
+          body: JSON.stringify({ tiers: oracle.tiers }),
+        })
+      ).status,
+    ).toBe(200);
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/sales/quotas`, {
+          method: 'PUT',
+          headers: bearer(owner),
+          body: JSON.stringify({ quotas: oracle.usdCase.quotas }),
+        })
+      ).status,
+    ).toBe(200);
+
+    const wsRes = await fetch(`${baseUrl}/api/companies/${companyId}/sales/workspace?fiscalYear=2026`, {
+      headers: bearer(viewer),
+    });
+    expect(wsRes.status).toBe(200);
+    const ws = (await wsRes.json()) as {
+      periods: readonly string[];
+      computation: {
+        totalEffectiveQuota: string;
+        totalProjectedBookings: string;
+        totalCommissionAccrual: string;
+        blendedAttainmentPct: string | null;
+      } | null;
+    };
+    expect(ws.periods).toHaveLength(12);
+    expect(ws.computation?.totalProjectedBookings).toBe('684000.00');
+    expect(ws.computation?.totalCommissionAccrual).toBe('56040.00');
+
+    // Enforce hard-closed period lock guard (409 PERIOD_LOCKED)
+    await db.query(
+      `UPDATE fiscal_period SET lock_status = 'hard_closed' WHERE company_id = $1 AND code = 'P01'`,
+      [companyId],
+    );
+    const lockedCommit = await fetch(`${baseUrl}/api/companies/${companyId}/sales/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ scenarioName: 'FY26 Sales Forecast', scenarioKind: 'forecast', fiscalYear: 2026 }),
+    });
+    expect(lockedCommit.status).toBe(409);
+    const lockedBody = (await lockedCommit.json()) as { error?: { code?: string } };
+    expect(lockedBody.error?.code).toBe('PERIOD_LOCKED');
+
+    // Unlock P01 and commit cleanly into plan_line
+    await db.query(
+      `UPDATE fiscal_period SET lock_status = 'open' WHERE company_id = $1 AND code = 'P01'`,
+      [companyId],
+    );
+
+    const commitRes = await fetch(`${baseUrl}/api/companies/${companyId}/sales/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ scenarioName: 'FY26 Sales Forecast', scenarioKind: 'forecast', fiscalYear: 2026 }),
+    });
+    expect(commitRes.status).toBe(201);
+    const committed = (await commitRes.json()) as {
+      scenarioId: string;
+      planVersionId: string;
+      driversCount: number;
+      lineCount: number;
+      totalBookingsCommitted: string;
+      totalCommissionsCommitted: string;
+    };
+    expect(committed.driversCount).toBe(2);
+    expect(committed.lineCount).toBe(24);
+    expect(committed.totalBookingsCommitted).toBe(ws.computation?.totalProjectedBookings);
+    expect(committed.totalCommissionsCommitted).toBe(ws.computation?.totalCommissionAccrual);
+
+    // Verify P&L plan_line rows match Sales bookings & commission drivers
+    const plLines = await db.query<{ code: string; total_amt: string }>(
+      `SELECT a.code, SUM(pl.amount)::text AS total_amt
+         FROM plan_line pl
+         JOIN account a ON a.company_id = pl.company_id AND a.id = pl.account_id
+        WHERE pl.company_id = $1 AND pl.version_id = $2
+        GROUP BY a.code
+        ORDER BY a.code ASC`,
+      [companyId, committed.planVersionId],
+    );
+    expect(plLines.rows).toHaveLength(2);
+    expect(plLines.rows[0]?.code).toBe('4000');
+    expect(plLines.rows[1]?.code).toBe('6300');
+
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+  });
+
+  it('WI-0052B: persists SaaS cohorts, ties S&M/margins from GL, invalidates dashboard cache, and matches Board Pack 100%', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:saas-owner@onefpa.test',
+      email: 'saas-owner@onefpa.test',
+      displayName: 'SaaS Owner',
+    };
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:saas-viewer@onefpa.test',
+      email: 'saas-viewer@onefpa.test',
+      displayName: 'SaaS Viewer',
+    };
+
+    const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        companyName: 'SaaS Telemetry Co',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'ENT-SAAS',
+        entityName: 'SaaS HQ',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const { companyId } = (await setupRes.json()) as { companyId: string };
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({ email: viewer.email, displayName: viewer.displayName, role: 'viewer' }),
+        })
+      ).status,
+    ).toBe(201);
+
+    // Seed CoA: Cash 1000, Revenue 4000, COGS 5000, S&M OpEx 6200, Equity 3000
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            csvText: [
+              'code,name,type,normal_side,statement_line_key',
+              '1000,Operating Cash,asset,debit,bs.asset.cash',
+              '3000,Common Equity,equity,credit,bs.equity.common_stock',
+              '4000,Subscription Revenue,revenue,credit,pl.revenue.product',
+              '5000,Hosting COGS,expense,debit,pl.cogs.direct',
+              '6200,Sales & Marketing,expense,debit,pl.opex.sm',
+            ].join('\n'),
+          }),
+        })
+      ).status,
+    ).toBe(201);
+
+    // Post prior quarter (2025? Let's post 2026 P01..P02 prior periods + P03):
+    // In P01..P02 S&M spend = 80,000.00 total; P03 adds 0 S&M? Wait: smExpense is YTD P01..P03 so P01+P02+P03 = S&M YTD!
+    // Post Revenue = 100,000.00 (P03), COGS = 20,000.00 (80% Gross Margin), S&M = 25,000.00 YTD (10k P01 + 15k P02; P03 prior quarter P01..P02 = 25,000),
+    // Net Income = 55,000.00, Operating Cash Flow / FCF = 55,000.00 (55% FCF margin).
+    const glCsv = [
+      'entry_ref,date,account_code,description,debit,credit',
+      'JE-P01-SM,2026-01-15,6200,Prior M1 S&M,10000.00,0.00',
+      'JE-P01-SM,2026-01-15,1000,Cash out P01,0.00,10000.00',
+      'JE-P02-SM,2026-02-15,6200,Prior M2 S&M,15000.00,0.00',
+      'JE-P02-SM,2026-02-15,1000,Cash out P02,0.00,15000.00',
+      'JE-P03-REV,2026-03-15,1000,Cash collected,100000.00,0.00',
+      'JE-P03-REV,2026-03-15,4000,Subscription revenue,0.00,100000.00',
+      'JE-P03-COGS,2026-03-15,5000,Hosting COGS,20000.00,0.00',
+      'JE-P03-COGS,2026-03-15,1000,Hosting cash out,0.00,20000.00',
+    ].join('\n');
+    const glCommitRes = await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ kind: 'actuals', sourceFilename: 'saas_gl.csv', csvText: glCsv }),
+    });
+    expect(glCommitRes.status).toBe(201);
+    const glCommitted = (await glCommitRes.json()) as { importedCount: number };
+    expect(glCommitted.importedCount).toBe(8);
+
+    // 1. Auth & cross-tenant rejection
+    expect((await fetch(`${baseUrl}/api/companies/${companyId}/saas/cohorts`)).status).toBe(401);
+    expect(
+      (await fetch(`${baseUrl}/api/companies/${companyId}/saas/cohorts`, { headers: bearer(INTRUDER) })).status,
+    ).toBe(403);
+
+    // 2. Empty state returns not_planned SaaS KPIs cleanly
+    const emptyRes = await fetch(`${baseUrl}/api/companies/${companyId}/saas/cohorts?throughPeriodCode=P03`, {
+      headers: bearer(viewer),
+    });
+    expect(emptyRes.status).toBe(200);
+    const emptyWs = (await emptyRes.json()) as {
+      summary: { hasData: boolean };
+      evaluatedKpis: readonly { key: string; status: string }[];
+    };
+    expect(emptyWs.summary.hasData).toBe(false);
+    expect(emptyWs.evaluatedKpis.every((k) => k.status === 'not_planned')).toBe(true);
+
+    // Prime dashboard cache before cohorts exist
+    const dashBeforeMeta = await getDashboardSummaryWithMeta(db, {
+      companyId,
+      throughPeriodCode: 'P03',
+      fiscalYear: 2026,
+    });
+    expect(dashBeforeMeta.cacheHit).toBe(false);
+    expect(dashBeforeMeta.report.kpis.find((k) => k.key === 'saas.arr')?.status).toBe('not_planned');
+
+    // 3. Viewer write rejected 403; mismatched endingArr rejected 422
+    const oracleRaw = readFileSync(
+      join(process.cwd(), 'fixtures', 'oracles', 'metrics', 'saas_oracle.json'),
+      'utf8',
+    );
+    const oracle = JSON.parse(oracleRaw) as {
+      standardCase: { cohorts: readonly Record<string, unknown>[] };
+    };
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/saas/cohorts`, {
+          method: 'PUT',
+          headers: bearer(viewer),
+          body: JSON.stringify({ cohorts: oracle.standardCase.cohorts }),
+        })
+      ).status,
+    ).toBe(403);
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/saas/cohorts`, {
+          method: 'PUT',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            cohorts: [{ ...oracle.standardCase.cohorts[0], endingArr: '999999.00' }],
+          }),
+        })
+      ).status,
+    ).toBe(422);
+
+    // 4. Owner saves cohorts cleanly -> dashboard cache auto-invalidates via fingerprint
+    const putRes = await fetch(`${baseUrl}/api/companies/${companyId}/saas/cohorts`, {
+      method: 'PUT',
+      headers: bearer(owner),
+      body: JSON.stringify({ cohorts: oracle.standardCase.cohorts }),
+    });
+    expect(putRes.status).toBe(200);
+
+    const wsAfterRes = await fetch(`${baseUrl}/api/companies/${companyId}/saas/cohorts?throughPeriodCode=P03`, {
+      headers: bearer(viewer),
+    });
+    expect(wsAfterRes.status).toBe(200);
+    const wsAfter = (await wsAfterRes.json()) as {
+      summary: {
+        hasData: boolean;
+        totalEndingArr: string;
+        nrrPct: string;
+        grrPct: string;
+        logoChurnPct: string;
+        cac: string;
+        ltv: string;
+        ltvToCac: string;
+        magicNumber: string;
+        ruleOf40: string;
+      };
+      evaluatedKpis: readonly { key: string; formattedValue: string; status: string }[];
+    };
+    expect(wsAfter.summary.hasData).toBe(true);
+    expect(wsAfter.summary.totalEndingArr).toBe('140000.00');
+    expect(wsAfter.summary.nrrPct).toBe('110.00');
+    expect(wsAfter.summary.grrPct).toBe('85.00');
+    expect(wsAfter.summary.logoChurnPct).toBe('10.00');
+    expect(wsAfter.summary.cac).toBe('5000.00');
+    expect(wsAfter.summary.ltv).toBe('80000.00');
+    expect(wsAfter.summary.ltvToCac).toBe('16.00');
+
+    // Dashboard fingerprint auto-invalidates (cacheHit: false) and matches SaaS KPIs verbatim
+    const dashAfterMeta = await getDashboardSummaryWithMeta(db, {
+      companyId,
+      throughPeriodCode: 'P03',
+      fiscalYear: 2026,
+    });
+    expect(dashAfterMeta.cacheHit).toBe(false);
+    for (const kpi of wsAfter.evaluatedKpis) {
+      const dashKpi = dashAfterMeta.report.kpis.find((d) => d.key === kpi.key);
+      expect(dashKpi?.formattedValue).toBe(kpi.formattedValue);
+      expect(dashKpi?.status).toBe(kpi.status);
+    }
+
+    // Board Pack JSON & XLSX export contain exact matching SaaS KPI rows
+    const bpRes = await fetch(`${baseUrl}/api/companies/${companyId}/board-pack?period=P03&fiscalYear=2026`, {
+      headers: bearer(viewer),
+    });
+    expect(bpRes.status).toBe(200);
+    const bpJson = (await bpRes.json()) as {
+      rows: readonly { section: string; key: string; value: string }[];
+    };
+    for (const kpi of wsAfter.evaluatedKpis) {
+      const bpRow = bpJson.rows.find(
+        (r) => r.section === 'cover' && (r.key === `saas:${kpi.key}` || r.key === `statement:${kpi.key}`),
+      );
+      expect(bpRow?.value).toBe(kpi.formattedValue);
+    }
+
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+  });
+
+  it('WI-0053B: persists allocation rules, ties overhead pools to active GL balances, rejects viewer writes (403) and zero weights (422)', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:prof-owner@onefpa.test',
+      email: 'prof-owner@onefpa.test',
+      displayName: 'Profit Owner',
+    };
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:prof-viewer@onefpa.test',
+      email: 'prof-viewer@onefpa.test',
+      displayName: 'Profit Viewer',
+    };
+
+    const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'Meridian Consulting Inc.',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'ENT-PROF',
+        entityName: 'Profit HQ',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const { companyId } = (await setupRes.json()) as { companyId: string };
+
+    // Add viewer member
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            email: viewer.email,
+            displayName: viewer.displayName,
+            role: 'viewer',
+          }),
+        })
+      ).status,
+    ).toBe(201);
+
+    // Import chart with revenue + G&A overhead + Unallocated Facilities OpEx
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            csvText: [
+              'code,name,type,normal_side,statement_line_key',
+              '1000,Operating Cash,asset,debit,bs.asset.cash',
+              '4000,Advisory Revenue,revenue,credit,pl.revenue.service',
+              '6200,Shared G&A Pool,expense,debit,pl.opex.ga',
+              '6500,Corporate Facilities,expense,debit,pl.opex.ga',
+            ].join('\n'),
+          }),
+        })
+      ).status,
+    ).toBe(201);
+
+    // Commit GL actuals: 6200 = $100.00, 6500 = $50.00 (total GL overhead pool = $150.00)
+    const glCommitRes = await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        kind: 'actuals',
+        sourceFilename: 'prof_gl.csv',
+        csvText: [
+          'entry_ref,date,account_code,description,debit,credit',
+          'PROF-01,2026-01-15,1000,Client Cash,500.00,0.00',
+          'PROF-01,2026-01-15,4000,Advisory Revenue,0.00,500.00',
+          'PROF-02,2026-01-20,6200,Shared G&A Pool,100.00,0.00',
+          'PROF-02,2026-01-20,6500,Corporate Facilities,50.00,0.00',
+          'PROF-02,2026-01-20,1000,Vendor Paid,0.00,150.00',
+        ].join('\n'),
+      }),
+    });
+    expect(glCommitRes.status).toBe(201);
+
+    // Viewer cannot save allocation rules -> 403
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/profitability/rules`, {
+          method: 'PUT',
+          headers: bearer(viewer),
+          body: JSON.stringify({
+            rules: [
+              {
+                ruleKey: 'shared_ga',
+                dimensionType: 'project',
+                sourceAccountPattern: '62*',
+                allocationMethod: 'revenue_share',
+                active: true,
+              },
+            ],
+          }),
+        })
+      ).status,
+    ).toBe(403);
+
+    // Owner saves rule targeting 62* ($100.00 GL pool), leaving 6500 ($50.00) unallocated
+    const putRes = await fetch(`${baseUrl}/api/companies/${companyId}/profitability/rules`, {
+      method: 'PUT',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        rules: [
+          {
+            ruleKey: 'shared_ga',
+            dimensionType: 'project',
+            sourceAccountPattern: '62*',
+            allocationMethod: 'revenue_share',
+            poolAmountOverride: null,
+            active: true,
+          },
+        ],
+      }),
+    });
+    expect(putRes.status).toBe(200);
+
+    const wsRes = await fetch(`${baseUrl}/api/companies/${companyId}/profitability/rules?throughPeriodCode=P01`, {
+      headers: bearer(viewer),
+    });
+    expect(wsRes.status).toBe(200);
+    const wsJson = (await wsRes.json()) as { totalGlOverheadPool: string; rules: readonly unknown[] };
+    expect(wsJson.totalGlOverheadPool).toBe('150.00');
+    expect(wsJson.rules).toHaveLength(1);
+
+    // Evaluate across 3 equal-revenue projects -> odd-penny $100.00 splits 33.34 + 33.33 + 33.33 = 100.00, unallocated GL = 50.00
+    const evalRes = await fetch(`${baseUrl}/api/companies/${companyId}/profitability/evaluate`, {
+      method: 'POST',
+      headers: bearer(viewer),
+      body: JSON.stringify({
+        fiscalYear: 2026,
+        throughPeriodCode: 'P01',
+        dimensionType: 'project',
+        slices: [
+          { dimensionValue: 'PRJ-A', revenue: '100.00', directCost: '20.00' },
+          { dimensionValue: 'PRJ-B', revenue: '100.00', directCost: '30.00' },
+          { dimensionValue: 'PRJ-C', revenue: '100.00', directCost: '40.00' },
+        ],
+      }),
+    });
+    expect(evalRes.status).toBe(200);
+    const report = (await evalRes.json()) as {
+      totalPoolAmount: string;
+      totalAllocatedOverhead: string;
+      allocationTieOutDelta: string;
+      tieOutValid: boolean;
+      glOverheadPoolTotal: string | null;
+      unallocatedGlOverhead: string | null;
+      rows: readonly { dimensionValue: string; allocatedOverhead: string; netContribution: string }[];
+    };
+    expect(report.totalPoolAmount).toBe('100.00');
+    expect(report.totalAllocatedOverhead).toBe('100.00');
+    expect(report.allocationTieOutDelta).toBe('0.00');
+    expect(report.tieOutValid).toBe(true);
+    expect(report.glOverheadPoolTotal).toBe('150.00');
+    expect(report.unallocatedGlOverhead).toBe('50.00');
+    expect(report.rows.find((r) => r.dimensionValue === 'PRJ-A')?.allocatedOverhead).toBe('33.34');
+
+    // Zero weights return 422 ALLOCATION_ZERO_WEIGHTS
+    const zeroWeightRes = await fetch(`${baseUrl}/api/companies/${companyId}/profitability/evaluate`, {
+      method: 'POST',
+      headers: bearer(viewer),
+      body: JSON.stringify({
+        fiscalYear: 2026,
+        throughPeriodCode: 'P01',
+        dimensionType: 'project',
+        slices: [
+          { dimensionValue: 'PRJ-Z1', revenue: '0.00', directCost: '10.00' },
+          { dimensionValue: 'PRJ-Z2', revenue: '0.00', directCost: '10.00' },
+        ],
+      }),
+    });
+    expect(zeroWeightRes.status).toBe(422);
+    const zeroErr = (await zeroWeightRes.json()) as { error: { code: string } };
+    expect(zeroErr.error.code).toBe('ALLOCATION_ZERO_WEIGHTS');
+
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+  });
+
+  it('WI-0054B: persists 3-5Yr LRP, enforces RBAC & opening BS balance, gates Board Pack on approval, and audits writes', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:lrp-owner@onefpa.test',
+      email: 'lrp-owner@onefpa.test',
+      displayName: 'LRP Owner',
+    };
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:lrp-viewer@onefpa.test',
+      email: 'lrp-viewer@onefpa.test',
+      displayName: 'LRP Viewer',
+    };
+    const editor: VerifiedIdentity = {
+      firebaseUid: 'sandbox:lrp-editor@onefpa.test',
+      email: 'lrp-editor@onefpa.test',
+      displayName: 'LRP Editor',
+    };
+    const reviewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:lrp-reviewer@onefpa.test',
+      email: 'lrp-reviewer@onefpa.test',
+      displayName: 'LRP Reviewer',
+    };
+
+    const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'Strategic LRP Co',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'HQ',
+        entityName: 'HQ',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const { companyId } = (await setupRes.json()) as { companyId: string };
+
+    for (const [ident, role] of [
+      [viewer, 'viewer'],
+      [editor, 'editor'],
+      [reviewer, 'reviewer'],
+    ] as const) {
+      expect(
+        (
+          await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+            method: 'POST',
+            headers: bearer(owner),
+            body: JSON.stringify({ email: ident.email, displayName: ident.displayName, role }),
+          })
+        ).status,
+      ).toBe(201);
+    }
+
+    const chartCsv = [
+      'code,name,type,normal_side,statement_line_key',
+      '1000,Cash,asset,debit,bs.asset.cash',
+      '3000,Common Stock,equity,credit,bs.equity.common_stock',
+      '4000,Product Revenue,revenue,credit,pl.revenue.product',
+    ].join('\n');
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({ csvText: chartCsv }),
+        })
+      ).status,
+    ).toBe(201);
+
+    const glCsv = [
+      'entry_ref,posting_date,account_code,description,debit,credit',
+      'J-LRP-1,2026-01-10,1000,Opening funding + revenue,1000.00,0.00',
+      'J-LRP-1,2026-01-10,3000,Initial capital,0.00,500.00',
+      'J-LRP-1,2026-01-10,4000,Initial product sales,0.00,500.00',
+    ].join('\n');
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({ kind: 'actuals', sourceFilename: 'lrp-seed.csv', csvText: glCsv }),
+        })
+      ).status,
+    ).toBe(201);
+
+    // Unauthenticated rejected -> 401
+    expect((await fetch(`${baseUrl}/api/companies/${companyId}/planning/lrp`)).status).toBe(401);
+
+    // Initial GET workspace returns balanced GL-derived default opening balance sheet
+    const wsRes = await fetch(`${baseUrl}/api/companies/${companyId}/planning/lrp`, {
+      headers: bearer(viewer),
+    });
+    expect(wsRes.status).toBe(200);
+    const wsJson = (await wsRes.json()) as {
+      activePlan: unknown;
+      defaultOpeningBalanceSheet: { baseRevenue: string; cash: string };
+    };
+    expect(wsJson.activePlan).toBeNull();
+    expect(wsJson.defaultOpeningBalanceSheet.cash).toBe('1000.00');
+    expect(wsJson.defaultOpeningBalanceSheet.baseRevenue).toBe('500.00');
+
+    const balancedOpening = {
+      baseFiscalYear: 2026,
+      baseRevenue: '1000.00',
+      cash: '200.00',
+      workingCapital: '100.00',
+      grossPpe: '500.00',
+      accumDepr: '100.00',
+      debt: '200.00',
+      commonStock: '300.00',
+      retainedEarnings: '200.00',
+    };
+    const makeAssumptions = (count: 3 | 4) =>
+      Array.from({ length: count }, (_, idx) => ({
+        fiscalYear: 2027 + idx,
+        revenueGrowthRate: '0.10',
+        cogsPctRevenue: '0.40',
+        opexPctRevenue: '0.30',
+        depreciationPctGrossPpe: '0.10',
+        interestRate: '0.05',
+        taxRate: '0.25',
+        workingCapitalPctRevenue: '0.10',
+        capexPctRevenue: '0.08',
+        netDebtIssuance: '0.00',
+        equityIssuance: '0.00',
+        dividends: '0.00',
+      }));
+
+    // Viewer cannot save -> 403
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/planning/lrp`, {
+          method: 'PUT',
+          headers: bearer(viewer),
+          body: JSON.stringify({
+            planName: 'Viewer Blocked',
+            horizonYears: 3,
+            openingBalanceSheet: balancedOpening,
+            assumptions: makeAssumptions(3),
+          }),
+        })
+      ).status,
+    ).toBe(403);
+
+    // Imbalanced opening BS rejected -> 422
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/planning/lrp`, {
+          method: 'PUT',
+          headers: bearer(editor),
+          body: JSON.stringify({
+            planName: 'Bad Opening BS',
+            horizonYears: 3,
+            openingBalanceSheet: { ...balancedOpening, debt: '999.00' },
+            assumptions: makeAssumptions(3),
+          }),
+        })
+      ).status,
+    ).toBe(422);
+
+    // Editor saves 3Yr draft plan -> 200 & A-(L+E)=0.00 across all 3 years
+    const saveRes = await fetch(`${baseUrl}/api/companies/${companyId}/planning/lrp`, {
+      method: 'PUT',
+      headers: bearer(editor),
+      body: JSON.stringify({
+        planName: 'FY27-29 Strategic Plan',
+        horizonYears: 3,
+        openingBalanceSheet: balancedOpening,
+        assumptions: makeAssumptions(3),
+      }),
+    });
+    expect(saveRes.status).toBe(200);
+    const savedDraft = (await saveRes.json()) as {
+      id: string;
+      status: string;
+      evaluation: {
+        allYearsArticulate: boolean;
+        years: readonly { fiscalYear: number; imbalance: string }[];
+        mdaBridge: readonly { citationToken: string }[];
+      };
+    };
+    expect(savedDraft.status).toBe('draft');
+    expect(savedDraft.evaluation.allYearsArticulate).toBe(true);
+    expect(savedDraft.evaluation.years).toHaveLength(3);
+    expect(savedDraft.evaluation.mdaBridge[0]?.citationToken).toBe('[cite:lrp:year:2027:revenue]');
+
+    // NAR2: Draft LRP MUST NOT appear in Board Pack
+    const bpDraftRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/board-pack?period=P01&fiscalYear=2026`,
+      { headers: bearer(owner) },
+    );
+    expect(bpDraftRes.status).toBe(200);
+    const bpDraftJson = (await bpDraftRes.json()) as { rows: readonly { section: string }[] };
+    expect(bpDraftJson.rows.some((r) => r.section === 'lrp')).toBe(false);
+
+    // Editor cannot approve -> 403
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/planning/lrp/${savedDraft.id}/approve`, {
+          method: 'POST',
+          headers: bearer(editor),
+          body: JSON.stringify({ targetStatus: 'approved' }),
+        })
+      ).status,
+    ).toBe(403);
+
+    // Reviewer approves -> 200
+    const approveRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/planning/lrp/${savedDraft.id}/approve`,
+      {
+        method: 'POST',
+        headers: bearer(reviewer),
+        body: JSON.stringify({ targetStatus: 'approved', note: 'Board-ready forecast' }),
+      },
+    );
+    expect(approveRes.status).toBe(200);
+    const approvedJson = (await approveRes.json()) as { status: string };
+    expect(approvedJson.status).toBe('approved');
+
+    // Approved LRP NOW appears in Board Pack JSON & PPTX export (NAR2, UI == PPTX)
+    const bpApprovedRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/board-pack?period=P01&fiscalYear=2026`,
+      { headers: bearer(viewer) },
+    );
+    expect(bpApprovedRes.status).toBe(200);
+    const bpApprovedJson = (await bpApprovedRes.json()) as {
+      rows: readonly { section: string; key: string; detail: string | null }[];
+    };
+    const lrpRows = bpApprovedJson.rows.filter((r) => r.section === 'lrp');
+    expect(lrpRows.length).toBeGreaterThanOrEqual(7);
+    expect(lrpRows.some((r) => (r.detail ?? '').includes('[cite:lrp:year:2027:revenue]'))).toBe(true);
+
+    // Reviewer locks -> 200, then editor cannot overwrite locked plan -> 409
+    const lockRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/planning/lrp/${savedDraft.id}/approve`,
+      {
+        method: 'POST',
+        headers: bearer(reviewer),
+        body: JSON.stringify({ targetStatus: 'locked' }),
+      },
+    );
+    expect(lockRes.status).toBe(200);
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/planning/lrp`, {
+          method: 'PUT',
+          headers: bearer(editor),
+          body: JSON.stringify({
+            planName: 'FY27-29 Strategic Plan',
+            horizonYears: 4,
+            openingBalanceSheet: balancedOpening,
+            assumptions: makeAssumptions(4),
+          }),
+        })
+      ).status,
+    ).toBe(409);
+
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
   });
 });
+
 
 

@@ -18,6 +18,7 @@ const SECTIONS: readonly { readonly id: BoardPackRowPayload['section']; readonly
   { id: 'bs', title: 'Balance Sheet' },
   { id: 'cf', title: 'Cash Flow (indirect)' },
   { id: 'bva', title: 'Budget vs Actual' },
+  { id: 'lrp', title: 'Long-Range Plan & Cited MD&A' },
 ];
 
 function describeError(error: unknown): { code: string; message: string } {
@@ -251,6 +252,9 @@ export function BoardPackPreview(props: BoardPackPreviewProps): ReactElement {
 
       {SECTIONS.map((section) => {
         const rows = pack.rows.filter((row) => row.section === section.id);
+        if (section.id === 'lrp' && rows.length === 0) {
+          return null;
+        }
         return (
           <table key={section.id} className="w-full border-collapse text-sm">
             <caption className="text-left font-semibold text-slate-900">{section.title}</caption>

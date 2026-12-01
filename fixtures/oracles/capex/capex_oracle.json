@@ -1,0 +1,87 @@
+{
+  "description": "Independent golden oracle for CapEx depreciation and portfolio driver compilation across 2-dec USD (SL, DDB, disposal, odd-cent remainder) and 0-dec JPY (SPEC.md §7.5)",
+  "periods": ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10", "P11", "P12"],
+  "assets": [
+    {
+      "id": "ast-01",
+      "companyId": "cmp-test",
+      "assetCode": "AST-IT-001",
+      "description": "Server Hardware Upgrade",
+      "assetClass": "it_hardware",
+      "entityCode": "US01",
+      "inServicePeriodCode": "P01",
+      "usefulLifeMonths": 12,
+      "method": "straight_line",
+      "costGross": "12000.00",
+      "salvageValue": "0.00",
+      "accumDeprOpening": "0.00"
+    },
+    {
+      "id": "ast-02",
+      "companyId": "cmp-test",
+      "assetCode": "AST-MAC-002",
+      "description": "Precision CNC Machine",
+      "assetClass": "machinery",
+      "entityCode": "US01",
+      "inServicePeriodCode": "P03",
+      "usefulLifeMonths": 24,
+      "method": "double_declining",
+      "costGross": "50000.00",
+      "salvageValue": "5000.00",
+      "accumDeprOpening": "0.00",
+      "disposalPeriodCode": "P10",
+      "disposalProceeds": "35000.00"
+    }
+  ],
+  "oddCentStraightLine36m": {
+    "asset": {
+      "id": "ast-03",
+      "companyId": "cmp-test",
+      "assetCode": "AST-SW-003",
+      "description": "Annualized 36m Enterprise License",
+      "assetClass": "software",
+      "entityCode": "US01",
+      "departmentCode": null,
+      "inServicePeriodCode": "P01",
+      "usefulLifeMonths": 36,
+      "method": "straight_line",
+      "costGross": "10000.00",
+      "salvageValue": "0.00",
+      "accumDeprOpening": "0.00",
+      "disposalPeriodCode": null,
+      "disposalProceeds": null
+    },
+    "expectedMonths1To35": "277.78",
+    "expectedMonth36": "277.70",
+    "expectedTotalDepreciation": "10000.00"
+  },
+  "jpyAsset": {
+    "id": "ast-jpy-04",
+    "companyId": "cmp-test",
+    "assetCode": "AST-JPY-004",
+    "description": "Tokyo Data Rack",
+    "assetClass": "it_hardware",
+    "entityCode": "JP01",
+    "departmentCode": null,
+    "inServicePeriodCode": "P01",
+    "usefulLifeMonths": 7,
+    "method": "straight_line",
+    "costGross": "1000000",
+    "salvageValue": "100000",
+    "accumDeprOpening": "0",
+    "disposalPeriodCode": null,
+    "disposalProceeds": null
+  },
+  "expectedP12Totals": {
+    "ast01TotalDepreciation": "12000.00",
+    "ast01FinalNbv": "0.00",
+    "ast02P03Depreciation": "4166.67",
+    "ast02P10Depreciation": "2266.05",
+    "ast02TotalDepreciation": "25073.49",
+    "ast02DisposalGainLoss": "10073.49",
+    "jpyMonthlyMonths1To6": "128571",
+    "jpyMonthlyMonth7": "128574",
+    "jpyTotalDepreciation": "900000",
+    "jpyFinalNbv": "100000"
+  }
+}

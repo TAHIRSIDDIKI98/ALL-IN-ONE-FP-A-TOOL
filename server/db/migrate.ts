@@ -18,6 +18,12 @@ const MIGRATION_SENTINEL_CHECKS: Readonly<Record<string, string>> = {
   '0006_m3_exceptions.sql': "SELECT to_regclass('public.exception_finding') AS reg",
   '0007_m3_consolidation.sql': "SELECT to_regclass('public.consolidation_run') AS reg",
   '0008_m3_ai_intelligence.sql': "SELECT to_regclass('public.narrative_commentary') AS reg",
+  '0009_m3_capex.sql': "SELECT to_regclass('public.capex_asset') AS reg",
+  '0010_m3_treasury.sql': "SELECT to_regclass('public.credit_facility') AS reg",
+  '0011_m3_sales.sql': "SELECT to_regclass('public.sales_quota') AS reg",
+  '0012_m3_saas_cohorts.sql': "SELECT to_regclass('public.saas_cohort_fact') AS reg",
+  '0013_m3_profitability.sql': "SELECT to_regclass('public.dimension_allocation_rule') AS reg",
+  '0014_m3_lrp.sql': "SELECT to_regclass('public.long_range_plan') AS reg",
 };
 
 export function listMigrationFiles(migrationsDir: string): string[] {

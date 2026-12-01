@@ -1,8 +1,8 @@
 {
   "generator": "scripts/generate-docs.mjs",
-  "specSha256": "ee7c0daeaaafb301f08d462870644a5a4b756bb04a5649fbd72991edfd042c0a",
+  "specSha256": "f3a7ea0939e627671e46257c6d0520791d0bdad0c02fe45f0b9e8f0c55e58af4",
   "topLevelCount": 7,
-  "subsectionCount": 40,
+  "subsectionCount": 47,
   "sections": [
     {
       "title": "1. Repository & Stack Specification (M0 — Gates S1–S8)",
@@ -284,11 +284,53 @@
       "title": "7.3 Active Blueprint: WI-0048 — M3 Cited AI Variance Commentary, NLQ & Guarded Formula Builder",
       "slug": "7-3-active-blueprint-wi-0048-m3-cited-ai-variance-commentary-nlq-guarded-formula-builder",
       "lineNo": 399,
-      "sha256": "bea6d2504f58fb79c62169f0efdf94738bc5fec9b71f8d955108aab995451a83"
+      "sha256": "e2ec65420c346343e4d45e44c43856f28010a04e0a481593e61a4ba2b126d20f"
+    },
+    {
+      "title": "7.4 Active Repair Blueprints (`WAVE-0`: `WI-R1`–`WI-R7` / `DEC-026`)",
+      "slug": "7-4-active-repair-blueprints-wave-0-wi-r1-wi-r7-dec-026",
+      "lineNo": 575,
+      "sha256": "f3a85d8b6617de95fa4e8e92a8f182b250740a5bb05064df71bae746bf57d46d"
+    },
+    {
+      "title": "7.5 Active Blueprint: `WI-0049` — CapEx & Depreciation Operating Module (`A/B/C`)",
+      "slug": "7-5-active-blueprint-wi-0049-capex-depreciation-operating-module-a-b-c",
+      "lineNo": 609,
+      "sha256": "bbfc5a7f15fcb317fe0a978095ba105edfd4253c55bcb28e17c169040fa972c2"
+    },
+    {
+      "title": "7.6 Active Blueprint: `WI-0050` — Cash & Treasury 13-Week Forecast & Runway (`A/B/C`)",
+      "slug": "7-6-active-blueprint-wi-0050-cash-treasury-13-week-forecast-runway-a-b-c",
+      "lineNo": 684,
+      "sha256": "0a67593a557f25e58e752c6c8644e475057a21051bda9cef95c28c04194fbcbf"
+    },
+    {
+      "title": "§7.7 · Wave 2 Blueprint — Sales Quotas & Commission Accrual (`WI-0051A` / `B` / `C`, `DEC-030`)",
+      "slug": "7-7-wave-2-blueprint-sales-quotas-commission-accrual-wi-0051a-b-c-dec-030",
+      "lineNo": 739,
+      "sha256": "a2542d559d74df115738e0925692735ce559d19de9a31e65e80d2d2b5f129586"
+    },
+    {
+      "title": "§7.8 · Wave 2 Blueprint — SaaS Metrics & Cohort Unit Economics (`WI-0052A` / `B` / `C`, `DEC-031`)",
+      "slug": "7-8-wave-2-blueprint-saas-metrics-cohort-unit-economics-wi-0052a-b-c-dec-031",
+      "lineNo": 772,
+      "sha256": "f130586722a8b53494d767eccd1950bce6a837293fff1b6bfafb10ab68aa90d4"
+    },
+    {
+      "title": "§7.9 · Wave 2 Blueprint — Dimensional Profitability Analytics (`WI-0053A` / `B` / `C`, `DEC-032`)",
+      "slug": "7-9-wave-2-blueprint-dimensional-profitability-analytics-wi-0053a-b-c-dec-032",
+      "lineNo": 801,
+      "sha256": "836b22bab60a739a1d2bf427b155ad1b82a483b35f980b809803de5bfe5e5902"
+    },
+    {
+      "title": "§7.10 · Wave 2 Blueprint — Long-Range 3–5Yr Plan & Cited MD&A Bridge (`WI-0054A` / `B` / `C`, `DEC-033`)",
+      "slug": "7-10-wave-2-blueprint-long-range-3-5yr-plan-cited-md-a-bridge-wi-0054a-b-c-dec-033",
+      "lineNo": 824,
+      "sha256": "94cfb847004dddfa29e3be661a2a4f146ea92ff14a87dfc2a29b46ab5a5de033"
     }
   ],
   "artifacts": {
-    "README.md": "c0dcf74565a938bd594884eba078ecb9383686d801fd98c9e392e00e626856c4",
-    "reference.md": "eeed4ec81a297f05797d4ee27e809cf8fcbcc169b5f32f1675049ce1118f8970"
+    "README.md": "63f271d7c97165e9c45ce95ba1988b1fba8e0b5800ae82c3998417526e2e06ec",
+    "reference.md": "dc0f5642c1ae5b4e44ea717dca25fcffef548ead315da418aad7c5b66b4835c1"
   }
 }

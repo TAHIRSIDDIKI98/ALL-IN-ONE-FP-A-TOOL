@@ -1,0 +1,119 @@
+{
+  "description": "Independent golden oracle for Sales Quotas & Progressive Commission Accruals (WI-0051A)",
+  "tiers": [
+    {
+      "tierCode": "T1_BASE",
+      "minAttainmentPct": "0.00",
+      "maxAttainmentPct": "100.00",
+      "commissionRate": "0.08"
+    },
+    {
+      "tierCode": "T2_ACCEL_1",
+      "minAttainmentPct": "100.00",
+      "maxAttainmentPct": "120.00",
+      "commissionRate": "0.12"
+    },
+    {
+      "tierCode": "T3_ACCEL_2",
+      "minAttainmentPct": "120.00",
+      "maxAttainmentPct": null,
+      "commissionRate": "0.15"
+    }
+  ],
+  "usdCase": {
+    "periods": ["P01", "P02", "P03", "P04"],
+    "currencyDecimals": 2,
+    "quotas": [
+      {
+        "repCode": "AE-US-01",
+        "repName": "Maya Lin",
+        "segment": "Enterprise",
+        "entityCode": "HQ",
+        "startPeriodCode": "P01",
+        "rampMonths": 3,
+        "monthlyQuota": "60000.00",
+        "attainmentRatio": "1.0000",
+        "bookingsByPeriod": {
+          "P04": "84000.00"
+        },
+        "revenueAccountCode": "4000",
+        "commissionAccountCode": "6300"
+      }
+    ],
+    "expectedRows": [
+      {
+        "periodCode": "P01",
+        "rampFactor": "0.3333",
+        "effectiveQuota": "20000.00",
+        "projectedBookings": "20000.00",
+        "attainmentPct": "100.00",
+        "commissionAccrual": "1600.00"
+      },
+      {
+        "periodCode": "P02",
+        "rampFactor": "0.6667",
+        "effectiveQuota": "40000.00",
+        "projectedBookings": "40000.00",
+        "attainmentPct": "100.00",
+        "commissionAccrual": "3200.00"
+      },
+      {
+        "periodCode": "P03",
+        "rampFactor": "1.0000",
+        "effectiveQuota": "60000.00",
+        "projectedBookings": "60000.00",
+        "attainmentPct": "100.00",
+        "commissionAccrual": "4800.00"
+      },
+      {
+        "periodCode": "P04",
+        "rampFactor": "1.0000",
+        "effectiveQuota": "60000.00",
+        "projectedBookings": "84000.00",
+        "attainmentPct": "140.00",
+        "commissionAccrual": "8040.00"
+      }
+    ],
+    "expectedTotals": {
+      "totalEffectiveQuota": "180000.00",
+      "totalProjectedBookings": "204000.00",
+      "totalCommissionAccrual": "17640.00",
+      "blendedAttainmentPct": "113.33"
+    }
+  },
+  "jpyZeroScaleCase": {
+    "periods": ["P01", "P02"],
+    "currencyDecimals": 0,
+    "quotas": [
+      {
+        "repCode": "AE-JP-01",
+        "repName": "Kenji Sato",
+        "segment": "APAC",
+        "entityCode": "JP",
+        "startPeriodCode": "P01",
+        "rampMonths": 0,
+        "monthlyQuota": "5000000",
+        "attainmentRatio": "1.1000",
+        "bookingsByPeriod": {},
+        "revenueAccountCode": "4000",
+        "commissionAccountCode": "6300"
+      },
+      {
+        "repCode": "AE-ZERO",
+        "repName": "Overlay Unassigned",
+        "segment": "Overlay",
+        "entityCode": "JP",
+        "startPeriodCode": "P02",
+        "rampMonths": 0,
+        "monthlyQuota": "0",
+        "attainmentRatio": "1.0000",
+        "bookingsByPeriod": {},
+        "revenueAccountCode": "4000",
+        "commissionAccountCode": "6300"
+      }
+    ],
+    "expectedTotalQuota": "10000000",
+    "expectedTotalBookings": "11000000",
+    "expectedTotalCommission": "920000"
+  }
+}

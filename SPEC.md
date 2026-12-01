@@ -570,3 +570,277 @@ Gemini Neon populates all 8 parts below for every future feature slice (`WI-####
    - Commands: `npx tsc --noEmit && npx vitest run src/api/client.test.ts src/planning.test.tsx src/spine.test.tsx && node scripts/work-integrity.mjs --update-ratchet && npm run verify`.
    - Upon completion of `WI-0048C`, instruct the owner to switch back to **Gemini Neon** for the mandatory **Post-Slice Audit (`PE5`, `§14.8`)** before `WI-0049`.
 
+---
+
+### 7.4 Active Repair Blueprints (`WAVE-0`: `WI-R1`–`WI-R7` / `DEC-026`)
+
+> Wave 0 repairs MUST reach `100% VERIFIED` and close every `FD-001`–`FD-005` defect in `docs/FABRICATION_DEBT.md` BEFORE Wave 1 (`WI-0049A`) is dispatched.
+
+#### `WI-R1` · Root Layout & Lockfile Hygiene Audit (`S1`, `LIC1–3`, `SEC9`, `FD-008`)
+- Verify zero stray lockfiles (`/bun.lock` removed) and strict root directory entries per `scripts/repo-layout.test.ts`.
+- Verify `package-lock.json` integrity (`license-check.mjs`, `no-native-deps.mjs`) and run clean `npm run verify:fast`.
+
+#### `WI-R2` · Remediate `WI-0048B` AI Chokepoint, Live Rate Limit, Statements Lookup & `NAR2` (`FD-001`–`FD-004`)
+1. **Rate Limit (`server/app.ts`)**: Replace hardcoded `currentRequestCount: 0` with live SQL query `countAiEgressLastHour(db, companyId, nowUtc)` counting rows in `ai_egress_audit` over the trailing 60 minutes; verify `(limit + 1)` call returns `429 RATE_LIMITED`.
+2. **Statements Nested Key Lookup (`server/db/repositories/ai.ts`)**: Resolve mapped metric/account keys via `statements.pnl.byKey[lineKey]` (and fallback across `bs.byKey` / `cf.byKey`), eliminating `'0.00'` fallback masking on real revenue/cost lines (`pl.revenue.product`, `pl.cogs`, etc.).
+3. **Zero Debug Calls (`server/app.ts`, `server/server.test.ts`)**: Remove all `3` `console.error(...)` statements in `server/app.ts` and all `3` `console.log(...)` statements in `server/server.test.ts`.
+4. **Egress Policy Guard & Transport Hook (`server/ai/chokepoint.ts`)**: Invoke pure `checkEgressPolicy(...)` from `/core/ai` before any outbound call or deterministic fallback, accept optional injected `fetchImpl` for Gemini `generativelanguage.googleapis.com` POST requests when online/configured while defaulting cleanly to deterministic fallback in offline tests.
+5. **Commentary Approval Filter (`server/export/boardPack.test.ts`)**: Add explicit negative+positive `NAR2` test proving `commentary` rows in `ai_draft` status are excluded from `BoardPackReport` exports while `approved` / `locked` rows appear verbatim.
+
+#### `WI-R3` · Harden `S-DEBUG` Multi-Method Console Ban (`INT7`, `SEC10`)
+- Extend `S-DEBUG` inside `scripts/work-integrity.mjs` (Neon gate hardening + Flash-Lite verification) to flag `console.error`, `console.warn`, and `console.debug` alongside `console.log` across `/core`, `/shared`, `/server`, `/src`, and test files (leaving CLI scripts untouched).
+- Prove via negative unit test in `scripts/gates.test.ts` that planted `console.error` exits non-zero.
+
+#### `WI-R4` · Integrity Ratchet Reconciliation & Verify Budget Benchmark (`INT6`, `INT13`, `Q4`)
+- Reconcile `scripts/integrity-ratchet.json` after `WI-R2`/`WI-R3` pass cleanly so file/test/assertion counts reflect true verified `WI-0048B` tests, keeping `placeholders: 0`, `suppressions: 0`.
+- Measure `npm run verify:fast` (`< 20s` soft target) and `npm run verify` (`< 60s` hard cap).
+
+#### `WI-R5` · E2E Playwright Coverage for M2/M3 Mounted Tabs (`U1`, `U7`, `Q6`)
+- Extend `e2e/spine-harness.spec.ts` to cover `/model-grid?tab=close`, `/model-grid?tab=exceptions`, `/statements?tab=consolidation`, and `/statements?tab=ai`, verifying single `<h1>`, skip link, zero console errors, and honest empty states without adding an 8th route (`DEC-015`).
+
+#### `WI-R6` · Implement `WI-0048C` AI & Commentary Client + Panel (`FD-005`)
+- Implement `WI-0048C` per existing `SPEC.md §7.3 (WI-0048C)` and `docs/ui-ux-reference/OneFPA_UI_UX_Reference.html` across `src/api/client.ts` (6 AI methods), `src/components/AiIntelligencePanel.tsx`, and `StatementsPage.tsx` (`?tab=ai`), testing all 5 UI states and zero `rounded-full` status pills.
+
+#### `WI-R7` · Wave 0 Neon Post-Slice Audit (`PE5`, `FD-001`–`FD-005` Closure)
+- Full diff audit of `WI-R1`–`WI-R6`, fresh `npm run verify` `16/16` green, close `FD-001`–`FD-005` in `docs/FABRICATION_DEBT.md`, bump `CHANGELOG.md` `v0.3.1`, and unlock Wave 1 (`DEC-028` / `DEC-029`).
+
+---
+
+### 7.5 Active Blueprint: `WI-0049` — CapEx & Depreciation Operating Module (`A/B/C`)
+
+> **Neon Pre-Flight Prerequisite**: Before dispatching `WI-0049A`, Neon records `DEC-028` in `TASKBOARD.md §Decisions`, removes `'capex'` from `OUT_OF_PHASE_NAMES` in `scripts/work-integrity.mjs`, and adds `capex_asset` & `capex_schedule_event` to `M3_ALLOWED_TABLES` in `scripts/schema-scope.mjs` (`D9`, `INT11`). Flash-Lite MUST NOT edit `scripts/`.
+
+#### `WI-0049A` · Pure CapEx Schedule Core (`/core/modules/capex.ts`, `/shared/capex.ts`, Oracle)
+
+1. **Exact Target File Paths & Exports**:
+   - Create `shared/capex.ts`: Zod schemas + TS interfaces `CapexMethod` (`'straight_line' | 'double_declining'`), `CapexAssetInput`, `CapexAssetSchema`, `CapexScheduleLine`, `CapexCompileResult`, `CapexScheduleRequestSchema`, `CapexOverviewSchema`.
+   - Create `core/modules/capex.ts`: pure functions `computeAssetDepreciationSchedule(asset, periods, currencyDecimals)`, `compileCapexToDrivers(assets, periods, currencyDecimals, scenarioId)` returning `FixedDriverDefinition[]` for `/core/planning`, plus `CapexCoreError`.
+   - Create `fixtures/oracles/capex/capex_oracle.json` + `core/modules/capex.test.ts`.
+   - Update `core/index.ts` re-exports cleanly (no barrel leaks).
+
+2. **Exact Zod / TypeScript Contract Shapes**:
+   - Money fields MUST be strict non-empty decimal strings matching `DecimalStringSchema` (`costGross`, `salvageValue`, `accumDeprOpening`, `depreciationAmount`, `nbvEnding`, `capexCashOutflow`, `disposalProceeds`, `disposalGainLoss`).
+   - `asset`: `{ id, companyId, assetCode, description, assetClass: 'it_hardware' | 'machinery' | 'leasehold' | 'software', entityCode, departmentCode?, inServicePeriodCode, usefulLifeMonths: number (int 1..600), method: 'straight_line' | 'double_declining', costGross, salvageValue, accumDeprOpening, disposalPeriodCode?, disposalProceeds? }`.
+
+3. **Exact Pure Functions & One-Engine Law (`§2.4`)**:
+   - Uses `Decimal.js` + `allocate` / `roundMoney(..., HALF_UP)` from `core/money`; **ZERO** `Math.abs`, native floats, `Date.now()`, or I/O imports.
+   - `straight_line`: monthly base `(costGross - salvageValue) / usefulLifeMonths`; final active month adjusts exact remainder so total accumulated depreciation + salvage == `costGross` (zero fractional cent leaks across 0-dec `JPY`, 2-dec `USD`, 3-dec `KWD`).
+   - `double_declining`: monthly factor `(2 / usefulLifeMonths) * currentNbv`; switches cleanly when straight-line remaining over remaining months exceeds declining charge; clamped strictly so `nbvEnding >= salvageValue`.
+   - `disposal`: zero depreciation after `disposalPeriodCode`; computes `disposalGainLoss = proceeds - currentNbv` accurately (no `Math.abs`).
+   - Compiles monthly portfolio totals onto `/core/planning` `FixedDriverDefinition[]` targeting canonical `/core/statements/index.ts` keys:
+     - `pl.da.depreciation` (monthly portfolio depreciation expense)
+     - `bs.asset.ppe_gross` (cumulative gross PP&E net of disposals)
+     - `bs.asset.ppe_accum_depr` (negative contra accum. depreciation signed correctly)
+     - `cf.investing.capex` (negative cash capex spend in in-service period)
+
+4. **Exact Database / Migration / Allowlist Delta**:
+   - `None (0 SQL changes in WI-0049A)`. *(Neon removes `'capex'` from `OUT_OF_PHASE_NAMES` under `DEC-028` prior to dispatch).*
+
+5. **Exact Invariants, Edge Cases & Negative Tests**:
+   - Error cases: `salvageValue > costGross` (`VALIDATION_FAILED`), negative `costGross`, `usefulLifeMonths <= 0` or `> 600`, `disposalPeriodCode < inServicePeriodCode`, unknown currency scale.
+   - Empty case: zero active assets returns deterministic zero array (`'0.00'`) and valid empty driver array.
+   - Edge cases: `JPY` (`0` decimals), `KWD` (`3` decimals), salvage floor clamping on `double_declining`, final-month remainder tie-out.
+   - Property invariant: `sum(monthlyDepreciation) + endingNbv === costGross` across all undepreciated/completed assets.
+
+6. **Independent Golden Oracle**:
+   - `fixtures/oracles/capex/capex_oracle.json` hand-calculated outside `/core` covering 3 USD assets (`straight_line` 36m with odd cent `$10,000.00 / 36`, `double_declining` 24m with `$500.00` salvage floor, early disposal in `202606`) + 1 JPY asset (`0` decimals).
+
+7. **Mechanical Anti-Trap & Verify-Budget**:
+   - Pure `/core` + `/shared`; passes `core-purity.mjs`, `money-ast.mjs`, `npm run verify:fast` `< 20s`.
+
+8. **Verification Commands**:
+   - `npm run verify:fast && npx vitest run core/modules/capex.test.ts && npm run verify`.
+
+---
+
+#### `WI-0049B` · CapEx Persistence, Driver Compilation Repository & RBAC API
+
+1. **Exact Target File Paths & Exports**:
+   - Create `db/migrations/0009_m3_capex.sql`: tables `capex_asset` and `capex_schedule_event` with `(company_id, id)` composite keys/FKs (`D2`), `timestamptz` audit timestamps (`TMP1`), positive `useful_life_months > 0` & non-negative numeric checks (zero `float8`/`real`/`double`), referencing `company`, `entity`, and `scenario`.
+   - Create `server/db/repositories/capex.ts`: `createCapexAsset`, `listCapexAssets`, `commitCapexScheduleToPlan` (calls `/core/modules/capex` + writes compiled `FixedDriverDefinition` rows to `plan_line` inside one DB transaction + writes `audit_log` chain entry).
+   - Wire routes in `server/app.ts`: `GET /api/companies/:companyId/capex/assets`, `POST /api/companies/:companyId/capex/assets` (`owner`/`editor`), `GET /api/companies/:companyId/capex/schedule`, `POST /api/companies/:companyId/capex/commit` (`owner`/`editor` with `expectedVersion` & period lock check).
+   - Extend `db/schema.snapshot.json` via `scripts/schema-parity.ts` snapshot update.
+   - Extend **existing** `server/db/schema.test.ts` and `server/server.test.ts` (never create a new PGlite instance).
+
+2. **Contract / Invariants / Negative Cases**:
+   - Cross-tenant asset lookup or commit returns `403 TENANT_FORBIDDEN`; `viewer` write returns `403`; stale `expectedVersion` returns `409 MODEL_VERSION_LOCKED`; commit into `hard_closed` period returns `409 PERIOD_LOCKED`.
+   - Post-commit `GET /api/companies/:companyId/statements` + `BvA` reflect `pl.da.depreciation`, `bs.asset.ppe_gross`, and `cf.investing.capex` matching `capex_oracle.json` exact (`One-Engine Law §2.4`).
+
+3. **Verification Commands**:
+   - `npx vitest run server/db/schema.test.ts server/server.test.ts && npm run verify`.
+
+---
+
+#### `WI-0049C` · CapEx Client & `/statements?tab=capex` Panel
+
+1. **Exact Target File Paths & Exports**:
+   - Update `src/api/client.ts`: add `listCapexAssets`, `createCapexAsset`, `getCapexSchedule`, `commitCapexSchedule` parsing via `shared/capex.ts` Zod schemas.
+   - Create `src/components/CapexPanel.tsx` implementing 5 explicit UI states (`loading`, `empty` with Create Asset CTA, `error` with Retry, `partial` uncommitted-draft disclosure, `populated` register + 12-month roll-forward grid using `tabular-nums`, zero `rounded-full` status pills, strict `OneFPA_UI_UX_Reference.html` compliance).
+   - Update `src/pages/StatementsPage.tsx`: extend `StatementTab` with `'capex'`, parse `?tab=capex`, preserve exact 7 routes & single `<h1>` (`DEC-015`).
+   - Update `src/api/client.test.ts`, `src/planning.test.tsx`, `src/spine.test.tsx`.
+
+---
+
+### 7.6 Active Blueprint: `WI-0050` — Cash & Treasury 13-Week Forecast & Runway (`A/B/C`)
+
+> **Neon Pre-Flight Prerequisite**: Before dispatching `WI-0050A`, Neon records `DEC-029` in `TASKBOARD.md §Decisions`, removes `'treasury'` from `OUT_OF_PHASE_NAMES` in `scripts/work-integrity.mjs`, and adds `treasury_forecast_line` & `credit_facility` to `M3_ALLOWED_TABLES` in `scripts/schema-scope.mjs` (`D9`, `INT11`). Flash-Lite MUST NOT edit `scripts/`.
+
+#### `WI-0050A` · Pure 13-Week Cash, Revolver & Runway Core (`/core/modules/treasury.ts`, `/shared/treasury.ts`, Oracle)
+
+1. **Exact Target File Paths & Exports**:
+   - Create `shared/treasury.ts`: `CreditFacilityInput`, `WeeklyCashLineInput`, `WeeklyCashProjectionRow`, `RunwaySummary`, `TreasuryForecastPayload`, plus Zod schemas.
+   - Create `core/modules/treasury.ts`: pure functions `buildThirteenWeekCashForecast(openingCash, openingRevolverDrawn, facility, weeklyLines, minCashBuffer, currencyDecimals)` and `computeCashRunwayMonths(cashBalance, monthlyNetBurnArray, currencyDecimals)` + `TreasuryCoreError`.
+   - Create `fixtures/oracles/treasury/treasury_oracle.json` + `core/modules/treasury.test.ts`.
+   - Update `core/index.ts`.
+
+2. **Exact Pure Functions & Financial Rules**:
+   - Week ordering strictly `1..13` (`YYYY-Www` ISO week or explicit week index `1..13`).
+   - For each week `w`: `netOperatingCashflow = cashReceipts - cashDisbursements` (`Decimal`), `preFinancingEndingCash = openingCash + netOperatingCashflow`.
+   - **Auto-Revolver Mechanics**: If `preFinancingEndingCash < minCashBuffer` and active `creditFacility` has `availableHeadroom = commitmentLimit - currentDrawn > 0`, draw `min(deficit, availableHeadroom)` (increasing `revolverDrawn` and week financing inflow); if excess cash above `minCashBuffer` and `currentDrawn > 0`, pay down `min(excess, currentDrawn)`.
+   - **Breach Flag**: If `endingCash < minCashBuffer` AFTER max facility draw (or facility exceeded), emit structured breach item `{ weekIndex, deficitAmount, covenantStatus: 'BREACH' }` (status token rendered cleanly without `rounded-full` pill).
+   - **Runway Computation**: When average trailing/projected monthly net cash flow `>= 0` (cash-flow neutral or positive), `runwayMonths = null` and `runwayDisplay = 'n/m'` (NEVER `Infinity`, `NaN`, or `999`!). When net burn `< 0`, compute exact `Decimal` months remaining to zero and whole-month coverage.
+
+3. **Exact Database / Migration / Allowlist Delta**:
+   - `None (0 SQL changes in WI-0050A)`. *(Neon removes `'treasury'` from `OUT_OF_PHASE_NAMES` under `DEC-029` prior to dispatch).*
+
+4. **Independent Golden Oracle & Negative Matrix**:
+   - `fixtures/oracles/treasury/treasury_oracle.json`: 13-week USD cash schedule opening at `bs.asset.cash` `$125,000.00`, `$100,000.00` revolver (`$25,000.00` drawn), `$50,000.00` min-cash floor exercising automatic draw in weeks 4–5, partial paydown in week 9, and breach scenario when disbursements exhaust revolver cap; plus cash-positive runway returning `null / "n/m"`.
+   - Negative tests: negative facility limit, `openingDrawn > commitmentLimit`, missing week index or duplicate week `1..13`, negative disbursements/receipts (`VALIDATION_FAILED`), float/NaN amounts rejected.
+
+5. **Verification Commands**:
+   - `npm run verify:fast && npx vitest run core/modules/treasury.test.ts && npm run verify`.
+
+---
+
+#### `WI-0050B` · Treasury Persistence, GL Cash Tie-Out Repository & RBAC API
+
+1. **Exact Target File Paths & Exports**:
+   - Create `db/migrations/0010_m3_treasury.sql`: `credit_facility` and `treasury_forecast_line` with composite `(company_id, id)` FKs (`D2`), `timestamptz` audit columns (`TMP1`), strict numeric types (zero floats).
+   - Create `server/db/repositories/treasury.ts`: `upsertCreditFacility`, `upsertWeeklyCashLines`, `getTreasuryForecast` (MUST query live committed `bs.asset.cash` from `reports.ts` statements/TB as Week 1 `openingCash`—never manually overridden or drifted from GL!).
+   - Wire HTTP routes in `server/app.ts`: `GET /api/companies/:companyId/treasury/forecast`, `PUT /api/companies/:companyId/treasury/facility` (`owner`/`editor`), `PUT /api/companies/:companyId/treasury/weeks` (`owner`/`editor`).
+   - Update `db/schema.snapshot.json`, `server/db/schema.test.ts`, and `server/server.test.ts`.
+
+---
+
+#### `WI-0050C` · Treasury Client & `/statements?tab=treasury` Panel
+
+1. **Exact Target File Paths & Exports**:
+   - Update `src/api/client.ts`: add `getTreasuryForecast`, `saveCreditFacility`, `saveWeeklyCashLines` via `shared/treasury.ts` Zod schemas.
+   - Create `src/components/TreasuryPanel.tsx` displaying:
+     - Runway summary strip (`"n/m"` when cash-flow positive, exact `tabular-nums` months when burning, plus Week 1 Opening Cash tied citation `[cite:statement:bs.asset.cash]`),
+     - Minimum-cash buffer / covenant breach alert banner when `breaches.length > 0`,
+     - 13-week receipts / disbursements / revolver draw-paydown / ending-cash matrix (`tabular-nums`, negative numbers in parentheses),
+     - Zero `rounded-full` badges (`TASTE1`), all 5 states (`loading`, `empty`, `error`, `partial`, `populated`) tested.
+   - Update `src/pages/StatementsPage.tsx`: extend `StatementTab` with `'treasury'`, parse `?tab=treasury`, keep exact 7 routes & single `<h1>` (`DEC-015`).
+   - Update `src/api/client.test.ts`, `src/planning.test.tsx`, `src/spine.test.tsx`.
+
+---
+
+### §7.7 · Wave 2 Blueprint — Sales Quotas & Commission Accrual (`WI-0051A` / `B` / `C`, `DEC-030`)
+
+#### `WI-0051A` · Pure Sales Quota Ramp & Commission Accrual Kernel
+1. **Exact Target File Paths & Exports**:
+   - Create `shared/sales.ts`: Zod schemas & TypeScript contracts (`SalesQuotaInput`, `CommissionTierInput`, `RepSalesProjectionRow`, `SalesPlanComputation`, `SalesWorkspaceResponse`, `SalesCommitRequest`, `SalesCommitResponse`).
+   - Create `core/modules/sales.ts`: pure exports `SalesCoreError`, `validateCommissionTiers(tiers)`, `computeSalesPlan(params)` (rep capacity ramp over `rampMonths`, quota attainment %, marginal slice accelerator tiers, and S&M commission accrual), and `compileSalesToDrivers(plan, periodCodes, currencyDecimals, scenarioId)` -> `FixedDriverDefinition[]` (`pl.revenue.product` / configured revenue account + `pl.opex.sm`).
+   - Create `fixtures/oracles/sales/sales_oracle.json` & `core/modules/sales.test.ts`; export `./modules/sales.js` from `core/index.ts`.
+2. **Exact Pure Functions & Financial Rules**:
+   - Tiers must be strictly contiguous starting from `minAttainmentPct = 0` (`"0.00"`), with `maxAttainmentPct === null` ONLY on the highest open-ended bracket, strictly non-overlapping, and ascending (`prev.maxAttainmentPct === next.minAttainmentPct`); otherwise throw `SalesCoreError`.
+   - Linear ramp factor per month `m` (1-indexed from `startPeriodCode`): when `rampMonths <= 0` or `m >= rampMonths`, ramp factor = `1`; otherwise `m / rampMonths` via Decimal. Ramp applies to monthly quota & bookings capacity when no explicit per-period booking override exists.
+   - Commission uses **marginal progressive slices** over period attainment (`quotaAmount > 0`): each tier slice earns `min(excessInBracket) * tier.rate`, rounded to `currencyDecimals` (`0 | 2 | 3`) using `HALF_UP`. Zero-quota reps never divide by zero (`attainmentPct = null`, commission `'0.00'`).
+3. **Database / Allowlist**:
+   - None in `WI-0051A` (`APPROVED_M3_SALES_TABLES` unlocked in `scripts/schema-scope.mjs` under `DEC-030`).
+4. **Golden Oracle & Negative Matrix**:
+   - USD 2-dec ramped AE with 3 progressive tiers (`0–100% @ 8%`, `100–120% @ 12%`, `120%+ @ 15%`), JPY 0-dec rep, zero-quota edge case, plus negative rejections (overlapping brackets, gap in tier range, inverted min/max, negative quota, negative commission rate).
+
+#### `WI-0051B` · Sales Persistence, Plan Commit & RBAC API
+1. **Exact Target File Paths & Exports**:
+   - Create `db/migrations/0011_m3_sales.sql`: tables `#44 sales_quota` and `#45 commission_tier` with composite `(company_id, id)` FKs (`D2`), `timestamptz` audit columns (`TMP1`), and `NUMERIC(28,6)` money/rate columns (`D3`).
+   - Register sentinel `'0011_m3_sales.sql': "SELECT to_regclass('public.sales_quota') AS reg"` in `server/db/migrate.ts` and regenerate `db/schema.snapshot.json` via `scripts/schema-parity.ts --update`.
+   - Create `server/db/repositories/sales.ts`: CRUD for quotas & tiers, `getSalesWorkspace`, `computeCompanySalesPlan`, and `commitSalesPlan` writing `FixedDriverDefinition` rows into `plan_line` via `/core/planning` with hard-closed period guard (`PERIOD_LOCKED`) & chained `audit_log`.
+   - Expose in `server/app.ts`: `GET /api/companies/:companyId/sales/workspace`, `PUT /api/companies/:companyId/sales/quotas`, `PUT /api/companies/:companyId/sales/tiers`, `POST /api/companies/:companyId/sales/commit`.
+   - Extend `server/db/schema.test.ts` and `server/server.test.ts` (reusing shared PGlite handles — no standalone test DB files).
+
+#### `WI-0051C` · Sales Client & `SalesPlanningPanel` inside `/model-grid?tab=planning`
+1. **Exact Target File Paths & Exports**:
+   - Update `src/api/client.ts` with typed Zod-validated methods (`getSalesWorkspace`, `saveSalesQuotas`, `saveCommissionTiers`, `commitSalesPlan`).
+   - Create `src/components/SalesPlanningPanel.tsx` supporting all 5 UI states (`loading`, `empty`, `error`, `partial`, `populated`), zero `.rounded-full` badges (`TASTE1`), strict `tabular-nums` (`TASTE2`), zero client money arithmetic.
+   - Mount `<SalesPlanningPanel />` inside `ModelGridPage.tsx` `PlanningView` (`?tab=planning`), preserving 7 routes & single `<h1>` (`DEC-015`).
+   - Extend `src/api/client.test.ts` and `src/planning.test.tsx`.
+
+---
+
+### §7.8 · Wave 2 Blueprint — SaaS Metrics & Cohort Unit Economics (`WI-0052A` / `B` / `C`, `DEC-031`)
+
+#### `WI-0052A` · Single-Catalog SaaS Metric Definitions & Cohort Kernel
+1. **Exact Target File Paths & Exports**:
+   - Create `shared/saas.ts`: Zod schemas & types (`SaasCohortFactInput`, `SaasCohortEvaluation`, `SaasMetricsSummary`, `SaveSaasCohortsRequest`, `SaasWorkspaceResponse`).
+   - Extend `/core/metrics/index.ts` single catalog `METRIC_DEFINITIONS` (`RPT1`, `K3`) with the 8 `'M3'` SaaS KPI keys (`saas.arr`, `saas.nrr_pct`, `saas.grr_pct`, `saas.logo_churn_pct`, `saas.cac`, `saas.ltv_to_cac`, `saas.magic_number`, `saas.rule_of_40`) plus pure `computeSaasCohortMetrics(cohorts, financialContext, currencyScale)`.
+   - Keep `evaluateKpiLibrary` backward-compatible for existing 18-KPI M2 oracle tests while evaluating `'M3'` SaaS metrics from optional `saasSummary` (`status: 'not_planned'` when cohort data is absent, `'nm'` when denominator is `<= 0`).
+   - Create `fixtures/oracles/metrics/saas_oracle.json` and extend `core/metrics/metrics.test.ts`.
+2. **Exact Pure Financial Rules**:
+   - `ARR` = sum of latest period `endingArr`; `NRR % = (endingArr_retained / startingArr) * 100` where `startingArr <= 0` -> `'nm'`.
+   - `GRR % = ((startingArr - contractionArr - churnArr) / startingArr) * 100`, capped at `<= 100.00%`; `Logo Churn % = (churnedLogos / startingLogos) * 100` (`startingLogos <= 0` -> `'nm'`).
+   - `CAC = smExpense / newLogos` (`newLogos <= 0` -> `'nm'`), `LTV:CAC = ltv / cac` (`cac <= 0` or `grossMarginPct <= 0` or `logoChurnPct <= 0` -> `'nm'`), `Magic Number = (netNewArr * 4) / priorQuarterSmSpend` (`priorQuarterSmSpend <= 0` -> `'nm'`), `Rule of 40 = arrGrowthPct + fcfMarginPct` (`n/m` when baseline `ARR` or revenue `<= 0`).
+
+#### `WI-0052B` · SaaS Cohort Persistence & Unified Dashboard / Board Pack Tie-Out
+1. **Exact Target File Paths & Exports**:
+   - Create `db/migrations/0012_m3_saas_cohorts.sql`: table `#46 saas_cohort_fact` with `(company_id, cohort_month, period_code)` uniqueness & `NUMERIC(28,6)` columns. Register sentinel in `server/db/migrate.ts` and update `db/schema.snapshot.json`.
+   - Create `server/db/repositories/saas.ts`: `listSaasCohorts`, `upsertSaasCohorts` (audited), `evaluateCompanySaasMetrics`.
+   - Wire `GET /api/companies/:companyId/saas/cohorts` & `PUT /api/companies/:companyId/saas/cohorts` (`owner`/`editor`) in `server/app.ts`.
+   - Extend `server/db/repositories/dashboards.ts` (`computeCompanyDashboardFingerprint` + `computeDashboardSummaryUncached`) and `server/export/boardPack.ts` to evaluate SaaS metrics through the single `/core/metrics` catalog (`RPT1`, `RPT2`).
+   - Extend `shared/dashboards.ts`, `server/db/schema.test.ts`, and `server/server.test.ts`.
+
+#### `WI-0052C` · SaaS Client & Cohort Section inside `/statements?tab=dashboards`
+1. **Exact Target File Paths & Exports**:
+   - Update `src/api/client.ts` (`getSaasCohorts`, `saveSaasCohorts`).
+   - Update `src/components/DashboardsPanel.tsx` to render an M3 SaaS Cohort & Unit Economics section (cohort table, KPI cards with honest `'n/m'` / `'not planned'` disclosures, zero pills, zero client math) inside `/statements?tab=dashboards` (`DEC-015`).
+   - Extend `src/api/client.test.ts` and `src/planning.test.tsx`.
+
+---
+
+### §7.9 · Wave 2 Blueprint — Dimensional Profitability Analytics (`WI-0053A` / `B` / `C`, `DEC-032`)
+
+#### `WI-0053A` · Zero-Drift Allocation & Dimensional Margin Kernel
+1. **Exact Target File Paths & Exports**:
+   - Create `shared/profitability.ts`: Zod schemas & types (`DimensionType`: `'project' | 'customer' | 'product'`, `DimensionAllocationRuleInput`, `DimensionSliceInput`, `DimensionProfitabilityRow`, `ProfitabilityReport`).
+   - Create `core/modules/profitability.ts`: pure exports `ProfitabilityCoreError`, `evaluateDimensionalProfitability(params)` using strictly `/core/money#allocate` (`§5.4` largest-remainder method) so `SUM(slice.allocatedOverhead) === totalPoolAmount` across all currency scales (`0 | 2 | 3`) with zero orphan pennies, rejecting zero/all-zero weights (`ALLOCATION_ZERO_WEIGHTS`). Export from `core/index.ts`.
+   - Create `fixtures/oracles/profitability/profitability_oracle.json` & `core/modules/profitability.test.ts` (including 10,000-case deterministic sum tie-out law).
+
+#### `WI-0053B` · Profitability Rule Persistence, Evaluation & RBAC API
+1. **Exact Target File Paths & Exports**:
+   - Create `db/migrations/0013_m3_profitability.sql`: table `#47 dimension_allocation_rule` with `NUMERIC(28,6)` weights & composite company FKs. Register sentinel in `server/db/migrate.ts` and update `db/schema.snapshot.json`.
+   - Create `server/db/repositories/profitability.ts`: `listAllocationRules`, `upsertAllocationRules` (audited), `evaluateCompanyProfitability` tying source GL expense pool totals directly to active ledger balances.
+   - Wire `GET /api/companies/:companyId/profitability/rules`, `PUT /api/companies/:companyId/profitability/rules` (`owner`/`editor`), `POST /api/companies/:companyId/profitability/evaluate` in `server/app.ts`.
+   - Extend `server/db/schema.test.ts` and `server/server.test.ts`.
+
+#### `WI-0053C` · Profitability Client & `ProfitabilityPanel` inside `/statements?tab=bva`
+1. **Exact Target File Paths & Exports**:
+   - Update `src/api/client.ts` (`getProfitabilityRules`, `saveProfitabilityRules`, `evaluateProfitability`).
+   - Create `src/components/ProfitabilityPanel.tsx` mounted inside `StatementsPage.tsx` `?tab=bva` (`DEC-015`) with dimension selector (`project`/`customer`/`product`), margin ranking table (`tabular-nums`), unallocated reconciliation disclosure (`TASTE3`), zero pills, and all 5 UI states.
+   - Extend `src/api/client.test.ts` and `src/planning.test.tsx`.
+
+---
+
+### §7.10 · Wave 2 Blueprint — Long-Range 3–5Yr Plan & Cited MD&A Bridge (`WI-0054A` / `B` / `C`, `DEC-033`)
+
+#### `WI-0054A` · Multi-Year Articulating Roll-Forward & Cited MD&A Kernel
+1. **Exact Target File Paths & Exports**:
+   - Create `shared/lrp.ts`: Zod schemas & types (`LrpYearAssumptionInput`, `LrpProjectedYear`, `LrpMdaBridgeStep`, `LrpPlanEvaluation`, `SaveLrpRequest`, `LrpWorkspaceResponse`).
+   - Create `core/planning/lrp.ts` (and re-export from `core/planning/index.ts`): pure `computeLongRangePlan(params)` projecting `3..5` annual horizons with articulating P&L, Balance Sheet (`Cash`, `Working Capital`, `Net PP&E = Gross - AccumDepr`, `Debt`, `Retained Earnings = Prior RE + Net Income - Dividends`), and Cash Flow (`A = L + E` holds with `imbalance === "0.00"` without plugs!), plus `buildCitedMdaBridge` generating `[cite:lrp:...]`-anchored MD&A step sentences (`NAR1`, `NAR3`).
+   - Create `fixtures/oracles/planning/lrp_oracle.json` & extend `core/planning/planning.test.ts`.
+
+#### `WI-0054B` · LRP Persistence, Board Pack Integration & RBAC API
+1. **Exact Target File Paths & Exports**:
+   - Create `db/migrations/0014_m3_lrp.sql`: table `#48 long_range_plan` (`horizon_years IN (3, 4, 5)`, `NUMERIC(28,6)` assumptions, `status IN ('draft', 'approved', 'locked')`). Register sentinel in `server/db/migrate.ts` and update `db/schema.snapshot.json`.
+   - Create `server/db/repositories/lrp.ts`: `getLongRangePlanWorkspace`, `upsertLongRangePlan` (audited), `updateLongRangePlanStatus` (`approved`/`locked`), and `getApprovedLrpForBoardPack` (`NAR2`).
+   - Wire `GET /api/companies/:companyId/planning/lrp`, `PUT /api/companies/:companyId/planning/lrp` (`owner`/`editor`), `POST /api/companies/:companyId/planning/lrp/:planId/approve` (`owner`/`reviewer`) in `server/app.ts`; append approved-only LRP summary & cited MD&A rows to `server/export/boardPack.ts` (`UI == XLSX == PDF == PPTX`).
+   - Extend `server/db/schema.test.ts`, `server/export/boardPack.test.ts`, and `server/server.test.ts`.
+
+#### `WI-0054C` · LRP Client & 3–5Yr Toggle inside `/model-grid?tab=planning`
+1. **Exact Target File Paths & Exports**:
+   - Update `src/api/client.ts` (`getLongRangePlan`, `saveLongRangePlan`, `approveLongRangePlan`).
+   - Create `src/components/LongRangePlanPanel.tsx` and wire horizon toggle inside `ModelGridPage.tsx` (`?tab=planning`, preserving exact 7 routes & single `<h1>`, `DEC-015`) with 3–5Yr articulating annual grid, `A - (L+E) = 0.00` check badge (non-pill), cited MD&A bridge steps, and all 5 UI states.
+   - Extend `src/api/client.test.ts` and `src/planning.test.tsx`.
+
+
+

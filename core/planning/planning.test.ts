@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import lrpOracle from '../../fixtures/oracles/planning/lrp_oracle.json' with { type: 'json' };
 import {
   buildRollingForecast,
   compareScenarios,
   computeDriverPlan,
+  computeLongRangePlan,
+  LrpCoreError,
   type DriverDefinition,
 } from './index.js';
 
@@ -308,5 +311,111 @@ describe('M2 Planning Engine — Scenario Comparison (/core/planning)', () => {
         deltaPctStatus: 'null',
       },
     ]);
+  });
+});
+
+describe('M3 Long-Range Plan & Cited MD&A Bridge (/core/planning/lrp WI-0054A)', () => {
+  it('matches golden 3-year USD oracle cent-for-cent with A - (L+E) === 0.00 across every year and cited MD&A bridge', () => {
+    const c = lrpOracle.threeYearUsdPlan;
+    const evaluation = computeLongRangePlan({
+      planName: c.planName,
+      horizonYears: 3,
+      currencyScale: 2,
+      openingBalanceSheet: c.openingBalanceSheet,
+      assumptions: c.assumptions,
+    });
+
+    expect(evaluation.allYearsArticulate).toBe(true);
+    expect(evaluation.revenueCagrPct).toBe(c.expected.revenueCagrPct);
+    expect(evaluation.years).toHaveLength(3);
+    for (const yr of evaluation.years) {
+      expect(yr.imbalance).toBe('0.00');
+      expect(yr.articulationValid).toBe(true);
+    }
+
+    const y1 = evaluation.years[0]!;
+    expect(y1.revenue).toBe(c.expected.fy2027.revenue);
+    expect(y1.ebitda).toBe(c.expected.fy2027.ebitda);
+    expect(y1.depreciation).toBe(c.expected.fy2027.depreciation);
+    expect(y1.interestExpense).toBe(c.expected.fy2027.interestExpense);
+    expect(y1.netIncome).toBe(c.expected.fy2027.netIncome);
+    expect(y1.operatingCashFlow).toBe(c.expected.fy2027.operatingCashFlow);
+    expect(y1.freeCashFlow).toBe(c.expected.fy2027.freeCashFlow);
+    expect(y1.endingCash).toBe(c.expected.fy2027.endingCash);
+    expect(y1.netPpe).toBe(c.expected.fy2027.netPpe);
+    expect(y1.retainedEarnings).toBe(c.expected.fy2027.retainedEarnings);
+    expect(y1.imbalance).toBe(c.expected.fy2027.imbalance);
+
+    expect(evaluation.mdaBridge).toHaveLength(3);
+    for (const step of evaluation.mdaBridge) {
+      expect(step.sentence).toContain(`[cite:lrp:year:${String(step.fiscalYear)}:revenue]`);
+      expect(step.sentence).toContain(`[cite:lrp:year:${String(step.fiscalYear)}:ebitda]`);
+      expect(step.sentence).toContain(`[cite:lrp:year:${String(step.fiscalYear)}:free_cash_flow]`);
+      expect(step.sentence).toContain(`[cite:lrp:year:${String(step.fiscalYear)}:imbalance]`);
+    }
+  });
+
+  it('supports 5-year horizon at 0-decimal JPY scale with loss year zero-tax handling and zero plugs', () => {
+    const yr = (fy: number, growth: string) => ({
+      fiscalYear: fy,
+      revenueGrowthRate: growth,
+      cogsPctRevenue: '0.40',
+      opexPctRevenue: fy === 2028 ? '0.70' : '0.35',
+      depreciationPctGrossPpe: '0.10',
+      interestRate: '0.04',
+      taxRate: '0.30',
+      workingCapitalPctRevenue: '0.12',
+      capexPctRevenue: '0.06',
+      netDebtIssuance: '0',
+      equityIssuance: fy === 2028 ? '50000' : '0',
+      dividends: '0',
+    });
+
+    const eval5 = computeLongRangePlan({
+      planName: 'Five-Year JPY Plan',
+      horizonYears: 5,
+      currencyScale: 0,
+      openingBalanceSheet: {
+        baseFiscalYear: 2026,
+        baseRevenue: '1000000',
+        cash: '250000',
+        workingCapital: '120000',
+        grossPpe: '400000',
+        accumDepr: '100000',
+        debt: '170000',
+        commonStock: '300000',
+        retainedEarnings: '200000',
+      },
+      assumptions: [
+        yr(2027, '0.10'),
+        yr(2028, '-0.10'),
+        yr(2029, '0.15'),
+        yr(2030, '0.15'),
+        yr(2031, '0.10'),
+      ],
+    });
+
+    expect(eval5.allYearsArticulate).toBe(true);
+    expect(eval5.years).toHaveLength(5);
+    expect(eval5.years[1]?.taxExpense).toBe('0');
+    for (const row of eval5.years) {
+      expect(row.imbalance).toBe('0');
+      expect(row.articulationValid).toBe(true);
+    }
+  });
+
+  it('rejects imbalanced opening Balance Sheets without plugs and enforces assumption length match', () => {
+    expect(() =>
+      computeLongRangePlan({
+        planName: 'Bad Opening BS',
+        horizonYears: 3,
+        currencyScale: 2,
+        openingBalanceSheet: {
+          ...lrpOracle.threeYearUsdPlan.openingBalanceSheet,
+          cash: '999999.00',
+        },
+        assumptions: lrpOracle.threeYearUsdPlan.assumptions,
+      }),
+    ).toThrow(LrpCoreError);
   });
 });
