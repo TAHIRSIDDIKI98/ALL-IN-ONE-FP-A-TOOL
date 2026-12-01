@@ -842,5 +842,62 @@ Gemini Neon populates all 8 parts below for every future feature slice (`WI-####
    - Create `src/components/LongRangePlanPanel.tsx` and wire horizon toggle inside `ModelGridPage.tsx` (`?tab=planning`, preserving exact 7 routes & single `<h1>`, `DEC-015`) with 3–5Yr articulating annual grid, `A - (L+E) = 0.00` check badge (non-pill), cited MD&A bridge steps, and all 5 UI states.
    - Extend `src/api/client.test.ts` and `src/planning.test.tsx`.
 
+---
+
+### §7.11 · Wave 3 Blueprint — NetSuite & Dynamics 365 ERP Connectors (`WI-0055A` / `B` / `C`, `DEC-034`)
+
+#### `WI-0055A` · Class A ERP Fixtures & Pure Canonical Normalizers
+1. **Exact Target File Paths & Exports**:
+   - Create `fixtures/oracles/connectors/netsuite_je.json`, `fixtures/oracles/connectors/dynamics_365_gl.json`, and `fixtures/oracles/connectors/erp_m3_expected.json`. Keep existing 5 M2 connector files byte-identical and update `fixtures/oracles/connectors/CHECKSUMS.json` (`8` entries, `portClass: 'A'`).
+   - Extend `shared/integrations.ts`: expand `CONNECTOR_SOURCE_SYSTEMS` with `'netsuite'` and `'dynamics_365'`; add `NetSuiteJournalLineSchema`, `NetSuiteJournalEntrySchema`, `NetSuiteSyncPayloadSchema`, `Dynamics365JournalLineSchema`, `Dynamics365GeneralJournalSchema`, and `Dynamics365SyncPayloadSchema` to `ConnectorSyncPayloadSchema`. Keep `'sap_s4'` and `'oracle_fusion'` out of M3 (`M5`).
+   - Extend `core/integrations/index.ts`: expand `ConnectorSourceSystem` with `'netsuite' | 'dynamics_365'`, export `NetSuite*` and `Dynamics365*` input interfaces, and implement pure `normalizeNetSuite` and `normalizeDynamics365` dispatched from `normalizeConnectorPayload`.
+   - Extend `core/integrations/integrations.test.ts`: assert all `8` SHA-256 checksums (including the 5 unchanged M2 hashes), test NetSuite & D365 normalization, CSV projection (`normalizedEntriesToImportCsv` -> `evaluateMessyGlCsv`), leading-zero code preservation (`"001200"`), `0`-dec `JPY` + `2`-dec `USD` formatting, and negative rejections (ambiguous dates, currency mismatch, imbalance, row-count mismatch).
+2. **Exact Normalization Rules**:
+   - **NetSuite (`'netsuite'`)**: reads `journalEntries[]` (`internalId`, `tranId`, `tranDate`, `postingPeriod`, `currency`, `subsidiary`, `memo`, `lineList.line[]`). `entry_ref = cleanText(je.tranId ?? je.internalId)`. Resolve canonical `account_code` from `line.account.accountCode ?? line.account.refName` via `normalizeCode` (preserving leading zeros). Negative `debit`/`credit` flips symmetrically via `negate`. Capture `subsidiary` (line or JE header), `department`, `class`, `location` into `dims`.
+   - **Dynamics 365 (`'dynamics_365'`)**: reads `journals[]` (`journalBatchNumber`, `journalNumber`, `transDate`, `period`, `currencyCode`, `description`, `lines[]`). `entry_ref = cleanText(je.journalNumber ?? je.journalBatchNumber)`. Resolve `account_code` via `normalizeCode(line.mainAccount)`. Negative `amountCurDebit`/`amountCurCredit` flips symmetrically via `negate`. Capture `legal_entity` from `line.legalEntity` plus `line.dimensions` into `dims`.
+   - Both project identically into `NormalizedJournalEntry[]` and `normalizedEntriesToImportCsv` (`CON1` — zero second GL import engine).
+
+#### `WI-0055B` · Migration `0015_m3_erps.sql`, Snapshot Parity & RBAC API Tests
+1. **Exact Target File Paths & Exports**:
+   - Create `db/migrations/0015_m3_erps.sql` dropping and recreating `connector_config_source_system_check` to permit `('google_sheets', 'quickbooks_online', 'xero', 'netsuite', 'dynamics_365')`.
+   - Register sentinel `'0015_m3_erps.sql'` in `server/db/migrate.ts` checking `pg_constraint` def contains `'netsuite'` & `'dynamics_365'`; regenerate `db/schema.snapshot.json` via `npx tsx scripts/schema-parity.ts --update`.
+   - Update `server/db/schema.test.ts` (`WI-0040` `'netsuite'` negative check -> `'sap_s4'`; add `WI-0055B` positive NetSuite/D365 + negative `'sap_s4'` / `'oracle_fusion'` CHECK tests) and extend `server/server.test.ts` (`WI-0055B`: NetSuite/D365 create, `full_repull`, idempotent cursor replay, `mismatch_quarantined` with `importBatchId === null`, TB/Statements tie-out, `401`/`403` RBAC, zero secret leaks in HTTP payloads and `audit_log`).
+
+#### `WI-0055C` · ERP Support in Existing `ConnectorsPanel` (`/import`, `DEC-015`)
+1. **Exact Target File Paths & Exports**:
+   - Update `src/components/ConnectorsPanel.tsx` and `src/pages/ImportWizardPage.tsx` to include `'netsuite'` (`"NetSuite"`) and `'dynamics_365'` (`"Dynamics 365"`) in labels, sample payload hints, `<select>` options, and panel disclosures while clearing write-only `credentialSecret` after save (`CON4`), keeping zero `.rounded-full` pills (`TASTE1`), strict `tabular-nums`, and exact 7 routes / single `<h1>` (`DEC-015`).
+   - Extend `src/api/client.test.ts` and `src/spine.test.tsx`.
+
+---
+
+### §7.12 · Wave 3 Blueprint — Data Lineage & Pre-Commit Pipeline Quality Rules (`WI-0056A` / `B` / `C`, `DEC-035`)
+
+#### `WI-0056A` · Pure Lineage Graph Builder & Declarative Pre-Commit DQ Kernel
+1. **Exact Target File Paths & Exports**:
+   - Create `shared/lineage.ts`: Zod schemas & TypeScript contracts (`LineageNodeKind`: `'raw_row' | 'import_batch' | 'connector_sync' | 'coa_mapping' | 'gl_entry' | 'gl_line' | 'plan_line' | 'account' | 'statement_line'`, `LineageEdgeKind`: `'extracted_from' | 'synced_from' | 'mapped_by' | 'posted_to' | 'summarizes_to'`, `LineageNode`, `LineageEdge`, `LineageBreadcrumbHop`, `StatementLineLineageGraph`, `DqRuleSeverity`, `DqRulePolicy`, `DqRuleViolation`, `PreCommitDqEvaluation`).
+   - Create `core/lineage/index.ts` and export `./lineage/index.js` from `core/index.ts`:
+     - Pure `evaluatePreCommitDataQuality(params)`: evaluates declarative pre-commit pipeline rules (`DQ-BAL-001` -> `EXC-004` double-entry balance, `DQ-COMP-001` -> `EXC-003` required fields & mapped accounts completeness, `DQ-RNG-001` -> `EXC-026` configurable single-line/total range ceiling, `DQ-REF-001` -> `EXC-024` non-postable/inactive account guard) returning canonical `EXC-*` finding candidates (`findingKey`, deterministic `findingIdHash` 32-hex via `/core/audit#sha256Hex`, `ruleId`, `severity`, `blocking`, `amount`, `periodCode`, `accountCode`, `grainKey`, `title`, `evidence`). Zero client/silent coercion.
+     - Pure `buildStatementLineLineage(params)`: deterministically constructs acyclic DAG nodes/edges and ordered `LineageBreadcrumbHop[]` tracing `statement_line -> account -> gl_entry/gl_line (or plan_line) -> coa_mapping -> import_batch/connector_sync -> raw_row`, with Decimal totals verified via `/core/money`.
+   - Create `fixtures/oracles/lineage/lineage_oracle.json` & `core/lineage/lineage.test.ts`.
+2. **Contract / Invariants / Negative Cases**:
+   - Rejects unknown/empty `statementLineKey` (`VALIDATION_FAILED`), negative monetary bounds, unbalanced candidate batches (`DQ-BAL-001`), incomplete/unmapped batches (`DQ-COMP-001`), and out-of-range line amounts (`DQ-RNG-001`) before commit.
+
+#### `WI-0056B` · Lineage Persistence (`0016_m3_lineage.sql`), Pre-Commit DQ & Tenant-Scoped Graph API
+1. **Exact Target File Paths & Exports**:
+   - Create `db/migrations/0016_m3_lineage.sql`: tables `#49 lineage_node` (`(company_id, id)` unique, `(company_id, node_key)` unique, `timestamptz`) and `#50 lineage_edge` (`(company_id, from_node_id, to_node_id, edge_kind)` unique, composite foreign keys to `lineage_node`, `company`, and `import_batch`).
+   - Register sentinel `'0016_m3_lineage.sql': "SELECT to_regclass('public.lineage_node') AS reg"` in `server/db/migrate.ts` and regenerate `db/schema.snapshot.json` via `npx tsx scripts/schema-parity.ts --update`.
+   - Create `server/db/repositories/lineage.ts`: `persistBatchLineageNodes`, `evaluateAndAuditPreCommitDq` (persists blocking or warning `EXC-*` findings + `exception_finding_event` + `audit_log` row into `exception_finding` safely across transactions before rejecting blocking commits `422`), and `getStatementLineLineageGraph(db, companyId, statementLineKey, options)`.
+   - Wire `commitImport` (optional `dqPolicy` enforcing blocking pre-commit rules while preserving existing messy CSV partial-batch semantics when valid postable rows exist and policy permits) & syncs to record `lineage_node` / `lineage_edge` (including `connector_sync` & `coa_mapping` hops) and expose `GET /api/companies/:companyId/lineage/:statementLineKey` (`requireCompanyActor`, `403` foreign tenant, optional `throughPeriodCode` / `fiscalYear`) in `server/app.ts`.
+   - Extend `server/db/schema.test.ts` (`0016` composite FK negative test) and `server/server.test.ts`.
+
+#### `WI-0056C` · Drill-to-Source Lineage Breadcrumbs UI inside `/model-grid` (`DEC-015`)
+1. **Exact Target File Paths & Exports**:
+   - Update `src/api/client.ts`: add `getStatementLineLineage(companyId, statementLineKey, options)` validated via `StatementLineLineageGraphSchema`.
+   - Upgrade Drill-to-Source drawer in `src/pages/ModelGridPage.tsx` (and helper UI component `src/components/LineageBreadcrumbs.tsx` if clean) to render stored multi-hop lineage breadcrumbs (`Batch -> Sync Run -> CoA Mapping -> GL Posting -> Statement Line`) alongside source/connector SHA-256 hash while strictly preserving the synchronous `#DRILL` error check (`drill.totalDebit === selectedRow.totalDebit && drill.totalCredit === selectedRow.totalCredit`).
+   - Preserve exact 7 routes, single `<h1>`, `tabular-nums`, zero `.rounded-full` status pills (`TASTE1`), and all 5 states.
+   - Extend `src/api/client.test.ts`, `src/planning.test.tsx`, and `src/spine.test.tsx`.
+
+
+
 
 

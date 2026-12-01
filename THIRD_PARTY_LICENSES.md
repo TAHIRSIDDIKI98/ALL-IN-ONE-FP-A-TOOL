@@ -1,7 +1,7 @@
 # Third-Party Dependency Licenses
 
 > Generated deterministically from `package-lock.json` (`MASTER_PROMPT §12.16 LIC2`).
-> Packages: **574** · Manifest Digest: `512a22d5d6398477`
+> Packages: **574** · Manifest Digest: `db35561d40850bef`
 
 | Package | Version | License |
 |---|---|---|
@@ -109,7 +109,7 @@
 | `@protobufjs/pool` | `1.1.0` | `BSD-3-Clause` |
 | `@protobufjs/utf8` | `1.1.2` | `BSD-3-Clause` |
 | `@rolldown/pluginutils` | `1.0.0-beta.27` | `MIT` |
-| `@rollup/rollup-linux-x64-gnu` | `4.68.9` | `MIT` |
+| `@rollup/rollup-linux-x64-gnu` | `4.69.1` | `MIT` |
 | `@tailwindcss/node` | `4.3.5` | `MIT` |
 | `@tailwindcss/oxide` | `4.3.5` | `MIT` |
 | `@tailwindcss/oxide-linux-x64-gnu` | `4.3.5` | `MIT` |
@@ -180,7 +180,7 @@
 | `available-typed-arrays` | `1.0.7` | `MIT` |
 | `balanced-match` | `1.0.2` | `MIT` |
 | `base64-js` | `1.5.1` | `MIT` |
-| `baseline-browser-mapping` | `2.11.40` | `Apache-2.0` |
+| `baseline-browser-mapping` | `2.11.41` | `Apache-2.0` |
 | `big-integer` | `1.6.52` | `Unlicense` |
 | `bignumber.js` | `9.3.1` | `MIT` |
 | `binary` | `0.3.0` | `MIT` |
@@ -189,7 +189,7 @@
 | `body-parser` | `2.4.0` | `MIT` |
 | `brace-expansion` | `1.1.22` | `MIT` |
 | `brace-expansion` | `2.1.8` | `MIT` |
-| `brotli` | `2.1.0` | `MIT` |
+| `brotli` | `2.2.0` | `MIT` |
 | `browserslist` | `4.29.6` | `MIT` |
 | `buffer` | `5.7.1` | `MIT` |
 | `buffer-crc32` | `0.2.13` | `MIT` |
@@ -201,7 +201,7 @@
 | `call-bind` | `1.0.9` | `MIT` |
 | `call-bind-apply-helpers` | `1.0.2` | `MIT` |
 | `call-bound` | `1.0.4` | `MIT` |
-| `caniuse-lite` | `1.0.30001828` | `CC-BY-4.0` |
+| `caniuse-lite` | `1.0.30001829` | `CC-BY-4.0` |
 | `chai` | `5.3.3` | `MIT` |
 | `chainsaw` | `0.1.0` | `MIT/X11` |
 | `check-error` | `2.1.3` | `MIT` |
@@ -239,11 +239,11 @@
 | `duplexify` | `4.1.3` | `MIT` |
 | `ecdsa-sig-formatter` | `1.0.11` | `Apache-2.0` |
 | `ee-first` | `1.1.1` | `MIT` |
-| `electron-to-chromium` | `1.5.495` | `ISC` |
+| `electron-to-chromium` | `1.5.496` | `ISC` |
 | `emoji-regex` | `8.0.0` | `MIT` |
 | `encodeurl` | `2.0.3` | `MIT` |
 | `end-of-stream` | `1.4.5` | `MIT` |
-| `enhanced-resolve` | `5.27.0` | `MIT` |
+| `enhanced-resolve` | `5.27.1` | `MIT` |
 | `es-abstract` | `1.24.2` | `MIT` |
 | `es-abstract-get` | `1.0.0` | `MIT` |
 | `es-define-property` | `1.0.1` | `MIT` |
@@ -375,7 +375,7 @@
 | `lightningcss` | `1.33.0` | `MPL-2.0` |
 | `lightningcss-linux-x64-gnu` | `1.33.0` | `MPL-2.0` |
 | `limiter` | `1.1.5` | `MIT` |
-| `linebreak` | `2.0.0` | `MIT` |
+| `linebreak` | `2.1.0` | `MIT` |
 | `listenercount` | `1.0.1` | `ISC` |
 | `lodash.camelcase` | `4.3.0` | `MIT` |
 | `lodash.clonedeep` | `4.5.0` | `MIT` |
@@ -475,7 +475,7 @@
 | `retry` | `0.13.1` | `MIT` |
 | `retry-request` | `7.0.2` | `MIT` |
 | `rimraf` | `2.7.1` | `ISC` |
-| `rollup` | `4.68.9` | `MIT` |
+| `rollup` | `4.69.1` | `MIT` |
 | `router` | `2.3.0` | `MIT` |
 | `safe-array-concat` | `1.1.4` | `MIT` |
 | `safe-buffer` | `5.1.2` | `MIT` |
@@ -500,7 +500,7 @@
 | `side-channel-map` | `1.0.1` | `MIT` |
 | `side-channel-weakmap` | `1.0.2` | `MIT` |
 | `siginfo` | `2.0.0` | `ISC` |
-| `source-map-js` | `1.2.4` | `BSD-3-Clause` |
+| `source-map-js` | `1.3.0` | `BSD-3-Clause` |
 | `stackback` | `0.0.2` | `MIT` |
 | `statuses` | `2.0.2` | `MIT` |
 | `std-env` | `3.10.0` | `MIT` |
@@ -557,7 +557,7 @@
 | `web-streams-polyfill` | `3.3.3` | `MIT` |
 | `web-vitals` | `4.2.4` | `Apache-2.0` |
 | `webidl-conversions` | `3.0.1` | `BSD-2-Clause` |
-| `websocket-driver` | `0.8.1` | `Apache-2.0` |
+| `websocket-driver` | `0.8.2` | `Apache-2.0` |
 | `websocket-extensions` | `0.3.0` | `Apache-2.0` |
 | `whatwg-url` | `5.0.0` | `MIT` |
 | `which-boxed-primitive` | `1.1.1` | `MIT` |

@@ -424,7 +424,7 @@ describe('7-Screen Spine Inventory, Landmarks & Five-State Honesty (U1–U3, §9
     expect(wizardHtml.match(/<h1\b/g)?.length).toBe(1);
     expect(wizardHtml).toContain('Actuals — GL journal CSV');
     expect(wizardHtml).toContain('Budget — account × period plan CSV');
-    expect(wizardHtml).toContain('Connectors — Google Sheets, QBO &amp; Xero sync');
+    expect(wizardHtml).toContain('Connectors — Google Sheets, QBO, Xero, NetSuite &amp; D365 sync');
 
     const loadingHtml = renderToStaticMarkup(
       createElement(ConnectorsPanel, {
@@ -448,6 +448,8 @@ describe('7-Screen Spine Inventory, Landmarks & Five-State Honesty (U1–U3, §9
     );
     expect(emptyHtml).toContain('No external connectors are configured for this company yet.');
     expect(emptyHtml).toContain('Reload Connectors');
+    expect(emptyHtml).toContain('<option value="netsuite">NetSuite</option>');
+    expect(emptyHtml).toContain('<option value="dynamics_365">Dynamics 365</option>');
 
     const errorHtml = renderToStaticMarkup(
       createElement(ConnectorsPanel, {
@@ -481,6 +483,30 @@ describe('7-Screen Spine Inventory, Landmarks & Five-State Honesty (U1–U3, §9
           createdAt: '2026-11-26T00:00:00.000Z',
           updatedAt: '2026-11-26T00:00:00.000Z',
         },
+        {
+          id: '44444444-4444-4444-8444-444444444444',
+          companyId,
+          sourceSystem: 'netsuite',
+          name: 'NetSuite US Parent',
+          externalRef: '9001234_SB1',
+          syncCursor: 'ns-cursor-04',
+          status: 'active',
+          lastSyncedAt: '2026-12-01T00:00:00.000Z',
+          createdAt: '2026-12-01T00:00:00.000Z',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        },
+        {
+          id: '55555555-5555-4555-8555-555555555555',
+          companyId,
+          sourceSystem: 'dynamics_365',
+          name: 'D365 Finance USMF',
+          externalRef: 'usmf.operations.dynamics.com',
+          syncCursor: 'd365-cursor-04',
+          status: 'active',
+          lastSyncedAt: '2026-12-01T00:05:00.000Z',
+          createdAt: '2026-12-01T00:05:00.000Z',
+          updatedAt: '2026-12-01T00:05:00.000Z',
+        },
       ],
       recentRuns: [
         {
@@ -506,6 +532,52 @@ describe('7-Screen Spine Inventory, Landmarks & Five-State Honesty (U1–U3, §9
           startedAt: '2026-11-26T00:05:00.000Z',
           completedAt: '2026-11-26T00:05:01.000Z',
         },
+        {
+          id: '66666666-6666-4666-8666-666666666666',
+          companyId,
+          connectorId: '44444444-4444-4444-8444-444444444444',
+          sourceSystem: 'netsuite',
+          connectorName: 'NetSuite US Parent',
+          mode: 'incremental',
+          status: 'completed',
+          cursorBefore: null,
+          cursorAfter: 'ns-cursor-04',
+          sourceHash: 'b'.repeat(64),
+          rowsPulled: 4,
+          rowsImported: 4,
+          rowsQuarantined: 0,
+          totalDebits: '2600.75',
+          totalCredits: '2600.75',
+          reconciliationStatus: 'matched',
+          reconciliationReason: null,
+          importBatchId: '77777777-7777-4777-8777-777777777777',
+          replacedRunId: null,
+          startedAt: '2026-12-01T00:01:00.000Z',
+          completedAt: '2026-12-01T00:01:01.000Z',
+        },
+        {
+          id: '88888888-8888-4888-8888-888888888888',
+          companyId,
+          connectorId: '55555555-5555-4555-8555-555555555555',
+          sourceSystem: 'dynamics_365',
+          connectorName: 'D365 Finance USMF',
+          mode: 'incremental',
+          status: 'completed',
+          cursorBefore: null,
+          cursorAfter: 'd365-cursor-04',
+          sourceHash: 'c'.repeat(64),
+          rowsPulled: 4,
+          rowsImported: 4,
+          rowsQuarantined: 0,
+          totalDebits: '3625.75',
+          totalCredits: '3625.75',
+          reconciliationStatus: 'matched',
+          reconciliationReason: null,
+          importBatchId: '99999999-9999-4999-8999-999999999999',
+          replacedRunId: null,
+          startedAt: '2026-12-01T00:02:00.000Z',
+          completedAt: '2026-12-01T00:02:01.000Z',
+        },
       ],
     };
     const partialHtml = renderToStaticMarkup(
@@ -519,6 +591,10 @@ describe('7-Screen Spine Inventory, Landmarks & Five-State Honesty (U1–U3, §9
     );
     expect(partialHtml).toContain('Partial workspace data');
     expect(partialHtml).toContain('QBO Sandbox Primary (QuickBooks Online)');
+    expect(partialHtml).toContain('NetSuite US Parent (NetSuite)');
+    expect(partialHtml).toContain('D365 Finance USMF (Dynamics 365)');
+    expect(partialHtml).toContain('2600.75');
+    expect(partialHtml).toContain('3625.75');
     expect(partialHtml).toContain('mismatch_quarantined: RECONCILIATION_IMBALANCE');
     expect(partialHtml).toContain('500.00');
     expect(partialHtml).toContain('450.00');

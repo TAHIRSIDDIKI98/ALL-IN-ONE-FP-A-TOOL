@@ -15,7 +15,12 @@ import type { DashboardSummaryResponse } from '../shared/dashboards.js';
 import type { SaasWorkspaceResponse } from '../shared/saas.js';
 import type { ProfitabilityReport, ProfitabilityWorkspaceResponse } from '../shared/profitability.js';
 import type { LrpWorkspaceResponse } from '../shared/lrp.js';
-import type { ChartAccountPayload } from './api/client.js';
+import type { StatementLineLineageGraph } from '../shared/lineage.js';
+import type {
+  AccountDrilldownPayload,
+  ChartAccountPayload,
+  TrialBalancePayload,
+} from './api/client.js';
 import { DashboardsPanel } from './components/DashboardsPanel.js';
 import { LongRangePlanPanel } from './components/LongRangePlanPanel.js';
 import { ProfitabilityPanel } from './components/ProfitabilityPanel.js';
@@ -37,7 +42,7 @@ import {
   WorkflowPanel,
 } from './components/PlanningWorkspace.js';
 import { WorkforcePanel } from './components/WorkforcePanel.js';
-import ModelGridPage from './pages/ModelGridPage.js';
+import ModelGridPage, { ActualsGrid } from './pages/ModelGridPage.js';
 import {
   availableTaskActions,
   buildCommentRequestPayload,
@@ -2888,5 +2893,251 @@ describe('M2 Flux Waterfall & PVM Bridge view inside StatementsPage (WI-0036)', 
     expect(viewerHtml).not.toContain('Approve LRP');
     expect(viewerHtml).not.toContain('rounded-full');
   });
+
+  it('WI-0056C: renders stored multi-hop lineage breadcrumbs and batch hash inside Drill-to-Source while keeping #DRILL invariant', () => {
+    const batchId = '22222222-2222-4222-8222-222222222222';
+    const syncRunId = '33333333-3333-4333-8333-333333333333';
+    const sourceHash = 'a1b2c3d4e5f60708091011121314151617181920212223242526272829303132';
+
+    const report: TrialBalancePayload = {
+      companyId: COMPANY_ID,
+      throughPeriodCode: 'P04',
+      rows: [
+        {
+          accountId: '44444444-4444-4444-8444-444444444444',
+          code: '4000',
+          name: 'Product Revenue',
+          type: 'revenue',
+          normalSide: 'credit',
+          statementLineKey: 'pl.revenue.product',
+          totalDebit: '0.00',
+          totalCredit: '1250.50',
+          naturalActivity: '1250.50',
+          sheetContribution: '1250.50',
+        },
+      ],
+      totalDebit: '1250.50',
+      totalCredit: '1250.50',
+      isBalanced: true,
+      unbalancedEntryIds: [],
+      sources: [
+        {
+          batchId,
+          sourceFilename: 'netsuite_sync.csv',
+          sourceHash,
+          importedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+    };
+
+    const drill: AccountDrilldownPayload = {
+      companyId: COMPANY_ID,
+      accountCode: '4000',
+      accountName: 'Product Revenue',
+      throughPeriodCode: 'P04',
+      rows: [
+        {
+          entryId: '55555555-5555-4555-8555-555555555555',
+          entryDate: '2026-04-14',
+          sourceRef: 'NS-LIN-1',
+          periodCode: 'P04',
+          debit: '0.00',
+          credit: '1250.50',
+          batchId,
+          sourceFilename: 'netsuite_sync.csv',
+          sourceHash,
+          rowNo: 2,
+          rawCells: ['NS-LIN-1', '2026-04-14', 'NS-REV-400', 'Product sales', '0.00', '1250.50'],
+        },
+      ],
+      totalDebit: '0.00',
+      totalCredit: '1250.50',
+      naturalActivity: '1250.50',
+    };
+
+    const lineage: StatementLineLineageGraph = {
+      companyId: COMPANY_ID,
+      statementLineKey: 'pl.revenue.product',
+      throughPeriodCode: 'P04',
+      fiscalYear: 2026,
+      currency: 'USD',
+      totalAmount: '1250.50',
+      lineageMatched: true,
+      nodes: [],
+      edges: [],
+      breadcrumbs: [
+        {
+          depth: 0,
+          kind: 'import_batch',
+          nodeKey: `import_batch:${batchId}`,
+          label: 'Batch netsuite_sync.csv',
+          sourceHash,
+          connectorSystem: 'netsuite',
+          batchId,
+          periodCode: 'P04',
+          accountCode: null,
+          amount: '1250.50',
+          detail: 'SHA-256 a1b2c3d4e5f6…',
+        },
+        {
+          depth: 1,
+          kind: 'connector_sync',
+          nodeKey: `connector_sync:${syncRunId}`,
+          label: 'Connector Sync · netsuite',
+          sourceHash,
+          connectorSystem: 'netsuite',
+          batchId,
+          periodCode: 'P04',
+          accountCode: null,
+          amount: '1250.50',
+          detail: `Sync run ${syncRunId}`,
+        },
+        {
+          depth: 2,
+          kind: 'coa_mapping',
+          nodeKey: 'coa_mapping:66666666-6666-4666-8666-666666666666',
+          label: 'CoA Mapping (NS-REV-400 -&gt; 4000)',
+          sourceHash: null,
+          connectorSystem: null,
+          batchId,
+          periodCode: 'P04',
+          accountCode: '4000',
+          amount: '1250.50',
+          detail: '1 mapped posting(s)',
+        },
+        {
+          depth: 3,
+          kind: 'gl_entry',
+          nodeKey: 'gl_entry:55555555-5555-4555-8555-555555555555',
+          label: '1 GL posting line(s)',
+          sourceHash,
+          connectorSystem: 'netsuite',
+          batchId,
+          periodCode: 'P04',
+          accountCode: '4000',
+          amount: '1250.50',
+          detail: 'Entries through P04',
+        },
+        {
+          depth: 4,
+          kind: 'statement_line',
+          nodeKey: 'statement_line:pl.revenue.product',
+          label: 'pl.revenue.product',
+          sourceHash: null,
+          connectorSystem: null,
+          batchId: null,
+          periodCode: 'P04',
+          accountCode: null,
+          amount: '1250.50',
+          detail: 'Statement roll-forward total 1250.50 USD',
+        },
+      ],
+      upstreamBatches: [
+        {
+          batchId,
+          sourceFilename: 'netsuite_sync.csv',
+          sourceHash,
+          syncRunId,
+          sourceSystem: 'netsuite',
+        },
+      ],
+    };
+
+    const loadingHtml = renderToStaticMarkup(
+      createElement(ActualsGrid, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        currency: 'USD',
+        periodCount: 12,
+        onNavigate: noop,
+        forcedState: 'loading',
+      }),
+    );
+    expect(loadingHtml).toContain('Loading the trial balance');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(ActualsGrid, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        currency: 'USD',
+        periodCount: 12,
+        onNavigate: noop,
+        forcedState: 'error',
+      }),
+    );
+    expect(errorHtml).toContain('MODEL_VERSION_LOCKED');
+
+    const emptyLineageHtml = renderToStaticMarkup(
+      createElement(ActualsGrid, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        currency: 'USD',
+        periodCount: 12,
+        onNavigate: noop,
+        initialReport: report,
+        initialSelectedCode: '4000',
+        initialDrill: drill,
+        initialLineage: { ...lineage, lineageMatched: false, totalAmount: '0.00', breadcrumbs: [], upstreamBatches: [] },
+      }),
+    );
+    expect(emptyLineageHtml).toContain('No stored multi-hop lineage trace was recorded');
+    expect(emptyLineageHtml).toContain('Server totals tie to the grid row');
+
+    const partialWarningHtml = renderToStaticMarkup(
+      createElement(ActualsGrid, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        currency: 'USD',
+        periodCount: 12,
+        onNavigate: noop,
+        initialReport: report,
+        initialSelectedCode: '4000',
+        initialDrill: drill,
+        initialLineageError: 'TENANT_FORBIDDEN: scoped',
+      }),
+    );
+    expect(partialWarningHtml).toContain('Lineage trace partial warning');
+    expect(partialWarningHtml).toContain('TENANT_FORBIDDEN');
+
+    const populatedHtml = renderToStaticMarkup(
+      createElement(ActualsGrid, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        currency: 'USD',
+        periodCount: 12,
+        onNavigate: noop,
+        initialReport: report,
+        initialSelectedCode: '4000',
+        initialDrill: drill,
+        initialLineage: lineage,
+      }),
+    );
+    expect(populatedHtml).toContain('Data lineage breadcrumbs');
+    expect(populatedHtml).toContain('Batch netsuite_sync.csv');
+    expect(populatedHtml).toContain('Connector Sync · netsuite');
+    expect(populatedHtml).toContain('pl.revenue.product');
+    expect(populatedHtml).toContain('sha256 a1b2c3d4e5f6…');
+    expect(populatedHtml).toContain('Server totals tie to the grid row: debit 0.00, credit 1250.50.');
+    expect(populatedHtml).toContain('tabular-nums');
+    expect(populatedHtml).not.toContain('rounded-full');
+    expect(populatedHtml).not.toContain('<h1');
+
+    const drillMismatchHtml = renderToStaticMarkup(
+      createElement(ActualsGrid, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        currency: 'USD',
+        periodCount: 12,
+        onNavigate: noop,
+        initialReport: report,
+        initialSelectedCode: '4000',
+        initialDrill: { ...drill, totalCredit: '999.00' },
+        initialLineage: lineage,
+      }),
+    );
+    expect(drillMismatchHtml).toContain('#DRILL — the contributing rows do not tie back to the grid row');
+    expect(drillMismatchHtml).toContain('sha256 a1b2c3d4e5f6…');
+  });
 });
+
 

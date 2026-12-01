@@ -27,6 +27,8 @@ import googleSheetsFixture from '../fixtures/oracles/connectors/google_sheets_gl
 import qboFixture from '../fixtures/oracles/connectors/quickbooks_online_je.json' with { type: 'json' };
 import xeroFixture from '../fixtures/oracles/connectors/xero_manual_journals.json' with { type: 'json' };
 import mismatchFixture from '../fixtures/oracles/connectors/reconciliation_mismatch_je.json' with { type: 'json' };
+import netsuiteFixture from '../fixtures/oracles/connectors/netsuite_je.json' with { type: 'json' };
+import dynamics365Fixture from '../fixtures/oracles/connectors/dynamics_365_gl.json' with { type: 'json' };
 import { NormalizedJournalEntrySchema } from '../shared/integrations.js';
 import { buildSyntheticPartnerDataset } from '../core/onboarding/index.js';
 
@@ -6803,7 +6805,589 @@ describe('M1 Express spine API (/server/app.ts)', () => {
 
     expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
   });
+
+  it('WI-0055B M3 ERP Connectors (NetSuite & Dynamics 365): canonical commitImport projection, full_repull, idempotent cursor replay, mismatch quarantine, 401/403 RBAC & CON4 zero secret exposure', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:erp-owner@onefpa.test',
+      email: 'erp-owner@onefpa.test',
+      displayName: 'ERP Owner',
+    };
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:erp-viewer@onefpa.test',
+      email: 'erp-viewer@onefpa.test',
+      displayName: 'ERP Viewer',
+    };
+
+    const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'Enterprise ERP Co',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'USMF',
+        entityName: 'US Parent Entity',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const { companyId } = (await setupRes.json()) as { companyId: string };
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            email: viewer.email,
+            displayName: viewer.displayName,
+            role: 'viewer',
+          }),
+        })
+      ).status,
+    ).toBe(201);
+
+    const chartCsv = [
+      'code,name,type,normal_side,statement_line_key',
+      '001200,Operating Bank Zero-Padded,asset,debit,bs.asset.cash',
+      '2000,Accounts Payable,liability,credit,bs.liability.ap',
+      '4000,Product & Service Revenue,revenue,credit,pl.revenue.product',
+      '5000,Cloud Hosting COGS,expense,debit,pl.cogs.direct',
+      '6000,Operating & G&A Expense,expense,debit,pl.opex.other',
+    ].join('\n');
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({ csvText: chartCsv }),
+        })
+      ).status,
+    ).toBe(201);
+
+    const rawSecrets = ['sandbox-ns-tba-token-001', 'sandbox-d365-client-secret-002'];
+
+    const createErp = async (
+      sourceSystem: 'netsuite' | 'dynamics_365',
+      name: string,
+      externalRef: string,
+      secret: string,
+    ): Promise<{ id: string }> => {
+      const res = await fetch(`${baseUrl}/api/companies/${companyId}/connectors`, {
+        method: 'POST',
+        headers: bearer(owner),
+        body: JSON.stringify({ sourceSystem, name, externalRef, credentialSecret: secret }),
+      });
+      expect(res.status).toBe(201);
+      const bodyText = await res.text();
+      expect(bodyText).not.toContain(secret);
+      expect(bodyText).not.toContain('credential_ref');
+      expect(bodyText).not.toContain('vault:sha256:');
+      return JSON.parse(bodyText) as { id: string };
+    };
+
+    const nsConn = await createErp('netsuite', 'NetSuite US Parent', '9001234_SB1', rawSecrets[0]!);
+    const d365Conn = await createErp('dynamics_365', 'D365 Finance USMF', 'usmf.operations.dynamics.com', rawSecrets[1]!);
+
+    // M5 SAP S/4HANA & Oracle Fusion remain blocked at the M3 API contract boundary
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/connectors`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            sourceSystem: 'sap_s4',
+            name: 'SAP M5 Blocked',
+            externalRef: 'sap-100',
+            credentialSecret: 'sap-blocked-secret',
+          }),
+        })
+      ).status,
+    ).toBe(422);
+
+    // Cross-system payload mismatch rejected with 422
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/connectors/${nsConn.id}/sync`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({ mode: 'incremental', payload: dynamics365Fixture }),
+        })
+      ).status,
+    ).toBe(422);
+
+    const syncErp = async (
+      connectorId: string,
+      cursor: string,
+      payload: unknown,
+    ): Promise<{
+      run: { id: string; status: string; totalDebits: string; totalCredits: string; importBatchId: string | null };
+      normalizedEntries: unknown[];
+      importResult: { importedCount: number; batchId: string } | null;
+    }> => {
+      const res = await fetch(`${baseUrl}/api/companies/${companyId}/connectors/${connectorId}/sync`, {
+        method: 'POST',
+        headers: bearer(owner),
+        body: JSON.stringify({ mode: 'incremental', cursor, payload }),
+      });
+      expect(res.status).toBe(201);
+      const body = (await res.json()) as {
+        run: { id: string; status: string; totalDebits: string; totalCredits: string; importBatchId: string | null };
+        normalizedEntries: unknown[];
+        importResult: { importedCount: number; batchId: string } | null;
+      };
+      for (const entry of body.normalizedEntries) {
+        expect(() => NormalizedJournalEntrySchema.parse(entry)).not.toThrow();
+      }
+      return body;
+    };
+
+    const nsSync = await syncErp(nsConn.id, 'ns-cursor-2026-04-14', netsuiteFixture);
+    expect(nsSync.run.status).toBe('completed');
+    expect(nsSync.run.totalDebits).toBe('2600.75');
+    expect(nsSync.run.totalCredits).toBe('2600.75');
+    expect(nsSync.run.importBatchId).toBe(nsSync.importResult?.batchId);
+    expect(nsSync.importResult?.importedCount).toBe(4);
+
+    const d365Sync = await syncErp(d365Conn.id, 'd365-cursor-2026-04-19', dynamics365Fixture);
+    expect(d365Sync.run.status).toBe('completed');
+    expect(d365Sync.run.totalDebits).toBe('3625.75');
+    expect(d365Sync.run.totalCredits).toBe('3625.75');
+    expect(d365Sync.importResult?.importedCount).toBe(4);
+
+    // Combined Trial Balance, Statements, and "001200" drill-to-source across NetSuite + D365
+    const tbRes = await fetch(`${baseUrl}/api/companies/${companyId}/trial-balance?period=P04`, {
+      headers: bearer(viewer),
+    });
+    expect(tbRes.status).toBe(200);
+    const tb = (await tbRes.json()) as {
+      totalDebit: string;
+      totalCredit: string;
+      isBalanced: boolean;
+      sources: readonly { sourceFilename: string }[];
+    };
+    expect(tb.totalDebit).toBe('6226.50');
+    expect(tb.totalCredit).toBe('6226.50');
+    expect(tb.isBalanced).toBe(true);
+    expect(tb.sources).toHaveLength(2);
+
+    const stmRes = await fetch(`${baseUrl}/api/companies/${companyId}/statements?period=P04`, {
+      headers: bearer(viewer),
+    });
+    expect(stmRes.status).toBe(200);
+    const stm = (await stmRes.json()) as {
+      pnl: { revenue: string; cogs: string; opex: string; netIncome: string };
+      balanceSheet: { totalAssets: string; isBalanced: boolean };
+      articulation: { valid: boolean };
+    };
+    expect(stm.pnl.revenue).toBe('2450.50');
+    expect(stm.pnl.cogs).toBe('3200.00');
+    expect(stm.pnl.opex).toBe('275.50');
+    expect(stm.pnl.netIncome).toBe('-1025.00');
+    expect(stm.balanceSheet.totalAssets).toBe('-599.25');
+    expect(stm.balanceSheet.isBalanced).toBe(true);
+    expect(stm.articulation.valid).toBe(true);
+
+    const drillRes = await fetch(`${baseUrl}/api/companies/${companyId}/accounts/001200/drill?period=P04`, {
+      headers: bearer(viewer),
+    });
+    expect(drillRes.status).toBe(200);
+    const drill = (await drillRes.json()) as {
+      accountCode: string;
+      naturalActivity: string;
+      rows: readonly { sourceRef: string }[];
+    };
+    expect(drill.accountCode).toBe('001200');
+    expect(drill.naturalActivity).toBe('-599.25');
+    expect(drill.rows.map((r) => r.sourceRef)).toContain('NS-2026-001');
+    expect(drill.rows.map((r) => r.sourceRef)).toContain('D365-2026-041');
+
+    // CON3: Imbalanced / row-count mismatched NetSuite sync quarantines with importBatchId = null
+    const badNsRes = await fetch(`${baseUrl}/api/companies/${companyId}/connectors/${nsConn.id}/sync`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        mode: 'incremental',
+        cursor: 'ns-cursor-bad',
+        payload: {
+          sourceSystem: 'netsuite',
+          currency: 'USD',
+          expectedRowCount: 3,
+          journalEntries: [
+            {
+              internalId: 'NS-BAD-1',
+              tranId: 'NS-BAD-1',
+              tranDate: '2026-04-21',
+              postingPeriod: 'P04',
+              currency: 'USD',
+              lineList: {
+                line: [
+                  { account: { accountCode: '001200' }, debit: '500.00' },
+                  { account: { accountCode: '4000' }, credit: '400.00' },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    });
+    expect(badNsRes.status).toBe(201);
+    const badNs = (await badNsRes.json()) as {
+      run: { status: string; reconciliationStatus: string; reconciliationReason: string; importBatchId: string | null };
+      importResult: unknown;
+    };
+    expect(badNs.run.status).toBe('quarantined');
+    expect(badNs.run.reconciliationStatus).toBe('mismatch_quarantined');
+    expect(badNs.run.reconciliationReason).toContain('ROW_COUNT_MISMATCH:expected=3:got=2');
+    expect(badNs.run.importBatchId).toBeNull();
+    expect(badNs.importResult).toBeNull();
+
+    // CON2: Idempotent cursor replay + full_repull replacement on NetSuite
+    const replayRes = await fetch(`${baseUrl}/api/companies/${companyId}/connectors/${d365Conn.id}/sync`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ mode: 'incremental', cursor: 'd365-cursor-2026-04-19', payload: dynamics365Fixture }),
+    });
+    expect(replayRes.status).toBe(201);
+    const replayBody = (await replayRes.json()) as {
+      run: { replacedRunId: string | null };
+      importResult: { replacedBatchId: string | null } | null;
+    };
+    expect(replayBody.run.replacedRunId).toBe(d365Sync.run.id);
+    expect(replayBody.importResult?.replacedBatchId).toBe(d365Sync.importResult?.batchId);
+
+    const repullRes = await fetch(`${baseUrl}/api/companies/${companyId}/connectors/${nsConn.id}/sync`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        mode: 'full_repull',
+        cursor: 'ns-cursor-2026-04-30',
+        payload: {
+          sourceSystem: 'netsuite',
+          currency: 'USD',
+          expectedRowCount: 2,
+          journalEntries: [
+            {
+              internalId: 'NS-REBUILD-1',
+              tranId: 'NS-REBUILD-1',
+              tranDate: '2026-04-28',
+              postingPeriod: 'P04',
+              currency: 'USD',
+              lineList: {
+                line: [
+                  { account: { accountCode: '001200' }, debit: '1000.00' },
+                  { account: { accountCode: '4000' }, credit: '1000.00' },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    });
+    expect(repullRes.status).toBe(201);
+    const repullBody = (await repullRes.json()) as { run: { replacedRunId: string | null; totalDebits: string } };
+    expect(repullBody.run.replacedRunId).toBe(nsSync.run.id);
+    expect(repullBody.run.totalDebits).toBe('1000.00');
+
+    // Combined TB = 1000.00 (NetSuite repull) + 3625.75 (D365) = 4625.75
+    const tbAfterRes = await fetch(`${baseUrl}/api/companies/${companyId}/trial-balance?period=P04`, {
+      headers: bearer(viewer),
+    });
+    const tbAfter = (await tbAfterRes.json()) as { totalDebit: string; isBalanced: boolean };
+    expect(tbAfter.totalDebit).toBe('4625.75');
+    expect(tbAfter.isBalanced).toBe(true);
+
+    // CON4 & RBAC guards + audit log integrity
+    const [overviewRes, auditRes] = await Promise.all([
+      fetch(`${baseUrl}/api/companies/${companyId}/connectors`, { headers: bearer(viewer) }),
+      db.query<{ old_payload: unknown; new_payload: unknown }>(
+        `SELECT old_payload, new_payload FROM audit_log WHERE company_id = $1`,
+        [companyId],
+      ),
+    ]);
+    expect(overviewRes.status).toBe(200);
+    const overviewText = await overviewRes.text();
+    const auditText = JSON.stringify(auditRes.rows);
+    for (const secret of rawSecrets) {
+      expect(overviewText).not.toContain(secret);
+      expect(auditText).not.toContain(secret);
+    }
+    expect(overviewText).not.toContain('vault:sha256:');
+    expect(auditText).not.toContain('vault:sha256:');
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/connectors`, {
+          method: 'POST',
+          headers: bearer(viewer),
+          body: JSON.stringify({
+            sourceSystem: 'netsuite',
+            name: 'Viewer NetSuite Blocked',
+            externalRef: 'ns-v',
+            credentialSecret: 'viewer-denied',
+          }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/connectors/${nsConn.id}/sync`, {
+          method: 'POST',
+          headers: bearer(viewer),
+          body: JSON.stringify({ mode: 'incremental', payload: netsuiteFixture }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await fetch(`${baseUrl}/api/companies/${companyId}/connectors`, { headers: bearer(INTRUDER) })).status,
+    ).toBe(403);
+    expect((await fetch(`${baseUrl}/api/companies/${companyId}/connectors`)).status).toBe(401);
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+  }, 60_000);
+
+  it('WI-0056B Data Lineage & Pre-Commit DQ: blocks out-of-range/incomplete batches with audited EXC-* findings and serves multi-hop lineage graphs with 403 scoping', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:lin-owner@onefpa.test',
+      email: 'lin-owner@onefpa.test',
+      displayName: 'Lineage Owner',
+    };
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:lin-viewer@onefpa.test',
+      email: 'lin-viewer@onefpa.test',
+      displayName: 'Lineage Viewer',
+    };
+
+    const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'Lineage Analytics Co',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'US01',
+        entityName: 'US Operations',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const { companyId } = (await setupRes.json()) as { companyId: string };
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            email: viewer.email,
+            displayName: viewer.displayName,
+            role: 'viewer',
+          }),
+        })
+      ).status,
+    ).toBe(201);
+
+    const chartCsv = [
+      'code,name,type,normal_side,statement_line_key',
+      '1000,Operating Cash,asset,debit,bs.asset.cash',
+      '4000,Product Revenue,revenue,credit,pl.revenue.product',
+    ].join('\n');
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({ csvText: chartCsv }),
+        })
+      ).status,
+    ).toBe(201);
+
+    // 1. Pre-commit DQ blocks out-of-range batch (> maxSingleLineAmount) BEFORE writing GL/batch rows, creating EXC-026 finding
+    const rangeCsv = [
+      'entry_ref,date,account_code,description,debit,credit',
+      'JE-HUGE-1,2026-04-10,1000,Giant outlier receipt,1500000000.00,0.00',
+      'JE-HUGE-1,2026-04-10,4000,Giant outlier revenue,0.00,1500000000.00',
+    ].join('\n');
+    const blockedRes = await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        kind: 'actuals',
+        sourceFilename: 'dq_out_of_range.csv',
+        csvText: rangeCsv,
+      }),
+    });
+    expect(blockedRes.status).toBe(422);
+    const blockedErr = (await blockedRes.json()) as {
+      error: { code: string; details: { findingsCount: number; findingRules: string[] } };
+    };
+    expect(blockedErr.error.code).toBe('VALIDATION_FAILED');
+    expect(blockedErr.error.details.findingRules).toContain('DQ-RNG-001:EXC-026');
+
+    // Zero import_batch or gl_entry rows leaked
+    const batchCheck = await db.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count FROM import_batch WHERE company_id = $1`,
+      [companyId],
+    );
+    expect(batchCheck.rows[0]?.count).toBe('0');
+
+    // Exception finding survived cleanly in exception_finding inbox
+    const excRes = await fetch(`${baseUrl}/api/companies/${companyId}/exceptions?year=2026&period=P04`, {
+      headers: bearer(viewer),
+    });
+    expect(excRes.status).toBe(200);
+    const excBody = (await excRes.json()) as {
+      findings: { ruleId: string; status: string; amount: string }[];
+    };
+    expect(excBody.findings.some((f) => f.ruleId === 'EXC-026' && f.status === 'new')).toBe(true);
+
+    // 2. Policy blockPartialQuarantine rejects mixed unbalanced batch pre-commit & logs EXC-004
+    const partialBadCsv = [
+      'entry_ref,date,account_code,description,debit,credit',
+      'JE-GOOD-1,2026-04-12,1000,Valid cash,100.00,0.00',
+      'JE-GOOD-1,2026-04-12,4000,Valid rev,0.00,100.00',
+      'JE-BAD-1,2026-04-12,1000,Unbalanced debit,250.00,0.00',
+      'JE-BAD-1,2026-04-12,4000,Unbalanced credit,0.00,200.00',
+    ].join('\n');
+    const blockedPartialRes = await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        kind: 'actuals',
+        sourceFilename: 'dq_partial_blocked.csv',
+        csvText: partialBadCsv,
+        dqPolicy: { blockPartialQuarantine: true },
+      }),
+    });
+    expect(blockedPartialRes.status).toBe(422);
+
+    // 3. Valid CSV discovery + versioned CoA mapping + NetSuite sync build persisted multi-hop lineage
+    const discoverRes = await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        kind: 'actuals',
+        sourceFilename: 'ns_discover.csv',
+        csvText: [
+          'entry_ref,date,account_code,description,debit,credit',
+          'NS-DISC-1,2026-04-14,1000,Cash discovery,100.00,0.00',
+          'NS-DISC-1,2026-04-14,NS-REV-400,Revenue discovery,0.00,100.00',
+        ].join('\n'),
+      }),
+    });
+    expect(discoverRes.status).toBe(201);
+
+    const mapRes = await fetch(`${baseUrl}/api/companies/${companyId}/coa-mapping/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        entries: [{ sourceCode: 'NS-REV-400', status: 'mapped', accountCode: '4000', quarantineReason: null }],
+      }),
+    });
+    expect(mapRes.status).toBe(201);
+
+    const connRes = await fetch(`${baseUrl}/api/companies/${companyId}/connectors`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        sourceSystem: 'netsuite',
+        name: 'NetSuite Lineage Feed',
+        externalRef: '9001234_LIN',
+        credentialSecret: 'lineage-ns-secret',
+      }),
+    });
+    expect(connRes.status).toBe(201);
+    const { id: connectorId } = (await connRes.json()) as { id: string };
+
+    const syncRes = await fetch(`${baseUrl}/api/companies/${companyId}/connectors/${connectorId}/sync`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        mode: 'incremental',
+        cursor: 'lin-p04-1',
+        payload: {
+          sourceSystem: 'netsuite',
+          currency: 'USD',
+          expectedRowCount: 2,
+          journalEntries: [
+            {
+              internalId: 'NS-LIN-1',
+              tranId: 'NS-LIN-1',
+              tranDate: '2026-04-14',
+              postingPeriod: 'P04',
+              currency: 'USD',
+              lineList: {
+                line: [
+                  { account: { accountCode: '1000' }, debit: '1250.50', memo: 'Cash receipt' },
+                  { account: { accountCode: 'NS-REV-400' }, credit: '1250.50', memo: 'Product sales' },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    });
+    expect(syncRes.status).toBe(201);
+    const syncJson = (await syncRes.json()) as {
+      run: { sourceHash: string; importBatchId: string };
+      importResult: { sourceHash: string; lineageNodeCount?: number };
+    };
+    expect((syncJson.importResult.lineageNodeCount ?? 0) > 0).toBe(true);
+
+    // Stored DB lineage_node & lineage_edge rows exist
+    const storedNodes = await db.query<{ node_kind: string }>(
+      `SELECT DISTINCT node_kind FROM lineage_node WHERE company_id = $1`,
+      [companyId],
+    );
+    expect(storedNodes.rows.map((r) => r.node_kind)).toEqual(
+      expect.arrayContaining(['connector_sync', 'import_batch', 'raw_row', 'coa_mapping', 'gl_entry', 'account', 'statement_line']),
+    );
+
+    // GET lineage graph endpoint returns canonical breadcrumbs + upstream hash + ties to statement figure
+    const linRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/lineage/pl.revenue.product?period=P04&year=2026`,
+      { headers: bearer(viewer) },
+    );
+    expect(linRes.status).toBe(200);
+    const linBody = (await linRes.json()) as {
+      statementLineKey: string;
+      totalAmount: string;
+      lineageMatched: boolean;
+      breadcrumbs: { kind: string; connectorSystem: string | null; sourceHash: string | null }[];
+      upstreamBatches: { batchId: string; sourceHash: string; sourceSystem: string | null }[];
+    };
+    expect(linBody.statementLineKey).toBe('pl.revenue.product');
+    expect(linBody.totalAmount).toBe('1250.50');
+    expect(linBody.lineageMatched).toBe(true);
+    expect(linBody.breadcrumbs.map((b) => b.kind)).toEqual([
+      'import_batch',
+      'connector_sync',
+      'coa_mapping',
+      'gl_entry',
+      'statement_line',
+    ]);
+    expect(linBody.breadcrumbs[1]?.connectorSystem).toBe('netsuite');
+    expect(linBody.upstreamBatches[0]?.sourceHash).toBe(syncJson.importResult.sourceHash);
+    expect(linBody.upstreamBatches[0]?.sourceSystem).toBe('netsuite');
+
+    // Empty / unmatched statement line returns honest empty graph
+    const emptyLinRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/lineage/pl.opex.rnd?period=P04&year=2026`,
+      { headers: bearer(viewer) },
+    );
+    expect(emptyLinRes.status).toBe(200);
+    const emptyLin = (await emptyLinRes.json()) as { lineageMatched: boolean; totalAmount: string; breadcrumbs: unknown[] };
+    expect(emptyLin.lineageMatched).toBe(false);
+    expect(emptyLin.totalAmount).toBe('0.00');
+    expect(emptyLin.breadcrumbs).toEqual([]);
+
+    // Tenant isolation & unauthenticated access blocked (D7)
+    expect(
+      (await fetch(`${baseUrl}/api/companies/${companyId}/lineage/pl.revenue.product`, { headers: bearer(INTRUDER) })).status,
+    ).toBe(403);
+    expect(
+      (await fetch(`${baseUrl}/api/companies/${companyId}/lineage/pl.revenue.product`)).status,
+    ).toBe(401);
+
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+  }, 60_000);
 });
-
-
-

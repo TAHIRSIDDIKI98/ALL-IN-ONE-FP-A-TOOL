@@ -1,0 +1,73 @@
+{
+  "description": "Independent golden oracle for WI-0056A Data Lineage & Pre-Commit Pipeline Quality Rules (LIN1-LIN3)",
+  "companyId": "11111111-1111-4111-8111-111111111111",
+  "currency": "USD",
+  "statementLineKey": "pl.revenue.product",
+  "throughPeriodCode": "P03",
+  "fiscalYear": 2026,
+  "postings": [
+    {
+      "entryId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      "entryDate": "2026-01-15",
+      "sourceRef": "JE-NS-1001",
+      "periodCode": "P01",
+      "accountId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1",
+      "accountCode": "004000",
+      "accountName": "Product Revenue",
+      "accountType": "revenue",
+      "statementLineKey": "pl.revenue.product",
+      "debit": "0.00",
+      "credit": "12500.50",
+      "batchId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+      "sourceFilename": "connector-netsuite-2026-01.csv",
+      "sourceHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "rawRowId": "dddddddd-dddd-4ddd-8ddd-ddddddddddd1",
+      "rowNo": 2,
+      "syncRunId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1",
+      "sourceSystem": "netsuite",
+      "coaMappingId": "ffffffff-ffff-4fff-8fff-fffffffffff1",
+      "sourceAccountCode": "4000-NS"
+    },
+    {
+      "entryId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+      "entryDate": "2026-03-10",
+      "sourceRef": "JE-CSV-2002",
+      "periodCode": "P03",
+      "accountId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1",
+      "accountCode": "004000",
+      "accountName": "Product Revenue",
+      "accountType": "revenue",
+      "statementLineKey": "pl.revenue.product",
+      "debit": "500.25",
+      "credit": "3000.00",
+      "batchId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc2",
+      "sourceFilename": "march-adjustments.csv",
+      "sourceHash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "rawRowId": "dddddddd-dddd-4ddd-8ddd-ddddddddddd2",
+      "rowNo": 4,
+      "syncRunId": null,
+      "sourceSystem": null,
+      "coaMappingId": null,
+      "sourceAccountCode": null
+    }
+  ],
+  "expected": {
+    "totalAmount": "15000.25",
+    "upstreamBatchCount": 2,
+    "breadcrumbKinds": ["import_batch", "connector_sync", "coa_mapping", "gl_entry", "statement_line"]
+  },
+  "dqCases": {
+    "outOfRangeInput": {
+      "maxSingleLineAmount": "50000.00",
+      "amount": "125000.00",
+      "expectedRuleId": "EXC-026",
+      "expectedDqRuleId": "DQ-RNG-001"
+    },
+    "unbalancedInput": {
+      "debit": "1000.00",
+      "credit": "900.00",
+      "expectedRuleId": "EXC-004",
+      "expectedDqRuleId": "DQ-BAL-001"
+    }
+  }
+}

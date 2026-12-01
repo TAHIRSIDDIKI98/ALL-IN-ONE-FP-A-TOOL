@@ -6,6 +6,9 @@
     "quickbooks_online_je.json": "187a29e1e929a9072e2ca3f682db1d6cc5dc20066c265a48dc3ff7957feb3efe",
     "xero_manual_journals.json": "b8fc7f4ee7a220bc5e25f9214574be3d7c5dfb355d6290b97328c7317fc08476",
     "reconciliation_mismatch_je.json": "211034ebdcded29e0262361931d6c2527367fd412647fbeeed6589d82a4fd133",
-    "connectors_expected.json": "18c9300806ccdd03447a05f14c35c6561b6e0cd1012f1c85a554f085d36b81f4"
+    "connectors_expected.json": "18c9300806ccdd03447a05f14c35c6561b6e0cd1012f1c85a554f085d36b81f4",
+    "netsuite_je.json": "ca2503f39a1ae5d9ad616d7880f49181b14e9932cdc0f42a86f8272fbfed8428",
+    "dynamics_365_gl.json": "894ef169729e144adb4b7959ae7c22e0cc16e19abf5ae2cb3af43aa2eaabb04d",
+    "erp_m3_expected.json": "03834acb9a95b8362dd43534559f0a882343ba6b1c493db0afa0e369d92597ad"
   }
 }

@@ -45,6 +45,10 @@ function sourceSystemLabel(sourceSystem: ConnectorSourceSystem): string {
       return 'QuickBooks Online';
     case 'xero':
       return 'Xero';
+    case 'netsuite':
+      return 'NetSuite';
+    case 'dynamics_365':
+      return 'Dynamics 365';
   }
 }
 
@@ -55,13 +59,19 @@ function placeholderPayloadHint(sourceSystem: ConnectorSourceSystem): string {
   if (sourceSystem === 'quickbooks_online') {
     return '{"sourceSystem":"quickbooks_online","expectedRowCount":2,"journalEntries":[...]}';
   }
+  if (sourceSystem === 'netsuite') {
+    return '{"sourceSystem":"netsuite","expectedRowCount":2,"journalEntries":[...]}';
+  }
+  if (sourceSystem === 'dynamics_365') {
+    return '{"sourceSystem":"dynamics_365","expectedRowCount":2,"journals":[...]}';
+  }
   return '{"sourceSystem":"xero","expectedRowCount":2,"manualJournals":[...]}';
 }
 
 /**
- * Connectors Framework & Adapters Panel (MASTER_PROMPT §11.1, CON1–CON5, WI-0040).
+ * Connectors Framework & Adapters Panel (MASTER_PROMPT §11.1, CON1–CON5, WI-0040, WI-0055C).
  *
- * - Supports Google Sheets, QuickBooks Online, and Xero within the /import screen (DEC-015).
+ * - Supports Google Sheets, QuickBooks Online, Xero, NetSuite, and Dynamics 365 within /import (DEC-015).
  * - Credentials are write-only; never read back or logged client-side (CON4).
  * - Zero monetary arithmetic in the browser; server normalizes, reconciles, and commits through
  *   the single GL import pipeline (CON1–CON3).
@@ -241,7 +251,7 @@ export function ConnectorsPanel(props: {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 id="connectors-panel-heading" className="text-base font-semibold text-slate-900">
-            External Connectors (Google Sheets · QuickBooks Online · Xero)
+            External Connectors &amp; ERPs (Google Sheets · QuickBooks Online · Xero · NetSuite · Dynamics 365)
           </h2>
           <p className="text-xs text-slate-600">
             Credentials remain write-only on the server. Matched syncs normalize into the single GL
@@ -250,7 +260,7 @@ export function ConnectorsPanel(props: {
           </p>
         </div>
         {overview !== null && (
-          <p className="font-mono text-xs text-slate-700">
+          <p className="font-mono text-xs tabular-nums text-slate-700">
             base currency {overview.baseCurrency} · {overview.connectors.length} configured
           </p>
         )}
@@ -268,7 +278,7 @@ export function ConnectorsPanel(props: {
 
       {state === 'empty' && (
         <InlineEmptyState
-          disclosure="No external connectors are configured for this company yet. Register a Google Sheets, QuickBooks Online, or Xero connection below or return to CSV actuals."
+          disclosure="No external connectors are configured for this company yet. Register a Google Sheets, QuickBooks Online, Xero, NetSuite, or Dynamics 365 connection below or return to CSV actuals."
           ctaLabel="Reload Connectors"
           onAction={() => void load()}
         />
@@ -300,6 +310,8 @@ export function ConnectorsPanel(props: {
                   <option value="google_sheets">Google Sheets</option>
                   <option value="quickbooks_online">QuickBooks Online</option>
                   <option value="xero">Xero</option>
+                  <option value="netsuite">NetSuite</option>
+                  <option value="dynamics_365">Dynamics 365</option>
                 </select>
               </label>
               <label className="block text-xs font-medium text-slate-700">
@@ -489,11 +501,11 @@ export function ConnectorsPanel(props: {
                     {run.reconciliationStatus}
                     {run.reconciliationReason ? `: ${run.reconciliationReason}` : ''}
                   </td>
-                  <td className="px-3 py-1.5 text-right font-mono">
+                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">
                     {run.rowsPulled} / {run.rowsImported} / {run.rowsQuarantined}
                   </td>
-                  <td className="px-3 py-1.5 text-right font-mono">{run.totalDebits}</td>
-                  <td className="px-3 py-1.5 text-right font-mono">{run.totalCredits}</td>
+                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{run.totalDebits}</td>
+                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{run.totalCredits}</td>
                 </tr>
               ))}
             </tbody>

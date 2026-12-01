@@ -227,12 +227,20 @@ function scanTestFileAst(filePath, source, relPath) {
       );
     }
 
-    if (
+    const isDirectTestCall =
       ts.isCallExpression(node) &&
       ts.isIdentifier(node.expression) &&
       (node.expression.text === 'it' || node.expression.text === 'test') &&
-      node.arguments.length >= 2
-    ) {
+      node.arguments.length >= 2;
+    const isConcurrentTestCall =
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      (node.expression.expression.text === 'it' || node.expression.expression.text === 'test') &&
+      node.expression.name.text === 'concurrent' &&
+      node.arguments.length >= 2;
+
+    if (isDirectTestCall || isConcurrentTestCall) {
       testCaseCount += 1;
       const bodyFn = node.arguments[1];
       const expects = bodyFn ? countExpectsInSubtree(bodyFn) : 0;

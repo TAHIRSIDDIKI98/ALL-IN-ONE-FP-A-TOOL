@@ -112,6 +112,12 @@ export const APPROVED_M3_LRP_TABLES = [
   'long_range_plan',
 ];
 
+/** Opened in M3 Wave 3 under DEC-035 (§12.8, SPEC §7.12 Data Lineage & Pre-Commit Pipeline Quality). */
+export const APPROVED_M3_LINEAGE_TABLES = [
+  'lineage_node',
+  'lineage_edge',
+];
+
 const APPROVED_SET = new Set([
   ...APPROVED_M1_TABLES,
   ...APPROVED_M2_COLLABORATION_TABLES,
@@ -127,6 +133,7 @@ const APPROVED_SET = new Set([
   ...APPROVED_M3_SAAS_TABLES,
   ...APPROVED_M3_PROFITABILITY_TABLES,
   ...APPROVED_M3_LRP_TABLES,
+  ...APPROVED_M3_LINEAGE_TABLES,
 ]);
 
 export function checkSchemaScope(rootDir = process.cwd(), { requireComplete = false } = {}) {

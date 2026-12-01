@@ -1,0 +1,75 @@
+{
+  "sourceSystem": "netsuite",
+  "currency": "USD",
+  "expectedRowCount": 4,
+  "journalEntries": [
+    {
+      "internalId": "NS-JE-9001",
+      "tranId": "NS-2026-001",
+      "tranDate": "2026-04-06",
+      "postingPeriod": "P04",
+      "currency": "USD",
+      "subsidiary": "US Parent",
+      "memo": "Q2 customer remittance",
+      "lineList": {
+        "line": [
+          {
+            "account": {
+              "internalId": "102",
+              "accountCode": "001200",
+              "refName": "Cash Operating"
+            },
+            "debit": "2450.50",
+            "memo": "Wire receipt",
+            "department": "Finance",
+            "class": "Core"
+          },
+          {
+            "account": {
+              "internalId": "401",
+              "accountCode": "4000",
+              "refName": "SaaS Revenue"
+            },
+            "credit": "2450.50",
+            "memo": "Subscription invoice release",
+            "department": "Sales",
+            "location": "HQ"
+          }
+        ]
+      }
+    },
+    {
+      "internalId": "NS-JE-9002",
+      "tranId": "NS-2026-002",
+      "tranDate": "2026-04-14",
+      "postingPeriod": "P04",
+      "currency": "USD",
+      "subsidiary": "US Parent",
+      "memo": "Software vendor rebate",
+      "lineList": {
+        "line": [
+          {
+            "account": {
+              "internalId": "601",
+              "accountCode": "6000",
+              "refName": "Operating Expense"
+            },
+            "debit": "-150.25",
+            "memo": "Rebate credit adjustment",
+            "department": "G&A"
+          },
+          {
+            "account": {
+              "internalId": "102",
+              "accountCode": "001200",
+              "refName": "Cash Operating"
+            },
+            "debit": "150.25",
+            "memo": "Vendor refund settled",
+            "department": "Finance"
+          }
+        ]
+      }
+    }
+  ]
+}

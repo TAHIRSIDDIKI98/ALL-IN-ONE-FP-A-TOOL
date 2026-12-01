@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { ImportCommitResultSchema } from './import.js';
 
 /**
- * Connectors & Integration Framework Contracts (MASTER_PROMPT §11.1, CON1–CON5, WI-0040).
+ * Connectors & Integration Framework Contracts (MASTER_PROMPT §11.1, CON1–CON5, WI-0040, WI-0055).
  *
- * - Supported M2 source systems: 'google_sheets', 'quickbooks_online', 'xero'
- *   (NetSuite/D365 remain M3; SAP/Oracle remain M5).
+ * - Supported M2+M3 source systems: 'google_sheets', 'quickbooks_online', 'xero',
+ *   'netsuite', 'dynamics_365' (SAP/Oracle remain M5).
  * - All monetary values cross the wire strictly as canonical decimal strings (§5.2 E11).
  * - Credentials are write-only on connector creation and NEVER appear in any response schema (CON4).
  */
@@ -14,6 +14,8 @@ export const CONNECTOR_SOURCE_SYSTEMS = [
   'google_sheets',
   'quickbooks_online',
   'xero',
+  'netsuite',
+  'dynamics_365',
 ] as const;
 
 export const ConnectorSourceSystemSchema = z.enum(CONNECTOR_SOURCE_SYSTEMS);
@@ -153,10 +155,78 @@ export const XeroSyncPayloadSchema = z.object({
   manualJournals: z.array(XeroManualJournalSchema).min(1),
 });
 
+export const NetSuiteJournalLineSchema = z.object({
+  account: z
+    .object({
+      internalId: z.string().trim().min(1).max(64).optional(),
+      accountCode: z.string().trim().min(1).max(32).optional(),
+      refName: z.string().trim().min(1).max(120).optional(),
+    })
+    .refine((a) => Boolean(a.accountCode || a.refName), {
+      message: 'Either accountCode or refName is required on NetSuite line account',
+    }),
+  debit: z.string().trim().default(''),
+  credit: z.string().trim().default(''),
+  memo: z.string().max(400).default(''),
+  subsidiary: z.string().trim().min(1).max(120).optional(),
+  department: z.string().trim().min(1).max(120).optional(),
+  class: z.string().trim().min(1).max(120).optional(),
+  location: z.string().trim().min(1).max(120).optional(),
+});
+
+export const NetSuiteJournalEntrySchema = z.object({
+  internalId: z.string().trim().min(1).max(120),
+  tranId: z.string().trim().min(1).max(120).optional(),
+  tranDate: z.string().trim().min(1).max(32),
+  postingPeriod: z.string().trim().min(1).max(32).optional(),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/),
+  subsidiary: z.string().trim().min(1).max(120).optional(),
+  memo: z.string().max(400).default(''),
+  lineList: z.object({
+    line: z.array(NetSuiteJournalLineSchema).min(1),
+  }),
+});
+
+export const NetSuiteSyncPayloadSchema = z.object({
+  sourceSystem: z.literal('netsuite'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  expectedRowCount: z.number().int().nonnegative().optional(),
+  journalEntries: z.array(NetSuiteJournalEntrySchema).min(1),
+});
+
+export const Dynamics365JournalLineSchema = z.object({
+  voucher: z.string().trim().min(1).max(120).optional(),
+  mainAccount: z.string().trim().min(1).max(32),
+  amountCurDebit: z.string().trim().default(''),
+  amountCurCredit: z.string().trim().default(''),
+  legalEntity: z.string().trim().min(1).max(64).optional(),
+  dimensions: z.record(z.string(), z.string()).default({}),
+  text: z.string().max(400).default(''),
+});
+
+export const Dynamics365GeneralJournalSchema = z.object({
+  journalBatchNumber: z.string().trim().min(1).max(120),
+  journalNumber: z.string().trim().min(1).max(120).optional(),
+  transDate: z.string().trim().min(1).max(32),
+  period: z.string().trim().min(1).max(32).optional(),
+  currencyCode: z.string().trim().regex(/^[A-Z]{3}$/),
+  description: z.string().max(400).default(''),
+  lines: z.array(Dynamics365JournalLineSchema).min(1),
+});
+
+export const Dynamics365SyncPayloadSchema = z.object({
+  sourceSystem: z.literal('dynamics_365'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  expectedRowCount: z.number().int().nonnegative().optional(),
+  journals: z.array(Dynamics365GeneralJournalSchema).min(1),
+});
+
 export const ConnectorSyncPayloadSchema = z.discriminatedUnion('sourceSystem', [
   GoogleSheetsSyncPayloadSchema,
   QuickBooksSyncPayloadSchema,
   XeroSyncPayloadSchema,
+  NetSuiteSyncPayloadSchema,
+  Dynamics365SyncPayloadSchema,
 ]);
 
 export type ConnectorSyncPayload = z.infer<typeof ConnectorSyncPayloadSchema>;

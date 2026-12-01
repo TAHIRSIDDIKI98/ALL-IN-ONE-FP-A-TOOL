@@ -1,0 +1,70 @@
+{
+  "sourceSystem": "dynamics_365",
+  "currency": "USD",
+  "expectedRowCount": 4,
+  "journals": [
+    {
+      "journalBatchNumber": "D365-BATCH-0041",
+      "journalNumber": "D365-2026-041",
+      "transDate": "2026-04-09",
+      "period": "P04",
+      "currencyCode": "USD",
+      "description": "US operating payroll run",
+      "lines": [
+        {
+          "voucher": "VCH-041-1",
+          "mainAccount": "5000",
+          "amountCurDebit": "3200.00",
+          "amountCurCredit": "0.00",
+          "legalEntity": "USMF",
+          "dimensions": {
+            "BusinessUnit": "Cloud",
+            "CostCenter": "ENG"
+          },
+          "text": "Engineering payroll"
+        },
+        {
+          "voucher": "VCH-041-2",
+          "mainAccount": "001200",
+          "amountCurDebit": "0.00",
+          "amountCurCredit": "3200.00",
+          "legalEntity": "USMF",
+          "dimensions": {
+            "CostCenter": "CORP"
+          },
+          "text": "Cash disbursement"
+        }
+      ]
+    },
+    {
+      "journalBatchNumber": "D365-BATCH-0042",
+      "journalNumber": "D365-2026-042",
+      "transDate": "2026-04-19",
+      "period": "P04",
+      "currencyCode": "USD",
+      "description": "Cloud vendor credit memo",
+      "lines": [
+        {
+          "voucher": "VCH-042-1",
+          "mainAccount": "6000",
+          "amountCurCredit": "-425.75",
+          "legalEntity": "USMF",
+          "dimensions": {
+            "CostCenter": "IT"
+          },
+          "text": "Vendor credit offset"
+        },
+        {
+          "voucher": "VCH-042-2",
+          "mainAccount": "2000",
+          "amountCurCredit": "425.75",
+          "legalEntity": "USMF",
+          "dimensions": {
+            "CostCenter": "IT"
+          },
+          "text": "Accrued liabilities"
+        }
+      ]
+    }
+  ]
+}

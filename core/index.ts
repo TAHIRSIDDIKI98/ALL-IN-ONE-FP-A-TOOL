@@ -15,3 +15,4 @@ export * from './modules/capex.js';
 export * from './modules/treasury.js';
 export * from './modules/sales.js';
 export * from './modules/profitability.js';
+export * from './lineage/index.js';

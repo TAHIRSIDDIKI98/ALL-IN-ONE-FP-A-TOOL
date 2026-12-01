@@ -12,6 +12,7 @@ import {
   createApiClient,
   type AccountDrilldownPayload,
   type ChartAccountPayload,
+  type StatementLineLineageGraph,
   type TrialBalancePayload,
   type TrialBalanceRowPayload,
 } from '../api/client.js';
@@ -87,24 +88,32 @@ function toFailure(error: unknown, action: GridAction): GridFailure {
  * active account, with drill-to-source (`#DRILL`, §9.4). Money is rendered exactly as the server
  * serialized it and no amount is derived in the browser.
  */
-function ActualsGrid(props: {
+export function ActualsGrid(props: {
   readonly companyId: string | null;
   readonly authToken: string | null;
   readonly currency: string;
   readonly periodCount: number;
   readonly onNavigate: (path: SpineRoutePath) => void;
   readonly forcedState?: 'loading' | 'empty' | 'error';
+  readonly initialReport?: TrialBalancePayload | null;
+  readonly initialSelectedCode?: string | null;
+  readonly initialDrill?: AccountDrilldownPayload | null;
+  readonly initialLineage?: StatementLineLineageGraph | null;
+  readonly initialLineageError?: string | null;
 }): ReactElement {
   const { companyId, authToken, onNavigate, forcedState } = props;
 
   const [period, setPeriod] = useState('P12');
-  const [report, setReport] = useState<TrialBalancePayload | null>(null);
+  const [report, setReport] = useState<TrialBalancePayload | null>(props.initialReport ?? null);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<GridFailure | null>(null);
 
-  const [selectedCode, setSelectedCode] = useState<string | null>(null);
-  const [drill, setDrill] = useState<AccountDrilldownPayload | null>(null);
+  const [selectedCode, setSelectedCode] = useState<string | null>(props.initialSelectedCode ?? null);
+  const [drill, setDrill] = useState<AccountDrilldownPayload | null>(props.initialDrill ?? null);
   const [drillLoading, setDrillLoading] = useState(false);
+  const [lineage, setLineage] = useState<StatementLineLineageGraph | null>(props.initialLineage ?? null);
+  const [lineageLoading, setLineageLoading] = useState(false);
+  const [lineageError, setLineageError] = useState<string | null>(props.initialLineageError ?? null);
 
   const loadReport = useCallback(async (): Promise<void> => {
     if (companyId === null || authToken === null) return;
@@ -131,25 +140,45 @@ function ActualsGrid(props: {
   const openDrilldown = useCallback(
     async (accountCode: string): Promise<void> => {
       if (companyId === null || authToken === null) return;
+      const client = createApiClient({ getToken: () => authToken });
+      const statementLineKey =
+        report?.rows.find((row) => row.code === accountCode)?.statementLineKey ?? null;
       setSelectedCode(accountCode);
       setDrill(null);
+      setLineage(null);
+      setLineageError(null);
       setDrillLoading(true);
+      setLineageLoading(statementLineKey !== null);
       setFailure(null);
       try {
-        const result = await createApiClient({ getToken: () => authToken }).getAccountDrilldown(
-          companyId,
-          accountCode,
-          { period },
-        );
+        const drillPromise = client.getAccountDrilldown(companyId, accountCode, { period });
+        const lineagePromise =
+          statementLineKey !== null
+            ? client.getStatementLineLineage(companyId, statementLineKey, { period }).catch((err: unknown) => {
+                setLineageError(
+                  err instanceof ApiClientError
+                    ? `${err.code}: ${err.message}`
+                    : err instanceof Error
+                      ? err.message
+                      : 'Stored lineage trace could not be loaded.',
+                );
+                return null;
+              })
+            : Promise.resolve(null);
+
+        const [result, lineageResult] = await Promise.all([drillPromise, lineagePromise]);
         setDrill(result);
+        setLineage(lineageResult);
       } catch (error) {
         setDrill(null);
+        setLineage(null);
         setFailure(toFailure(error, 'drill'));
       } finally {
         setDrillLoading(false);
+        setLineageLoading(false);
       }
     },
-    [authToken, companyId, period],
+    [authToken, companyId, period, report],
   );
 
   const retryFailedAction = (): void => {
@@ -239,6 +268,8 @@ function ActualsGrid(props: {
                 setPeriod(event.target.value);
                 setSelectedCode(null);
                 setDrill(null);
+                setLineage(null);
+                setLineageError(null);
               }}
               className="mt-1 rounded border border-slate-300 px-3 py-1.5 text-sm"
             >
@@ -340,6 +371,8 @@ function ActualsGrid(props: {
               onClick={() => {
                 setSelectedCode(null);
                 setDrill(null);
+                setLineage(null);
+                setLineageError(null);
               }}
               className="rounded border border-slate-300 bg-white px-2 py-0.5 text-slate-700"
             >
@@ -355,6 +388,75 @@ function ActualsGrid(props: {
                   ? `Server totals tie to the grid row: debit ${selectedRow.totalDebit}, credit ${selectedRow.totalCredit}.`
                   : '#DRILL — the contributing rows do not tie back to the grid row; do not use these figures.'}
               </p>
+
+              <div className="mt-3 rounded border border-slate-200 bg-white p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-800">
+                    Lineage breadcrumbs · {selectedRow.statementLineKey}
+                  </span>
+                  {lineage !== null && (
+                    <span className="font-mono tabular-nums text-slate-600">
+                      Line total: {lineage.totalAmount} {lineage.currency}
+                    </span>
+                  )}
+                </div>
+                {lineageLoading ? (
+                  <p className="mt-1.5 text-slate-600">Loading stored data lineage trace…</p>
+                ) : lineageError !== null ? (
+                  <p className="mt-1.5 text-amber-800" role="alert">
+                    Lineage trace partial warning: {lineageError}
+                  </p>
+                ) : lineage !== null && lineage.lineageMatched && lineage.breadcrumbs.length > 0 ? (
+                  <div className="mt-2 space-y-2">
+                    <ol
+                      aria-label="Data lineage breadcrumbs"
+                      className="flex flex-wrap items-center gap-1.5"
+                    >
+                      {lineage.breadcrumbs.map((hop, idx) => (
+                        <li
+                          key={`${hop.kind}-${hop.nodeKey}`}
+                          className="flex items-center gap-1.5"
+                        >
+                          <div className="rounded border border-slate-200 bg-slate-50 px-2 py-1">
+                            <div className="font-semibold uppercase tracking-wide text-[10px] text-slate-500">
+                              {hop.kind.replace('_', ' ')}
+                            </div>
+                            <div className="font-medium text-slate-900">{hop.label}</div>
+                            <div className="font-mono tabular-nums text-[11px] text-slate-600">
+                              {hop.detail}
+                              {hop.sourceHash !== null
+                                ? ` · hash ${hop.sourceHash.slice(0, 12)}`
+                                : ''}
+                            </div>
+                          </div>
+                          {idx < lineage.breadcrumbs.length - 1 && (
+                            <span aria-hidden="true" className="text-slate-400">
+                              →
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                    {lineage.upstreamBatches.length > 0 && (
+                      <div className="flex flex-wrap gap-2 text-[11px] text-slate-600">
+                        {lineage.upstreamBatches.map((ub) => (
+                          <span
+                            key={ub.batchId}
+                            className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono"
+                          >
+                            Batch {ub.sourceFilename} · connector {ub.sourceSystem ?? 'csv_upload'} · sha256 {ub.sourceHash.slice(0, 12)}…
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="mt-1.5 text-slate-600">
+                    No stored multi-hop lineage trace was recorded for statement line {selectedRow.statementLineKey}.
+                  </p>
+                )}
+              </div>
+
               <div className="mt-2 max-h-64 overflow-auto">
                 <table className="min-w-full divide-y divide-slate-200">
                   <caption className="sr-only">Contributing source rows for account {selectedRow.code}</caption>
@@ -376,13 +478,13 @@ function ActualsGrid(props: {
                         <td className="px-2 py-1 font-mono">{row.entryDate}</td>
                         <td className="px-2 py-1 font-mono">{row.periodCode}</td>
                         <td className="px-2 py-1 font-mono">{row.sourceRef ?? '—'}</td>
-                        <td className="px-2 py-1 text-right font-mono">{row.debit}</td>
-                        <td className="px-2 py-1 text-right font-mono">{row.credit}</td>
+                        <td className="px-2 py-1 text-right font-mono tabular-nums">{row.debit}</td>
+                        <td className="px-2 py-1 text-right font-mono tabular-nums">{row.credit}</td>
                         <td className="px-2 py-1">
                           {row.sourceFilename}
                           <span className="text-slate-500"> · {row.sourceHash.slice(0, 8)}…</span>
                         </td>
-                        <td className="px-2 py-1 font-mono">{row.rowNo}</td>
+                        <td className="px-2 py-1 font-mono tabular-nums">{row.rowNo}</td>
                         <td className="px-2 py-1 font-mono text-slate-600">{row.rawCells.join(' | ')}</td>
                       </tr>
                     ))}

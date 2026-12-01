@@ -219,6 +219,14 @@ import {
   type NlqRequest,
   type NlqResponse,
 } from '../../shared/ai.js';
+import type {
+  DqRulePolicy,
+  LineageBreadcrumbHop,
+  LineageEdge,
+  LineageNode,
+  LineageUpstreamBatch,
+  StatementLineLineageGraph,
+} from '../../shared/lineage.js';
 export type {
   BoardPackExportFormat,
   ConsolidationEntitySummary,
@@ -226,6 +234,12 @@ export type {
   ConsolidationWorkspaceResponse,
   CreateEntityRequest,
   CreateIntercompanyRuleRequest,
+  DqRulePolicy,
+  LineageBreadcrumbHop,
+  LineageEdge,
+  LineageNode,
+  LineageUpstreamBatch,
+  StatementLineLineageGraph,
   EntityOwnershipSummary,
   FxRateSummary,
   IntercompanyRuleSummary,
@@ -448,6 +462,11 @@ export interface ApiClient {
     accountCode: string,
     query?: { readonly period?: string | null },
   ): Promise<AccountDrilldownPayload>;
+  getStatementLineLineage(
+    companyId: string,
+    statementLineKey: string,
+    query?: { readonly period?: string | null; readonly fiscalYear?: number | null },
+  ): Promise<StatementLineLineageGraph>;
   listPlanningScenarios(companyId: string): Promise<ScenarioListResponse>;
   previewDriverPlan(
     companyId: string,
@@ -947,7 +966,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       request<ImportCommitPayload>(
         'POST',
         `/api/companies/${encodeURIComponent(companyId)}/import/commit`,
-        { kind: commitRequest.kind, sourceFilename: commitRequest.sourceFilename, csvText: commitRequest.csvText },
+        {
+          kind: commitRequest.kind,
+          sourceFilename: commitRequest.sourceFilename,
+          csvText: commitRequest.csvText,
+          ...(commitRequest.dqPolicy === undefined ? {} : { dqPolicy: commitRequest.dqPolicy }),
+        },
       ),
     getTrialBalance: (companyId, query) => {
       const params = new URLSearchParams();
@@ -965,6 +989,20 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       return request<AccountDrilldownPayload>(
         'GET',
         `/api/companies/${encodeURIComponent(companyId)}/accounts/${encodeURIComponent(accountCode)}/drill${
+          suffix.length > 0 ? `?${suffix}` : ''
+        }`,
+      );
+    },
+    getStatementLineLineage: (companyId, statementLineKey, query) => {
+      const params = new URLSearchParams();
+      if (query?.period !== undefined && query.period !== null) params.set('period', query.period);
+      if (query?.fiscalYear !== undefined && query.fiscalYear !== null) {
+        params.set('year', String(query.fiscalYear));
+      }
+      const suffix = params.toString();
+      return request<StatementLineLineageGraph>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/lineage/${encodeURIComponent(statementLineKey)}${
           suffix.length > 0 ? `?${suffix}` : ''
         }`,
       );
@@ -1643,6 +1681,7 @@ export interface ImportCommitRequest {
   readonly kind: 'actuals' | 'budget';
   readonly sourceFilename: string;
   readonly csvText: string;
+  readonly dqPolicy?: Partial<DqRulePolicy>;
 }
 
 export interface ImportCommitPayload {
@@ -1658,6 +1697,8 @@ export interface ImportCommitPayload {
   readonly sourceHash: string;
   readonly quarantined: readonly QuarantineReason[];
   readonly periodAdvisories?: readonly PeriodWriteAdvisory[];
+  readonly lineageNodeCount?: number;
+  readonly dqFindingsCount?: number;
 }
 
 /** Trial-balance read model (shared/reports.ts `TrialBalanceReportSchema`). */

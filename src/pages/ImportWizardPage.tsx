@@ -252,7 +252,7 @@ export function ImportWizardContent({
               onChange={() => setDataset('connectors')}
               className="h-4 w-4"
             />
-            Connectors — Google Sheets, QBO &amp; Xero sync
+            Connectors — Google Sheets, QBO, Xero, NetSuite &amp; D365 sync
           </label>
           <label className="inline-flex items-center gap-2">
             <input

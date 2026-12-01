@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AccountTypeSchema, NormalSideSchema } from './index.js';
+import { DqRulePolicySchema } from './lineage.js';
 import { StatementLineKeySchema } from './spine.js';
 
 /**
@@ -46,6 +47,7 @@ export const ImportCommitRequestSchema = z.object({
    * IMPORT_FILE_TOO_LARGE, so an over-limit file never reports as a generic validation failure.
    */
   csvText: z.string().min(1).max(6_000_000),
+  dqPolicy: DqRulePolicySchema.partial().optional(),
 });
 
 export type ImportCommitRequest = z.infer<typeof ImportCommitRequestSchema>;
@@ -63,6 +65,8 @@ export const ImportCommitResultSchema = z.object({
   sourceHash: z.string().regex(/^[0-9a-f]{64}$/),
   quarantined: z.array(QuarantineRecordSchema),
   periodAdvisories: z.array(PeriodWriteAdvisorySchema).optional(),
+  lineageNodeCount: z.number().int().nonnegative().optional(),
+  dqFindingsCount: z.number().int().nonnegative().optional(),
 });
 
 export type ImportCommitResult = z.infer<typeof ImportCommitResultSchema>;

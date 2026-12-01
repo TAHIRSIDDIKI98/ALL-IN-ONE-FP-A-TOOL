@@ -202,6 +202,8 @@ import {
   listConnectorsOverview,
   syncConnector,
 } from './db/repositories/connectors.js';
+import { StatementLineLineageGraphSchema } from '../shared/lineage.js';
+import { evaluateAndAuditPreCommitDq, getStatementLineLineageGraph } from './db/repositories/lineage.js';
 import {
   OnboardingApproveMappingsRequestSchema,
   OnboardingApproveMappingsResponseSchema,
@@ -426,6 +428,31 @@ export function createSpineApp(context: SpineContext) {
             details: { bytes, maxBytes: MAX_IMPORT_BYTES },
           });
         }
+        const nowIso = new Date().toISOString();
+        let dqFindingsCount = 0;
+        if (body.kind === 'actuals') {
+          const dqCheck = await evaluateAndAuditPreCommitDq(db, {
+            companyId,
+            actorId: userId,
+            sourceFilename: body.sourceFilename,
+            csvText: body.csvText,
+            occurredAt: nowIso,
+            ...(body.dqPolicy !== undefined ? { policy: body.dqPolicy } : {}),
+          });
+          dqFindingsCount = dqCheck.persistedFindingIds.length;
+          if (!dqCheck.evaluation.passed) {
+            throw new AppError('VALIDATION_FAILED', {
+              userMessage:
+                'Pre-commit data quality checks blocked this import batch and recorded exception findings.',
+              details: {
+                issues: [...dqCheck.evaluation.blockedReasons],
+                findingsCount: dqCheck.evaluation.findings.length,
+                dqFindingsCount,
+                findingRules: dqCheck.evaluation.findings.map((f) => `${f.dqRuleId}:${f.ruleId}`),
+              },
+            });
+          }
+        }
         const result = await db.transaction((tx) =>
           commitImport(tx, {
             companyId,
@@ -433,10 +460,15 @@ export function createSpineApp(context: SpineContext) {
             kind: body.kind,
             sourceFilename: body.sourceFilename,
             csvText: body.csvText,
-            occurredAt: new Date().toISOString(),
+            occurredAt: nowIso,
           }),
         );
-        res.status(201).json(ImportCommitResultSchema.parse(result));
+        res.status(201).json(
+          ImportCommitResultSchema.parse({
+            ...result,
+            ...(dqFindingsCount > 0 ? { dqFindingsCount } : {}),
+          }),
+        );
       } catch (error) {
         next(error);
       }
@@ -952,6 +984,31 @@ export function createSpineApp(context: SpineContext) {
           ...(period === null ? {} : { throughPeriodCode: period }),
         });
         res.status(200).json(AccountDrilldownSchema.parse(drill));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/lineage/:statementLineKey',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const rawLineKey = req.params['statementLineKey'];
+        const statementLineKey = Array.isArray(rawLineKey)
+          ? (rawLineKey[0] ?? '')
+          : (rawLineKey ?? '');
+        const period = readPeriodQuery(req.query['period']);
+        const fiscalYear = readFiscalYearQuery(req.query['year']);
+        const graph = await getStatementLineLineageGraph(db, {
+          companyId,
+          statementLineKey,
+          ...(period === null ? {} : { throughPeriodCode: period }),
+          ...(fiscalYear === null ? {} : { fiscalYear }),
+        });
+        res.status(200).json(StatementLineLineageGraphSchema.parse(graph));
       } catch (error) {
         next(error);
       }

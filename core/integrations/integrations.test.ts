@@ -47,16 +47,56 @@ interface ConnectorsExpectedOracle {
   };
 }
 
+interface ErpM3ExpectedOracle {
+  readonly adapters: Readonly<
+    Record<
+      'netsuite' | 'dynamics_365',
+      {
+        readonly entryCount: number;
+        readonly lineCount: number;
+        readonly totalDebits: string;
+        readonly totalCredits: string;
+        readonly reconciliationStatus: 'matched';
+        readonly leadingZeroAccountPreserved: string;
+        readonly entries: readonly {
+          readonly entry_ref: string;
+          readonly entry_date: string;
+          readonly period: string;
+          readonly currency: string;
+          readonly lineCount: number;
+          readonly expectedFirstLineDims?: Readonly<Record<string, string>>;
+          readonly expectedFirstLineCredit?: string;
+          readonly expectedFirstLineDebit?: string;
+        }[];
+      }
+    >
+  >;
+  readonly jpyZeroDecimalCase: {
+    readonly sourceSystem: 'netsuite';
+    readonly currency: string;
+    readonly totalDebits: string;
+    readonly totalCredits: string;
+    readonly entryRef: string;
+    readonly entryDate: string;
+  };
+}
+
 function readFixtureJson<T>(filename: string): T {
   return JSON.parse(readFileSync(join(FIXTURES_DIR, filename), 'utf8')) as T;
 }
 
-describe('Connectors & Integration Normalization Kernel (§11.1, CON1, CON3, CON5, WI-0040)', () => {
+describe('Connectors & Integration Normalization Kernel (§11.1, CON1, CON3, CON5, WI-0040, WI-0055A)', () => {
   it('verifies Class A SHA-256 checksums across all connector fixtures and expected oracles', () => {
     const manifest = readFixtureJson<ConnectorChecksums>('CHECKSUMS.json');
     expect(manifest.portClass).toBe('A');
     const entries = Object.entries(manifest.files);
-    expect(entries.length).toBe(5);
+    expect(entries.length).toBe(8);
+    expect(manifest.files['google_sheets_gl.json']).toBe(
+      '94cc07d590c14c558b2113f8e8d6915998d68e8de9e64912fb5c79f2f5bbdcce',
+    );
+    expect(manifest.files['connectors_expected.json']).toBe(
+      '18c9300806ccdd03447a05f14c35c6561b6e0cd1012f1c85a554f085d36b81f4',
+    );
 
     for (const [filename, expectedSha] of entries) {
       const actualSha = createHash('sha256')
@@ -159,5 +199,132 @@ describe('Connectors & Integration Normalization Kernel (§11.1, CON1, CON3, CON
         baseCurrency: 'USD',
       }),
     ).toThrow(/AMBIGUOUS_DATE/);
+  });
+
+  it('WI-0055A: NetSuite and D365 adapters normalize into CON1 entries, preserve leading zeros, support JPY 0-dec, and quarantine imbalances', () => {
+    const oracle = readFixtureJson<ErpM3ExpectedOracle>('erp_m3_expected.json');
+    const fixtureByErp: Record<'netsuite' | 'dynamics_365', string> = {
+      netsuite: 'netsuite_je.json',
+      dynamics_365: 'dynamics_365_gl.json',
+    };
+    const knownCodes = new Set(['001200', '1100', '2000', '4000', '5000', '6000']);
+
+    for (const adapter of ['netsuite', 'dynamics_365'] as const) {
+      const raw = readFixtureJson<ConnectorSyncInput>(fixtureByErp[adapter]);
+      const expected = oracle.adapters[adapter];
+
+      const batch = normalizeConnectorPayload({ payload: raw, baseCurrency: 'USD' });
+      expect(batch.sourceSystem).toBe(adapter);
+      expect(batch.entries.length).toBe(expected.entryCount);
+      expect(batch.lineCount).toBe(expected.lineCount);
+      expect(batch.totalDebits).toBe(expected.totalDebits);
+      expect(batch.totalCredits).toBe(expected.totalCredits);
+
+      for (let i = 0; i < expected.entries.length; i += 1) {
+        const actualEntry = batch.entries[i]!;
+        const expectedEntry = expected.entries[i]!;
+        expect(actualEntry.entry_ref).toBe(expectedEntry.entry_ref);
+        expect(actualEntry.entry_date).toBe(expectedEntry.entry_date);
+        expect(actualEntry.period).toBe(expectedEntry.period);
+        expect(actualEntry.currency).toBe(expectedEntry.currency);
+        expect(actualEntry.lines.length).toBe(expectedEntry.lineCount);
+        if (expectedEntry.expectedFirstLineDims) {
+          expect(actualEntry.lines[0]!.dims).toEqual(expectedEntry.expectedFirstLineDims);
+        }
+        if (expectedEntry.expectedFirstLineCredit) {
+          expect(actualEntry.lines[0]!.credit).toBe(expectedEntry.expectedFirstLineCredit);
+        }
+        if (expectedEntry.expectedFirstLineDebit) {
+          expect(actualEntry.lines[0]!.debit).toBe(expectedEntry.expectedFirstLineDebit);
+        }
+      }
+
+      const allCodes = batch.entries.flatMap((e) => e.lines.map((l) => l.account_code));
+      expect(allCodes).toContain(expected.leadingZeroAccountPreserved);
+
+      const rec = reconcileNormalizedBatch({ batch, expectedCurrency: 'USD' });
+      expect(rec.status).toBe(expected.reconciliationStatus);
+      expect(rec.reasons).toEqual([]);
+
+      const csvText = normalizedEntriesToImportCsv(batch.entries);
+      const parsed = evaluateMessyGlCsv({ csvText, knownAccountCodes: knownCodes });
+      expect(parsed.rowsIn).toBe(expected.lineCount);
+      expect(parsed.imported.length).toBe(expected.lineCount);
+      expect(parsed.quarantined).toEqual([]);
+      expect(parsed.totalDebits.toFixed(2)).toBe(expected.totalDebits);
+      expect(parsed.totalCredits.toFixed(2)).toBe(expected.totalCredits);
+    }
+
+    // 0-decimal JPY NetSuite entry preserves 0 decimal scale
+    const jpyBatch = normalizeConnectorPayload({
+      payload: {
+        sourceSystem: 'netsuite',
+        currency: 'JPY',
+        expectedRowCount: 2,
+        journalEntries: [
+          {
+            internalId: oracle.jpyZeroDecimalCase.entryRef,
+            tranDate: oracle.jpyZeroDecimalCase.entryDate,
+            currency: oracle.jpyZeroDecimalCase.currency,
+            lineList: {
+              line: [
+                { account: { accountCode: '001200' }, debit: '125000' },
+                { account: { accountCode: '4000' }, credit: '125000' },
+              ],
+            },
+          },
+        ],
+      },
+      baseCurrency: 'JPY',
+    });
+    expect(jpyBatch.totalDebits).toBe(oracle.jpyZeroDecimalCase.totalDebits);
+    expect(jpyBatch.totalCredits).toBe(oracle.jpyZeroDecimalCase.totalCredits);
+    expect(reconcileNormalizedBatch({ batch: jpyBatch, expectedCurrency: 'JPY' }).status).toBe(
+      'matched',
+    );
+
+    // D365 negative validation: ambiguous date rejected + unbalanced journal quarantined
+    expect(() =>
+      normalizeConnectorPayload({
+        payload: {
+          sourceSystem: 'dynamics_365',
+          journals: [
+            {
+              journalBatchNumber: 'D365-AMB-1',
+              transDate: '04/05/2026',
+              currencyCode: 'USD',
+              lines: [{ mainAccount: '001200', amountCurDebit: '10.00' }],
+            },
+          ],
+        },
+        baseCurrency: 'USD',
+      }),
+    ).toThrow(/AMBIGUOUS_DATE/);
+
+    const badD365 = normalizeConnectorPayload({
+      payload: {
+        sourceSystem: 'dynamics_365',
+        expectedRowCount: 3,
+        journals: [
+          {
+            journalBatchNumber: 'D365-BAD',
+            transDate: '2026-04-22',
+            currencyCode: 'EUR',
+            lines: [
+              { mainAccount: '001200', amountCurDebit: '500.00' },
+              { mainAccount: '4000', amountCurCredit: '450.00' },
+            ],
+          },
+        ],
+      },
+      baseCurrency: 'USD',
+    });
+    const badD365Rec = reconcileNormalizedBatch({ batch: badD365, expectedCurrency: 'USD' });
+    expect(badD365Rec.status).toBe('mismatch_quarantined');
+    expect(badD365Rec.reasons).toContain('ROW_COUNT_MISMATCH:expected=3:got=2');
+    expect(badD365Rec.reasons).toContain('CURRENCY_MISMATCH:expected=USD:got=EUR');
+    expect(badD365Rec.reasons).toContain(
+      'RECONCILIATION_IMBALANCE:ref=D365-BAD:debit=500.00:credit=450.00',
+    );
   });
 });

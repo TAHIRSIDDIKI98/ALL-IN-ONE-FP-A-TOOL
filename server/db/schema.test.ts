@@ -670,11 +670,11 @@ describe('WI-0007 M1 18-Table Schema Migrations on PGLite (D1–D7, D9)', () => 
     );
     const connIdA = connRes.rows[0]!.id;
 
-    // Negative: unapproved M3+ source_system ('netsuite') blocked by CHECK
+    // Negative: unapproved M5+ source_system ('sap_s4') blocked by CHECK
     await expect(
       db.query(
         `INSERT INTO connector_config (company_id, source_system, name, external_ref, credential_ref, created_by)
-         VALUES ($1, 'netsuite', 'NetSuite M3', 'ns-1', $2, $3)`,
+         VALUES ($1, 'sap_s4', 'SAP S4 M5', 'sap-1', $2, $3)`,
         [s.companyA, credHash, s.userId],
       ),
     ).rejects.toThrow();
@@ -1377,6 +1377,124 @@ describe('WI-0007 M1 18-Table Schema Migrations on PGLite (D1–D7, D9)', () => 
       { plan_name: 'FY27-31 Strategic Plan', horizon_years: 5, status: 'draft' },
     ]);
   });
+
+  it('WI-0055B M3 ERPs (0015): permits netsuite & dynamics_365 while keeping sap_s4 & oracle_fusion blocked', async () => {
+    const s = await seedBaseTenants(db, 'erps');
+    const credHash = `vault:sha256:${'b'.repeat(64)}`;
+
+    const nsRes = await db.query<{ id: string }>(
+      `INSERT INTO connector_config (company_id, source_system, name, external_ref, credential_ref, created_by)
+       VALUES ($1, 'netsuite', 'NetSuite Prod US', 'ns-acct-9001', $2, $3)
+       RETURNING id`,
+      [s.companyA, credHash, s.userId],
+    );
+    const d365Res = await db.query<{ id: string }>(
+      `INSERT INTO connector_config (company_id, source_system, name, external_ref, credential_ref, created_by)
+       VALUES ($1, 'dynamics_365', 'D365 Finance USMF', 'd365-usmf-01', $2, $3)
+       RETURNING id`,
+      [s.companyA, credHash, s.userId],
+    );
+    expect(nsRes.rows[0]?.id).toBeTruthy();
+    expect(d365Res.rows[0]?.id).toBeTruthy();
+
+    // Negative: M5 ERPs stay blocked by connector_config_source_system_check
+    await expect(
+      db.query(
+        `INSERT INTO connector_config (company_id, source_system, name, external_ref, credential_ref, created_by)
+         VALUES ($1, 'sap_s4', 'SAP S/4HANA Future', 'sap-m5', $2, $3)`,
+        [s.companyA, credHash, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    await expect(
+      db.query(
+        `INSERT INTO connector_config (company_id, source_system, name, external_ref, credential_ref, created_by)
+         VALUES ($1, 'oracle_fusion', 'Oracle Fusion Future', 'ora-m5', $2, $3)`,
+        [s.companyA, credHash, s.userId],
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('WI-0056B Lineage (0016): enforces node_kind, edge_kind, no self-loop, unique node_key, and cross-tenant composite FKs', async () => {
+    const s = await seedBaseTenants(db, 'lineagetest');
+
+    const batchNodeA = await db.query<{ id: string }>(
+      `INSERT INTO lineage_node (company_id, node_key, node_kind, label)
+       VALUES ($1, 'import_batch:b1', 'import_batch', 'Batch 1')
+       RETURNING id`,
+      [s.companyA],
+    );
+    const stmtNodeA = await db.query<{ id: string }>(
+      `INSERT INTO lineage_node (company_id, node_key, node_kind, label)
+       VALUES ($1, 'statement_line:pl.revenue.product', 'statement_line', 'Product Revenue')
+       RETURNING id`,
+      [s.companyA],
+    );
+    const foreignNodeB = await db.query<{ id: string }>(
+      `INSERT INTO lineage_node (company_id, node_key, node_kind, label)
+       VALUES ($1, 'statement_line:pl.revenue.product', 'statement_line', 'Foreign Revenue')
+       RETURNING id`,
+      [s.companyB],
+    );
+    const fromA = batchNodeA.rows[0]!.id;
+    const toA = stmtNodeA.rows[0]!.id;
+    const foreignB = foreignNodeB.rows[0]!.id;
+
+    // Negative: invalid node_kind rejected
+    await expect(
+      db.query(
+        `INSERT INTO lineage_node (company_id, node_key, node_kind, label)
+         VALUES ($1, 'bad:kind', 'unknown_kind', 'Bad Node')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: duplicate (company_id, node_key) rejected
+    await expect(
+      db.query(
+        `INSERT INTO lineage_node (company_id, node_key, node_kind, label)
+         VALUES ($1, 'import_batch:b1', 'import_batch', 'Duplicate Batch 1')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: self-loop edge rejected by CHECK (from_node_id <> to_node_id)
+    await expect(
+      db.query(
+        `INSERT INTO lineage_edge (company_id, from_node_id, to_node_id, edge_kind)
+         VALUES ($1, $2, $2, 'posted_to')`,
+        [s.companyA, fromA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: invalid edge_kind rejected
+    await expect(
+      db.query(
+        `INSERT INTO lineage_edge (company_id, from_node_id, to_node_id, edge_kind)
+         VALUES ($1, $2, $3, 'invented_edge')`,
+        [s.companyA, fromA, toA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: cross-tenant composite FK on lineage_edge rejected
+    await expect(
+      db.query(
+        `INSERT INTO lineage_edge (company_id, from_node_id, to_node_id, edge_kind)
+         VALUES ($1, $2, $3, 'posted_to')`,
+        [s.companyA, fromA, foreignB],
+      ),
+    ).rejects.toThrow();
+
+    // Positive: valid same-tenant edge inserts cleanly
+    await db.query(
+      `INSERT INTO lineage_edge (company_id, from_node_id, to_node_id, edge_kind)
+       VALUES ($1, $2, $3, 'summarizes_to')`,
+      [s.companyA, fromA, toA],
+    );
+    const edgeCheck = await db.query<{ edge_kind: string }>(
+      `SELECT edge_kind FROM lineage_edge WHERE company_id = $1`,
+      [s.companyA],
+    );
+    expect(edgeCheck.rows.map((r) => r.edge_kind)).toEqual(['summarizes_to']);
+  });
 });
-
-

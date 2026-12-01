@@ -19,6 +19,7 @@ import type {
 import { appendAuditLog } from '../../audit/index.js';
 import type { SqlExecutor } from '../migrate.js';
 import { listCoaMappings } from './coaMapping.js';
+import { persistBatchLineageNodes } from './lineage.js';
 
 /**
  * Chart-of-accounts seeding and the atomic, idempotent import commit
@@ -596,6 +597,7 @@ export async function commitImport(
   }
 
   let entryCreated = 0;
+  const entryIdsByRef = new Map<string, string>();
   for (const group of postable) {
     const debits = sum(group.rows.map((r) => r.row.debit));
     const credits = sum(group.rows.map((r) => r.row.credit));
@@ -626,6 +628,7 @@ export async function commitImport(
         userMessage: `Journal entry ${group.ref} could not be persisted.`,
       });
     }
+    entryIdsByRef.set(group.ref, entryId);
     entryCreated += 1;
 
     for (const entry of group.rows) {
@@ -659,6 +662,18 @@ export async function commitImport(
     params.companyId,
     batchId,
   ]);
+
+  const lineageStats = await persistBatchLineageNodes(tx, {
+    companyId: params.companyId,
+    batchId,
+    sourceFilename: params.sourceFilename,
+    sourceHash,
+    postable,
+    importedRowIds,
+    entryIdsByRef,
+    accountIdByCode,
+    asOfDate: params.occurredAt.slice(0, 10),
+  });
 
   await appendAuditLog(tx, {
     companyId: params.companyId,
@@ -697,6 +712,7 @@ export async function commitImport(
     sourceHash,
     quarantined: [...quarantined],
     ...(writeGuard.warnings.length > 0 ? { periodAdvisories: [...writeGuard.warnings] } : {}),
+    lineageNodeCount: lineageStats.nodeCount,
   };
 }
 

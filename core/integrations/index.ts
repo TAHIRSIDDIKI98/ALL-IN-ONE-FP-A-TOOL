@@ -1,7 +1,7 @@
 // Pure Integration & Connector Normalization Kernel (§11.1, CON1–CON5).
-// Normalizes Google Sheets, QuickBooks Online, and Xero payloads into ONE canonical shape,
-// reconciles entry & batch balance/currency/row counts, and projects matched batches into CSV
-// for the single existing import pipeline (CON1 — never a second GL ingestion engine).
+// Normalizes Google Sheets, QuickBooks Online, Xero, NetSuite, and Dynamics 365 payloads into ONE
+// canonical shape, reconciles entry & batch balance/currency/row counts, and projects matched batches
+// into CSV for the single existing import pipeline (CON1 — never a second GL ingestion engine).
 
 import Decimal from 'decimal.js';
 import { canonicalJson, sha256Hex } from '../audit/index.js';
@@ -18,7 +18,12 @@ import {
 } from '../money/index.js';
 import { normalizeCode } from '../statements/index.js';
 
-export type ConnectorSourceSystem = 'google_sheets' | 'quickbooks_online' | 'xero';
+export type ConnectorSourceSystem =
+  | 'google_sheets'
+  | 'quickbooks_online'
+  | 'xero'
+  | 'netsuite'
+  | 'dynamics_365';
 
 export interface NormalizedEntryLine {
   readonly account_code: string;
@@ -120,10 +125,74 @@ export interface XeroSyncInput {
   readonly manualJournals: readonly XeroManualJournalInput[];
 }
 
+export interface NetSuiteJournalLineInput {
+  readonly account: {
+    readonly internalId?: string;
+    readonly accountCode?: string;
+    readonly refName?: string;
+  };
+  readonly debit?: string;
+  readonly credit?: string;
+  readonly memo?: string;
+  readonly subsidiary?: string;
+  readonly department?: string;
+  readonly class?: string;
+  readonly location?: string;
+}
+
+export interface NetSuiteJournalEntryInput {
+  readonly internalId: string;
+  readonly tranId?: string;
+  readonly tranDate: string;
+  readonly postingPeriod?: string;
+  readonly currency: string;
+  readonly subsidiary?: string;
+  readonly memo?: string;
+  readonly lineList: {
+    readonly line: readonly NetSuiteJournalLineInput[];
+  };
+}
+
+export interface NetSuiteSyncInput {
+  readonly sourceSystem: 'netsuite';
+  readonly currency?: string;
+  readonly expectedRowCount?: number;
+  readonly journalEntries: readonly NetSuiteJournalEntryInput[];
+}
+
+export interface Dynamics365JournalLineInput {
+  readonly voucher?: string;
+  readonly mainAccount: string;
+  readonly amountCurDebit?: string;
+  readonly amountCurCredit?: string;
+  readonly legalEntity?: string;
+  readonly dimensions?: Readonly<Record<string, string>>;
+  readonly text?: string;
+}
+
+export interface Dynamics365GeneralJournalInput {
+  readonly journalBatchNumber: string;
+  readonly journalNumber?: string;
+  readonly transDate: string;
+  readonly period?: string;
+  readonly currencyCode: string;
+  readonly description?: string;
+  readonly lines: readonly Dynamics365JournalLineInput[];
+}
+
+export interface Dynamics365SyncInput {
+  readonly sourceSystem: 'dynamics_365';
+  readonly currency?: string;
+  readonly expectedRowCount?: number;
+  readonly journals: readonly Dynamics365GeneralJournalInput[];
+}
+
 export type ConnectorSyncInput =
   | GoogleSheetsSyncInput
   | QuickBooksSyncInput
-  | XeroSyncInput;
+  | XeroSyncInput
+  | NetSuiteSyncInput
+  | Dynamics365SyncInput;
 
 export interface NormalizedConnectorBatch {
   readonly sourceSystem: ConnectorSourceSystem;
@@ -496,9 +565,194 @@ function normalizeXero(
   return { currency: batchCurrency, entries, lineCount };
 }
 
+function resolveSymmetricDebitCredit(params: {
+  readonly debitRaw: string | undefined;
+  readonly creditRaw: string | undefined;
+  readonly lineLabel: string;
+}): { readonly debit: Decimal; readonly credit: Decimal } {
+  const rawDebit = parseStrictMoneyOrZero(params.debitRaw, `${params.lineLabel}.debit`);
+  const rawCredit = parseStrictMoneyOrZero(params.creditRaw, `${params.lineLabel}.credit`);
+
+  let debit = money('0');
+  let credit = money('0');
+  if (rawDebit.isNegative()) {
+    credit = add(credit, negate(rawDebit));
+  } else {
+    debit = add(debit, rawDebit);
+  }
+  if (rawCredit.isNegative()) {
+    debit = add(debit, negate(rawCredit));
+  } else {
+    credit = add(credit, rawCredit);
+  }
+  return { debit, credit };
+}
+
+function normalizeNetSuite(
+  payload: NetSuiteSyncInput,
+  defaultCurrency: string,
+): {
+  readonly currency: string;
+  readonly entries: readonly NormalizedJournalEntry[];
+  readonly lineCount: number;
+} {
+  if (payload.journalEntries.length === 0) {
+    throw new Error('CONNECTOR_EMPTY_PAYLOAD:netsuite');
+  }
+  const batchCurrency = (
+    payload.currency ??
+    payload.journalEntries[0]?.currency ??
+    defaultCurrency
+  )
+    .trim()
+    .toUpperCase();
+  resolveCurrencyScale(batchCurrency);
+
+  const entries: NormalizedJournalEntry[] = [];
+  let lineCount = 0;
+
+  for (let i = 0; i < payload.journalEntries.length; i += 1) {
+    const je = payload.journalEntries[i]!;
+    const entryLabel = `netsuite.je[${i + 1}]`;
+    const entryRef = cleanText(je.tranId ?? je.internalId);
+    if (entryRef.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_REF:${entryLabel}`);
+    }
+    const entryDate = requireValidDate(je.tranDate, entryLabel);
+    const period = cleanText(je.postingPeriod) || entryDate.slice(0, 7);
+    const entryCurrency = je.currency.trim().toUpperCase();
+    const scale = resolveCurrencyScale(entryCurrency);
+
+    const lines: NormalizedEntryLine[] = [];
+    for (let j = 0; j < je.lineList.line.length; j += 1) {
+      const line = je.lineList.line[j]!;
+      const lineLabel = `${entryLabel}.line[${j + 1}]`;
+      const rawAccount = line.account.accountCode ?? line.account.refName ?? '';
+      const accountCode = normalizeCode(rawAccount);
+      if (accountCode.length === 0) {
+        throw new Error(`CONNECTOR_MISSING_ACCOUNT:${lineLabel}`);
+      }
+
+      const { debit, credit } = resolveSymmetricDebitCredit({
+        debitRaw: line.debit,
+        creditRaw: line.credit,
+        lineLabel,
+      });
+
+      const rawDims: Record<string, string> = {};
+      const subsidiary = cleanText(line.subsidiary ?? je.subsidiary);
+      if (subsidiary.length > 0) rawDims['subsidiary'] = subsidiary;
+      if (cleanText(line.department).length > 0) rawDims['department'] = cleanText(line.department);
+      if (cleanText(line.class).length > 0) rawDims['class'] = cleanText(line.class);
+      if (cleanText(line.location).length > 0) rawDims['location'] = cleanText(line.location);
+
+      lines.push({
+        account_code: accountCode,
+        description: cleanText(line.memo ?? je.memo),
+        debit: serialize(debit, scale),
+        credit: serialize(credit, scale),
+        dims: cleanDims(rawDims),
+      });
+      lineCount += 1;
+    }
+
+    entries.push(
+      buildEntryWithHash({
+        sourceSystem: 'netsuite',
+        entryRef,
+        entryDate,
+        period,
+        currency: entryCurrency,
+        lines,
+      }),
+    );
+  }
+
+  return { currency: batchCurrency, entries, lineCount };
+}
+
+function normalizeDynamics365(
+  payload: Dynamics365SyncInput,
+  defaultCurrency: string,
+): {
+  readonly currency: string;
+  readonly entries: readonly NormalizedJournalEntry[];
+  readonly lineCount: number;
+} {
+  if (payload.journals.length === 0) {
+    throw new Error('CONNECTOR_EMPTY_PAYLOAD:dynamics_365');
+  }
+  const batchCurrency = (
+    payload.currency ??
+    payload.journals[0]?.currencyCode ??
+    defaultCurrency
+  )
+    .trim()
+    .toUpperCase();
+  resolveCurrencyScale(batchCurrency);
+
+  const entries: NormalizedJournalEntry[] = [];
+  let lineCount = 0;
+
+  for (let i = 0; i < payload.journals.length; i += 1) {
+    const je = payload.journals[i]!;
+    const entryLabel = `dynamics_365.journal[${i + 1}]`;
+    const entryRef = cleanText(je.journalNumber ?? je.journalBatchNumber);
+    if (entryRef.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_REF:${entryLabel}`);
+    }
+    const entryDate = requireValidDate(je.transDate, entryLabel);
+    const period = cleanText(je.period) || entryDate.slice(0, 7);
+    const entryCurrency = je.currencyCode.trim().toUpperCase();
+    const scale = resolveCurrencyScale(entryCurrency);
+
+    const lines: NormalizedEntryLine[] = [];
+    for (let j = 0; j < je.lines.length; j += 1) {
+      const line = je.lines[j]!;
+      const lineLabel = `${entryLabel}.line[${j + 1}]`;
+      const accountCode = normalizeCode(line.mainAccount);
+      if (accountCode.length === 0) {
+        throw new Error(`CONNECTOR_MISSING_ACCOUNT:${lineLabel}`);
+      }
+
+      const { debit, credit } = resolveSymmetricDebitCredit({
+        debitRaw: line.amountCurDebit,
+        creditRaw: line.amountCurCredit,
+        lineLabel,
+      });
+
+      const rawDims: Record<string, string> = { ...(line.dimensions ?? {}) };
+      const legalEntity = cleanText(line.legalEntity);
+      if (legalEntity.length > 0) rawDims['legal_entity'] = legalEntity;
+
+      lines.push({
+        account_code: accountCode,
+        description: cleanText(line.text ?? je.description),
+        debit: serialize(debit, scale),
+        credit: serialize(credit, scale),
+        dims: cleanDims(rawDims),
+      });
+      lineCount += 1;
+    }
+
+    entries.push(
+      buildEntryWithHash({
+        sourceSystem: 'dynamics_365',
+        entryRef,
+        entryDate,
+        period,
+        currency: entryCurrency,
+        lines,
+      }),
+    );
+  }
+
+  return { currency: batchCurrency, entries, lineCount };
+}
+
 /**
- * Pure adapter dispatcher normalizing Google Sheets, QuickBooks Online, or Xero
- * payloads into ONE canonical CON1 batch shape with exact decimal strings and SHA-256 hashes.
+ * Pure adapter dispatcher normalizing Google Sheets, QuickBooks Online, Xero, NetSuite,
+ * or Dynamics 365 payloads into ONE canonical CON1 batch shape with exact decimal strings and SHA-256 hashes.
  */
 export function normalizeConnectorPayload(params: {
   readonly payload: ConnectorSyncInput;
@@ -512,7 +766,11 @@ export function normalizeConnectorPayload(params: {
       ? normalizeGoogleSheets(params.payload, defaultCurrency)
       : params.payload.sourceSystem === 'quickbooks_online'
         ? normalizeQuickBooks(params.payload, defaultCurrency)
-        : normalizeXero(params.payload, defaultCurrency);
+        : params.payload.sourceSystem === 'xero'
+          ? normalizeXero(params.payload, defaultCurrency)
+          : params.payload.sourceSystem === 'netsuite'
+            ? normalizeNetSuite(params.payload, defaultCurrency)
+            : normalizeDynamics365(params.payload, defaultCurrency);
 
   const scale = resolveCurrencyScale(normalized.currency);
   const allDebitVals: Decimal[] = [];

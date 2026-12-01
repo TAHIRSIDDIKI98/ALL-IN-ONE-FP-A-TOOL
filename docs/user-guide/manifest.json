@@ -1,8 +1,8 @@
 {
   "generator": "scripts/generate-docs.mjs",
-  "specSha256": "f3a7ea0939e627671e46257c6d0520791d0bdad0c02fe45f0b9e8f0c55e58af4",
+  "specSha256": "9c1f282d1c3d28821a55bd0c5665a23f3a27138de43a2abd1f9067539ddb6092",
   "topLevelCount": 7,
-  "subsectionCount": 47,
+  "subsectionCount": 49,
   "sections": [
     {
       "title": "1. Repository & Stack Specification (M0 — Gates S1–S8)",
@@ -326,11 +326,23 @@
       "title": "§7.10 · Wave 2 Blueprint — Long-Range 3–5Yr Plan & Cited MD&A Bridge (`WI-0054A` / `B` / `C`, `DEC-033`)",
       "slug": "7-10-wave-2-blueprint-long-range-3-5yr-plan-cited-md-a-bridge-wi-0054a-b-c-dec-033",
       "lineNo": 824,
-      "sha256": "94cfb847004dddfa29e3be661a2a4f146ea92ff14a87dfc2a29b46ab5a5de033"
+      "sha256": "0aef490564ca03e2ed4fc54b9257cc3a2e957657facdee3f727814fe3fb3edba"
+    },
+    {
+      "title": "§7.11 · Wave 3 Blueprint — NetSuite & Dynamics 365 ERP Connectors (`WI-0055A` / `B` / `C`, `DEC-034`)",
+      "slug": "7-11-wave-3-blueprint-netsuite-dynamics-365-erp-connectors-wi-0055a-b-c-dec-034",
+      "lineNo": 847,
+      "sha256": "3b18b9fbf33854dadb72ba45a4c6df541e6c547574d81188e94b8b0891ad77c6"
+    },
+    {
+      "title": "§7.12 · Wave 3 Blueprint — Data Lineage & Pre-Commit Pipeline Quality Rules (`WI-0056A` / `B` / `C`, `DEC-035`)",
+      "slug": "7-12-wave-3-blueprint-data-lineage-pre-commit-pipeline-quality-rules-wi-0056a-b-c-dec-035",
+      "lineNo": 873,
+      "sha256": "ef8b64052d2c1daf7e3a9a73ce81220bd777c129cc25d1bf7190bcbf9040309b"
     }
   ],
   "artifacts": {
-    "README.md": "63f271d7c97165e9c45ce95ba1988b1fba8e0b5800ae82c3998417526e2e06ec",
-    "reference.md": "dc0f5642c1ae5b4e44ea717dca25fcffef548ead315da418aad7c5b66b4835c1"
+    "README.md": "27d35cadf615848d4f844d4b28781a36c2073a93047476dc909e050f2d56241b",
+    "reference.md": "abdf26e791e8d22780e56597c9375b7dc3b5f078c8c69fbc27a51dbbdfed562b"
   }
 }

@@ -28,6 +28,7 @@ import { appendAuditLog } from '../../audit/index.js';
 import { isUniqueViolation } from '../client.js';
 import type { SqlExecutor } from '../migrate.js';
 import { commitImport } from './import.js';
+import { linkConnectorSyncLineageNode } from './lineage.js';
 
 /**
  * Connectors & Sync Ledger Repository (MASTER_PROMPT §11.1, CON1–CON5, WI-0040).
@@ -598,6 +599,15 @@ export async function syncConnector(
   if (runId === undefined) {
     throw new AppError('INTERNAL_ERROR', { userMessage: 'The completed sync run could not be recorded.' });
   }
+
+  await linkConnectorSyncLineageNode(tx, {
+    companyId: params.companyId,
+    syncRunId: runId,
+    sourceSystem: connectorRow.source_system,
+    importBatchId: importResult.batchId,
+    sourceHash: batch.batchHash,
+    periodCode: batch.entries[0]?.period ?? null,
+  });
 
   await appendAuditLog(tx, {
     companyId: params.companyId,

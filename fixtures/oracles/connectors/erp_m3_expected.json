@@ -1,0 +1,74 @@
+{
+  "derivationMethod": "hand-computed-m3-erp-normalization-oracle",
+  "approvedDate": "2026-12-01",
+  "adapters": {
+    "netsuite": {
+      "entryCount": 2,
+      "lineCount": 4,
+      "totalDebits": "2600.75",
+      "totalCredits": "2600.75",
+      "reconciliationStatus": "matched",
+      "leadingZeroAccountPreserved": "001200",
+      "entries": [
+        {
+          "entry_ref": "NS-2026-001",
+          "entry_date": "2026-04-06",
+          "period": "P04",
+          "currency": "USD",
+          "lineCount": 2,
+          "expectedFirstLineDims": {
+            "class": "Core",
+            "department": "Finance",
+            "subsidiary": "US Parent"
+          }
+        },
+        {
+          "entry_ref": "NS-2026-002",
+          "entry_date": "2026-04-14",
+          "period": "P04",
+          "currency": "USD",
+          "lineCount": 2,
+          "expectedFirstLineCredit": "150.25"
+        }
+      ]
+    },
+    "dynamics_365": {
+      "entryCount": 2,
+      "lineCount": 4,
+      "totalDebits": "3625.75",
+      "totalCredits": "3625.75",
+      "reconciliationStatus": "matched",
+      "leadingZeroAccountPreserved": "001200",
+      "entries": [
+        {
+          "entry_ref": "D365-2026-041",
+          "entry_date": "2026-04-09",
+          "period": "P04",
+          "currency": "USD",
+          "lineCount": 2,
+          "expectedFirstLineDims": {
+            "BusinessUnit": "Cloud",
+            "CostCenter": "ENG",
+            "legal_entity": "USMF"
+          }
+        },
+        {
+          "entry_ref": "D365-2026-042",
+          "entry_date": "2026-04-19",
+          "period": "P04",
+          "currency": "USD",
+          "lineCount": 2,
+          "expectedFirstLineDebit": "425.75"
+        }
+      ]
+    }
+  },
+  "jpyZeroDecimalCase": {
+    "sourceSystem": "netsuite",
+    "currency": "JPY",
+    "totalDebits": "125000",
+    "totalCredits": "125000",
+    "entryRef": "NS-JPY-001",
+    "entryDate": "2026-05-02"
+  }
+}

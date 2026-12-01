@@ -1650,6 +1650,125 @@ describe('WI-0019 browser API client (relative URLs, typed errors, string money)
     });
   });
 
+  it('calls NetSuite & Dynamics 365 M3 ERP connector endpoints with write-only secrets and string decimal totals (WI-0055C)', async () => {
+    const companyId = String(COMPANY['companyId']);
+    const nsId = '77777777-7777-4777-8777-777777777778';
+    const d365Id = '77777777-7777-4777-8777-777777777779';
+    const nsSummary = {
+      id: nsId,
+      companyId,
+      sourceSystem: 'netsuite' as const,
+      name: 'NetSuite US Parent',
+      externalRef: '9001234_SB1',
+      syncCursor: null,
+      status: 'active' as const,
+      lastSyncedAt: null,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    };
+    const d365Run = {
+      id: '88888888-8888-4888-8888-888888888889',
+      companyId,
+      connectorId: d365Id,
+      sourceSystem: 'dynamics_365' as const,
+      connectorName: 'D365 Finance USMF',
+      mode: 'incremental' as const,
+      status: 'completed' as const,
+      cursorBefore: null,
+      cursorAfter: 'd365-cursor-01',
+      sourceHash: 'd'.repeat(64),
+      rowsPulled: 4,
+      rowsImported: 4,
+      rowsQuarantined: 0,
+      totalDebits: '3625.75',
+      totalCredits: '3625.75',
+      reconciliationStatus: 'matched' as const,
+      reconciliationReason: null,
+      importBatchId: '99999999-9999-4999-8999-999999999998',
+      replacedRunId: null,
+      startedAt: '2026-12-01T00:01:00.000Z',
+      completedAt: '2026-12-01T00:01:01.000Z',
+    };
+
+    const { fetchImpl, calls } = fakeFetch((call) => {
+      if (call.url.endsWith('/connectors') && call.method === 'POST') {
+        return { status: 201, body: nsSummary };
+      }
+      if (call.url.endsWith(`/connectors/${d365Id}/sync`) && call.method === 'POST') {
+        return {
+          status: 201,
+          body: {
+            companyId,
+            connector: { ...nsSummary, id: d365Id, sourceSystem: 'dynamics_365', name: 'D365 Finance USMF' },
+            run: d365Run,
+            normalizedEntries: [],
+            importResult: null,
+          },
+        };
+      }
+      return {
+        status: 422,
+        body: {
+          error: {
+            code: 'VALIDATION_FAILED',
+            userMessage: 'Invalid sourceSystem',
+            httpStatus: 422,
+            details: {},
+          },
+        },
+      };
+    });
+
+    const client = createApiClient({ getToken: () => 'token-123', fetchImpl });
+    const createdNs = await client.createConnector(companyId, {
+      sourceSystem: 'netsuite',
+      name: 'NetSuite US Parent',
+      externalRef: '9001234_SB1',
+      credentialSecret: 'sandbox-netsuite-tba-secret-01',
+    });
+    expect(calls[0]?.method).toBe('POST');
+    expect(createdNs.sourceSystem).toBe('netsuite');
+    expect(JSON.stringify(createdNs)).not.toContain('sandbox-netsuite-tba-secret-01');
+
+    const syncedD365 = await client.syncConnector(companyId, d365Id, {
+      mode: 'incremental',
+      cursor: 'd365-cursor-01',
+      payload: {
+        sourceSystem: 'dynamics_365',
+        currency: 'USD',
+        journals: [
+          {
+            journalBatchNumber: 'D365-BATCH-0041',
+            journalNumber: 'D365-2026-041',
+            transDate: '2026-04-09',
+            period: 'P04',
+            currencyCode: 'USD',
+            description: 'US operating payroll run',
+            lines: [
+              {
+                mainAccount: '5000',
+                amountCurDebit: '3200.00',
+                amountCurCredit: '0.00',
+                dimensions: { CostCenter: 'ENG' },
+                text: 'Cloud payroll',
+              },
+              {
+                mainAccount: '001200',
+                amountCurDebit: '0.00',
+                amountCurCredit: '3200.00',
+                dimensions: { CostCenter: 'CORP' },
+                text: 'Cash payout',
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(syncedD365.run.sourceSystem).toBe('dynamics_365');
+    expect(typeof syncedD365.run.totalDebits).toBe('string');
+    expect(syncedD365.run.totalDebits).toBe('3625.75');
+  });
+
   it('calls M2 Onboarding pipeline endpoints with relative URLs and string money (WI-0042)', async () => {
     const companyId = String(COMPANY['companyId']);
     const sampleValidation = {
@@ -2950,7 +3069,125 @@ describe('WI-0019 browser API client (relative URLs, typed errors, string money)
       lockedClient.approveLongRangePlan(companyId, planId, { targetStatus: 'locked' }),
     ).rejects.toMatchObject({ code: 'MODEL_VERSION_LOCKED', httpStatus: 409 });
   });
+
+  it('WI-0056C: loads stored multi-hop statement lineage, forwards dqPolicy on commitImport, and preserves 403/422 errors', async () => {
+    const companyId = '11111111-1111-4111-8111-111111111111';
+    const batchId = '22222222-2222-4222-8222-222222222222';
+    const syncRunId = '33333333-3333-4333-8333-333333333333';
+    const graphPayload = {
+      companyId,
+      statementLineKey: 'pl.revenue.product',
+      throughPeriodCode: 'P04',
+      fiscalYear: 2026,
+      currency: 'USD',
+      totalAmount: '1250.50',
+      lineageMatched: true,
+      nodes: [],
+      edges: [],
+      breadcrumbs: [
+        {
+          depth: 0,
+          kind: 'import_batch',
+          nodeKey: `import_batch:${batchId}`,
+          label: 'Batch netsuite_sync.csv',
+          sourceHash: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
+          connectorSystem: 'netsuite',
+          batchId,
+          periodCode: 'P04',
+          accountCode: null,
+          amount: '1250.50',
+          detail: 'SHA-256 a1b2c3d4e5f6…',
+        },
+        {
+          depth: 1,
+          kind: 'connector_sync',
+          nodeKey: `connector_sync:${syncRunId}`,
+          label: 'Connector Sync · netsuite',
+          sourceHash: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
+          connectorSystem: 'netsuite',
+          batchId,
+          periodCode: 'P04',
+          accountCode: null,
+          amount: '1250.50',
+          detail: `Sync run ${syncRunId}`,
+        },
+        {
+          depth: 2,
+          kind: 'coa_mapping',
+          nodeKey: 'coa_mapping:44444444-4444-4444-8444-444444444444',
+          label: 'CoA Mapping (NS-REV-400 -> 4000)',
+          sourceHash: null,
+          connectorSystem: null,
+          batchId,
+          periodCode: 'P04',
+          accountCode: '4000',
+          amount: '1250.50',
+          detail: '1 mapped posting(s)',
+        },
+      ],
+      upstreamBatches: [
+        {
+          batchId,
+          sourceFilename: 'netsuite_sync.csv',
+          sourceHash: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
+          syncRunId,
+          sourceSystem: 'netsuite',
+        },
+      ],
+    };
+
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (req.method === 'GET') {
+        return { status: 200, body: graphPayload };
+      }
+      return {
+        status: 422,
+        body: {
+          error: {
+            code: 'VALIDATION_FAILED',
+            userMessage: 'Pre-commit data quality check blocked import.',
+            details: { findingRules: ['DQ-RNG-001:EXC-026'] },
+          },
+        },
+      };
+    });
+
+    const client = createApiClient({ getToken: () => 'token-123', fetchImpl });
+    const lineage = await client.getStatementLineLineage(companyId, 'pl.revenue.product', {
+      period: 'P04',
+      fiscalYear: 2026,
+    });
+    expect(calls[0]?.url).toBe(`/api/companies/${companyId}/lineage/pl.revenue.product?period=P04&year=2026`);
+    expect(lineage.breadcrumbs.map((b) => b.kind)).toEqual([
+      'import_batch',
+      'connector_sync',
+      'coa_mapping',
+    ]);
+    expect(lineage.upstreamBatches[0]?.sourceSystem).toBe('netsuite');
+
+    await expect(
+      client.commitImport(companyId, {
+        kind: 'actuals',
+        sourceFilename: 'bad.csv',
+        csvText: 'entry_ref,date,account_code,description,debit,credit\nX,2026-04-01,1000,Out,9999999999.00,0.00',
+        dqPolicy: { maxSingleLineAmount: '10000.00' },
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED', httpStatus: 422 });
+    expect(JSON.parse(calls[1]?.body ?? '{}')).toMatchObject({
+      dqPolicy: { maxSingleLineAmount: '10000.00' },
+    });
+
+    const { fetchImpl: forbiddenFetch } = fakeFetch(() => ({
+      status: 403,
+      body: { error: { code: 'TENANT_FORBIDDEN', userMessage: 'Forbidden', details: {} } },
+    }));
+    const forbiddenClient = createApiClient({ getToken: () => 'token-123', fetchImpl: forbiddenFetch });
+    await expect(
+      forbiddenClient.getStatementLineLineage(companyId, 'pl.revenue.product'),
+    ).rejects.toMatchObject({ code: 'TENANT_FORBIDDEN', httpStatus: 403 });
+  });
 });
+
 
 
 

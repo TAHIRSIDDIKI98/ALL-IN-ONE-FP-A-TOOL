@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "0014_m3_lrp",
-  "migration": "db/migrations/0014_m3_lrp.sql",
-  "tableCount": 48,
+  "schemaVersion": "0016_m3_lineage",
+  "migration": "db/migrations/0016_m3_lineage.sql",
+  "tableCount": 50,
   "tables": [
     "account",
     "ai_egress_audit",
@@ -36,6 +36,8 @@
     "import_row_raw",
     "intercompany_rule",
     "job",
+    "lineage_edge",
+    "lineage_node",
     "long_range_plan",
     "membership",
     "narrative_commentary",
@@ -2890,6 +2892,139 @@
       "type": "timestamp with time zone",
       "nullable": true,
       "default": null
+    },
+    {
+      "table": "lineage_edge",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "lineage_edge",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "lineage_edge",
+      "column": "from_node_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "lineage_edge",
+      "column": "to_node_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "lineage_edge",
+      "column": "edge_kind",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "lineage_edge",
+      "column": "batch_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "lineage_edge",
+      "column": "metadata_json",
+      "type": "jsonb",
+      "nullable": false,
+      "default": "'{}'::jsonb"
+    },
+    {
+      "table": "lineage_edge",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "lineage_node",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "lineage_node",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "lineage_node",
+      "column": "node_key",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "lineage_node",
+      "column": "node_kind",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "lineage_node",
+      "column": "label",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "lineage_node",
+      "column": "ref_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "lineage_node",
+      "column": "batch_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "lineage_node",
+      "column": "source_hash",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "lineage_node",
+      "column": "period_code",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "lineage_node",
+      "column": "metadata_json",
+      "type": "jsonb",
+      "nullable": false,
+      "default": "'{}'::jsonb"
+    },
+    {
+      "table": "lineage_node",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
     },
     {
       "table": "long_range_plan",
@@ -9039,6 +9174,257 @@
       "references": "job.company_id"
     },
     {
+      "table": "lineage_edge",
+      "name": "lineage_edge_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_edge.from_node_id"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_edge.company_id"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_edge.created_at"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_edge_kind_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_edge.edge_kind"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_edge_kind_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_edge.edge_kind"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_from_node_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_edge.from_node_id"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_edge.id"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_metadata_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_edge.metadata_json"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_to_node_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_edge.to_node_id"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_company_id_batch_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "batch_id"
+      ],
+      "references": "import_batch.id"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_company_id_from_node_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "from_node_id"
+      ],
+      "references": "lineage_node.id"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_company_id_to_node_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "to_node_id"
+      ],
+      "references": "lineage_node.id"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "lineage_edge.id"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_company_id_from_node_id_to_node_id_edge_kind_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "from_node_id",
+        "to_node_id",
+        "edge_kind"
+      ],
+      "references": "lineage_edge.company_id"
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "lineage_edge.id"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_node.company_id"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_node.created_at"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_node.id"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_label_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_node.label"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_label_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_node.label"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_metadata_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_node.metadata_json"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_node_key_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_node.node_key"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_node_key_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_node.node_key"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_node_kind_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_node.node_kind"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_node_kind_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "lineage_node.node_kind"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_company_id_batch_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "batch_id"
+      ],
+      "references": "import_batch.id"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "lineage_node.id"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "lineage_node.id"
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_company_id_node_key_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "node_key"
+      ],
+      "references": "lineage_node.company_id"
+    },
+    {
       "table": "long_range_plan",
       "name": "long_range_plan_assumptions_json_not_null",
       "type": "CHECK",
@@ -12560,6 +12946,99 @@
     {
       "table": "job",
       "name": "job_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "lineage_edge",
+      "name": "idx_lineage_edge_company_from",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "from_node_id",
+        "edge_kind"
+      ]
+    },
+    {
+      "table": "lineage_edge",
+      "name": "idx_lineage_edge_company_to",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "to_node_id",
+        "edge_kind"
+      ]
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_company_id_from_node_id_to_node_id_edge_kind_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "from_node_id",
+        "to_node_id",
+        "edge_kind"
+      ]
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "lineage_edge",
+      "name": "lineage_edge_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "lineage_node",
+      "name": "idx_lineage_node_company_batch",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "batch_id"
+      ]
+    },
+    {
+      "table": "lineage_node",
+      "name": "idx_lineage_node_company_kind",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "node_kind",
+        "period_code"
+      ]
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_company_id_node_key_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "node_key"
+      ]
+    },
+    {
+      "table": "lineage_node",
+      "name": "lineage_node_pkey",
       "unique": true,
       "columns": [
         "id"
