@@ -1,7 +1,7 @@
 # Third-Party Dependency Licenses
 
 > Generated deterministically from `package-lock.json` (`MASTER_PROMPT §12.16 LIC2`).
-> Packages: **574** · Manifest Digest: `ab5cba5f05374a47`
+> Packages: **574** · Manifest Digest: `db35561d40850bef`
 
 | Package | Version | License |
 |---|---|---|
@@ -32,7 +32,7 @@
 | `@esbuild/linux-x64` | `0.28.2` | `MIT` |
 | `@fast-csv/format` | `4.3.5` | `MIT` |
 | `@fast-csv/parse` | `4.3.6` | `MIT` |
-| `@fastify/busboy` | `3.2.7` | `MIT` |
+| `@fastify/busboy` | `3.2.6` | `MIT` |
 | `@firebase/ai` | `1.4.1` | `Apache-2.0` |
 | `@firebase/analytics` | `0.10.17` | `Apache-2.0` |
 | `@firebase/analytics-compat` | `0.2.23` | `Apache-2.0` |
@@ -109,7 +109,7 @@
 | `@protobufjs/pool` | `1.1.0` | `BSD-3-Clause` |
 | `@protobufjs/utf8` | `1.1.2` | `BSD-3-Clause` |
 | `@rolldown/pluginutils` | `1.0.0-beta.27` | `MIT` |
-| `@rollup/rollup-linux-x64-gnu` | `4.69.2` | `MIT` |
+| `@rollup/rollup-linux-x64-gnu` | `4.69.1` | `MIT` |
 | `@tailwindcss/node` | `4.3.5` | `MIT` |
 | `@tailwindcss/oxide` | `4.3.5` | `MIT` |
 | `@tailwindcss/oxide-linux-x64-gnu` | `4.3.5` | `MIT` |
@@ -239,7 +239,7 @@
 | `duplexify` | `4.1.3` | `MIT` |
 | `ecdsa-sig-formatter` | `1.0.11` | `Apache-2.0` |
 | `ee-first` | `1.1.1` | `MIT` |
-| `electron-to-chromium` | `1.5.497` | `ISC` |
+| `electron-to-chromium` | `1.5.496` | `ISC` |
 | `emoji-regex` | `8.0.0` | `MIT` |
 | `encodeurl` | `2.0.3` | `MIT` |
 | `end-of-stream` | `1.4.5` | `MIT` |
@@ -423,7 +423,7 @@
 | `node-domexception` | `1.0.0` | `MIT` |
 | `node-fetch` | `2.7.0` | `MIT` |
 | `node-fetch` | `3.3.2` | `MIT` |
-| `node-releases` | `2.0.67` | `MIT` |
+| `node-releases` | `2.0.66` | `MIT` |
 | `normalize-path` | `3.0.0` | `MIT` |
 | `object-assign` | `4.1.1` | `MIT` |
 | `object-hash` | `3.0.0` | `MIT` |
@@ -475,7 +475,7 @@
 | `retry` | `0.13.1` | `MIT` |
 | `retry-request` | `7.0.2` | `MIT` |
 | `rimraf` | `2.7.1` | `ISC` |
-| `rollup` | `4.69.2` | `MIT` |
+| `rollup` | `4.69.1` | `MIT` |
 | `router` | `2.3.0` | `MIT` |
 | `safe-array-concat` | `1.1.4` | `MIT` |
 | `safe-buffer` | `5.1.2` | `MIT` |
@@ -557,7 +557,7 @@
 | `web-streams-polyfill` | `3.3.3` | `MIT` |
 | `web-vitals` | `4.2.4` | `Apache-2.0` |
 | `webidl-conversions` | `3.0.1` | `BSD-2-Clause` |
-| `websocket-driver` | `0.8.3` | `Apache-2.0` |
+| `websocket-driver` | `0.8.2` | `Apache-2.0` |
 | `websocket-extensions` | `0.3.0` | `Apache-2.0` |
 | `whatwg-url` | `5.0.0` | `MIT` |
 | `which-boxed-primitive` | `1.1.1` | `MIT` |
