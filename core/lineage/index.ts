@@ -276,6 +276,7 @@ export function evaluatePreCommitDataQuality(
 
   // Group candidate lines by voucher ref to check DQ-BAL-001 independently before DB triggers.
   const linesByRef = new Map<string, DqCandidateLineInput[]>();
+  const invalidAmountRowNos = new Set<number>();
   for (const line of params.candidateLines) {
     const bucket = linesByRef.get(line.entryRef);
     if (bucket === undefined) linesByRef.set(line.entryRef, [line]);
@@ -287,6 +288,7 @@ export function evaluatePreCommitDataQuality(
       debitDec = money(line.debit);
       creditDec = money(line.credit);
     } catch {
+      invalidAmountRowNos.add(line.rowNo);
       recordFinding(
         makeFinding({
           dqRuleId: 'DQ-COMP-001',
@@ -377,12 +379,11 @@ export function evaluatePreCommitDataQuality(
     let debits = money('0');
     let credits = money('0');
     for (const item of refLines) {
-      try {
-        debits = add(debits, money(item.debit));
-        credits = add(credits, money(item.credit));
-      } catch {
-        // Already flagged above under DQ-COMP-001
+      if (invalidAmountRowNos.has(item.rowNo)) {
+        continue;
       }
+      debits = add(debits, money(item.debit));
+      credits = add(credits, money(item.credit));
     }
     if (!eq(debits, credits)) {
       const first = refLines[0]!;

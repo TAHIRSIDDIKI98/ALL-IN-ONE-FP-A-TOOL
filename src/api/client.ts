@@ -227,6 +227,18 @@ import type {
   LineageUpstreamBatch,
   StatementLineLineageGraph,
 } from '../../shared/lineage.js';
+import {
+  SpreadsheetPullResponseSchema,
+  SpreadsheetPushResponseSchema,
+  type SpreadsheetCellEdit,
+  type SpreadsheetCellRow,
+  type SpreadsheetPeriodLockStatus,
+  type SpreadsheetPullResponse,
+  type SpreadsheetPushRequest,
+  type SpreadsheetPushResponse,
+  type SpreadsheetSource,
+  type SpreadsheetUpdatedCell,
+} from '../../shared/spreadsheets.js';
 export type {
   BoardPackExportFormat,
   ConsolidationEntitySummary,
@@ -239,6 +251,14 @@ export type {
   LineageEdge,
   LineageNode,
   LineageUpstreamBatch,
+  SpreadsheetCellEdit,
+  SpreadsheetCellRow,
+  SpreadsheetPeriodLockStatus,
+  SpreadsheetPullResponse,
+  SpreadsheetPushRequest,
+  SpreadsheetPushResponse,
+  SpreadsheetSource,
+  SpreadsheetUpdatedCell,
   StatementLineLineageGraph,
   EntityOwnershipSummary,
   FxRateSummary,
@@ -731,6 +751,24 @@ export interface ApiClient {
     planId: string,
     request: ApproveLrpRequest,
   ): Promise<LrpStoredPlanSummary>;
+  pullExcelWorkbook(
+    companyId: string,
+    query?: { readonly year?: number | null; readonly scenario?: string | null },
+  ): Promise<SpreadsheetPullResponse>;
+  pushExcelWorkbook(
+    companyId: string,
+    request: SpreadsheetPushRequest,
+    idempotencyKey: string,
+  ): Promise<SpreadsheetPushResponse>;
+  pullSheetsWorkbook(
+    companyId: string,
+    query?: { readonly year?: number | null; readonly scenario?: string | null },
+  ): Promise<SpreadsheetPullResponse>;
+  pushSheetsWorkbook(
+    companyId: string,
+    request: SpreadsheetPushRequest,
+    idempotencyKey: string,
+  ): Promise<SpreadsheetPushResponse>;
 }
 
 export type {
@@ -802,8 +840,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     path: string,
     body?: unknown,
     requireAuth = true,
+    extraHeaders?: Readonly<Record<string, string>>,
   ): Promise<T> {
-    const headers: Record<string, string> = { accept: 'application/json' };
+    const headers: Record<string, string> = { accept: 'application/json', ...extraHeaders };
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (requireAuth) {
       const token = options.getToken();
@@ -1556,6 +1595,78 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
           body,
         ),
       ),
+    pullExcelWorkbook: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.year !== undefined && query.year !== null) {
+        params.set('year', String(query.year));
+      }
+      if (query?.scenario !== undefined && query.scenario !== null && query.scenario.trim().length > 0) {
+        params.set('scenario', query.scenario.trim());
+      }
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return SpreadsheetPullResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/excel/pull${suffix}`,
+        ),
+      );
+    },
+    pushExcelWorkbook: async (companyId, body, idempotencyKey) => {
+      const trimmedKey = idempotencyKey.trim();
+      if (trimmedKey.length === 0) {
+        throw new ApiClientError({
+          code: 'VALIDATION_FAILED',
+          userMessage: 'An Idempotency-Key is required before pushing Excel edits.',
+          httpStatus: 422,
+          details: { issues: ['Idempotency-Key: non-empty string required'] },
+        });
+      }
+      return SpreadsheetPushResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/excel/push`,
+          body,
+          true,
+          { 'idempotency-key': trimmedKey },
+        ),
+      );
+    },
+    pullSheetsWorkbook: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.year !== undefined && query.year !== null) {
+        params.set('year', String(query.year));
+      }
+      if (query?.scenario !== undefined && query.scenario !== null && query.scenario.trim().length > 0) {
+        params.set('scenario', query.scenario.trim());
+      }
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return SpreadsheetPullResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/sheets/pull${suffix}`,
+        ),
+      );
+    },
+    pushSheetsWorkbook: async (companyId, body, idempotencyKey) => {
+      const trimmedKey = idempotencyKey.trim();
+      if (trimmedKey.length === 0) {
+        throw new ApiClientError({
+          code: 'VALIDATION_FAILED',
+          userMessage: 'An Idempotency-Key is required before pushing Google Sheets edits.',
+          httpStatus: 422,
+          details: { issues: ['Idempotency-Key: non-empty string required'] },
+        });
+      }
+      return SpreadsheetPushResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/sheets/push`,
+          body,
+          true,
+          { 'idempotency-key': trimmedKey },
+        ),
+      );
+    },
   };
 }
 

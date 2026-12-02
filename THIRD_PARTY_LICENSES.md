@@ -1,7 +1,7 @@
 # Third-Party Dependency Licenses
 
 > Generated deterministically from `package-lock.json` (`MASTER_PROMPT §12.16 LIC2`).
-> Packages: **574** · Manifest Digest: `db35561d40850bef`
+> Packages: **574** · Manifest Digest: `e449b2dfb2f5e96c`
 
 | Package | Version | License |
 |---|---|---|
@@ -109,7 +109,7 @@
 | `@protobufjs/pool` | `1.1.0` | `BSD-3-Clause` |
 | `@protobufjs/utf8` | `1.1.2` | `BSD-3-Clause` |
 | `@rolldown/pluginutils` | `1.0.0-beta.27` | `MIT` |
-| `@rollup/rollup-linux-x64-gnu` | `4.69.1` | `MIT` |
+| `@rollup/rollup-linux-x64-gnu` | `4.69.2` | `MIT` |
 | `@tailwindcss/node` | `4.3.5` | `MIT` |
 | `@tailwindcss/oxide` | `4.3.5` | `MIT` |
 | `@tailwindcss/oxide-linux-x64-gnu` | `4.3.5` | `MIT` |
@@ -475,7 +475,7 @@
 | `retry` | `0.13.1` | `MIT` |
 | `retry-request` | `7.0.2` | `MIT` |
 | `rimraf` | `2.7.1` | `ISC` |
-| `rollup` | `4.69.1` | `MIT` |
+| `rollup` | `4.69.2` | `MIT` |
 | `router` | `2.3.0` | `MIT` |
 | `safe-array-concat` | `1.1.4` | `MIT` |
 | `safe-buffer` | `5.1.2` | `MIT` |

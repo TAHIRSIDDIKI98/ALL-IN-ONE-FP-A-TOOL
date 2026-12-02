@@ -897,6 +897,56 @@ Gemini Neon populates all 8 parts below for every future feature slice (`WI-####
    - Preserve exact 7 routes, single `<h1>`, `tabular-nums`, zero `.rounded-full` status pills (`TASTE1`), and all 5 states.
    - Extend `src/api/client.test.ts`, `src/planning.test.tsx`, and `src/spine.test.tsx`.
 
+---
+
+### §7.13 · Wave 3 Blueprint — Two-Way Excel Add-in (`WI-0057A` / `B`, `DEC-036`)
+
+#### `WI-0057A` · Excel Two-Way Sync API (`expectedVersion` Concurrency + `Idempotency-Key`)
+1. **Exact Target File Paths & Exports**:
+   - Create `shared/spreadsheets.ts`: Zod schemas & TypeScript contracts (`SpreadsheetSourceSchema`, `SpreadsheetCellRowSchema`, `SpreadsheetPullResponseSchema`, `SpreadsheetCellEditSchema`, `SpreadsheetPushRequestSchema`, `SpreadsheetPushResponseSchema`) plus pure deterministic template builders `buildExcelOfficeManifestXml` and `buildGoogleAppsScriptAdapter`.
+   - Create `fixtures/oracles/spreadsheets/excel_sync_oracle.json`: canonical workbook pull rows, valid two-way cell delta push (`v1 -> v2`), stale `expectedVersion` rejection (`409 MODEL_VERSION_LOCKED`), locked-version rejection (`409 MODEL_VERSION_LOCKED`), and `Idempotency-Key` replay case.
+   - Create `server/db/repositories/spreadsheets.ts`:
+     - `pullSpreadsheetRange(db, { companyId, source, fiscalYear, scenarioName })`: reads company currency/scale, resolves scenario + current `plan_version` (`versionNo`, `lockedAt`, `isEditable`), loads active postable accounts + non-adjustment fiscal periods + current `plan_line` decimal strings (`STORAGE_SCALE` serialized cleanly) and period `lock_status`.
+     - `pushSpreadsheetEdits(tx, { companyId, actorId, source, idempotencyKey, request, occurredAt })`:
+       - Enforces `owner | editor` RBAC (`403 TENANT_FORBIDDEN` for `viewer`/`reviewer`/foreign tenant).
+       - Enforces `Idempotency-Key` deduplication in `job` (`kind = 'sync.run'`, `idempotency_key = 'spreadsheet:' + source + ':' + key`): identical request hash returns the stored `result_ref` JSON verbatim without creating duplicate `plan_version` or `audit_log` rows; mismatched payload on reused key throws `422 VALIDATION_FAILED`.
+       - Rejects locked plan versions (`locked_at !== null` or `scenario.status === 'locked'`) and stale optimistic versions (`request.expectedVersion !== current.versionNo`) atomically with `409 MODEL_VERSION_LOCKED` (and zero writes).
+       - Rejects edits targeting any `hard_closed` fiscal period with `409 PERIOD_LOCKED`.
+       - Validates all decimal money strings strictly via `/core/money#parse`/`serialize` before writing immutable bumped `plan_version` (`versionNo + 1`, cloning unchanged lines and applying pushed cell deltas) and appending SHA-256 `audit_log` (`action: 'spreadsheets.excel_push'`).
+   - Wire `GET /api/companies/:companyId/spreadsheets/excel/pull`, `POST /api/companies/:companyId/spreadsheets/excel/push` (requiring `Idempotency-Key` header), and `GET /api/companies/:companyId/spreadsheets/excel/manifest.xml` in `server/app.ts`.
+   - Extend `server/server.test.ts` (`WI-0057A :: Excel add-in sync API`).
+2. **Contract / Invariants / Negative Cases**:
+   - Stale `expectedVersion` rejected `409 MODEL_VERSION_LOCKED` with current server version details and zero DB mutation.
+   - Missing or blank `Idempotency-Key` header rejected `422 VALIDATION_FAILED`; replaying an `Idempotency-Key` with the same payload returns the identical original response with zero duplicate audit/version rows.
+   - Malformed money string (`"12.345"`, `"NaN"`, `""`) or unknown `accountCode`/`periodCode` rejected `422 VALIDATION_FAILED`.
+
+#### `WI-0057B` · Excel Taskpane Client & Office.js Manifest Bridge (`/model-grid?tab=planning`, `DEC-015`)
+1. **Exact Target File Paths & Exports**:
+   - Update `src/api/client.ts`: add `pullExcelWorkbook(companyId, query)` and `pushExcelWorkbook(companyId, request, idempotencyKey)` validated cleanly via `SpreadsheetPullResponse` / `SpreadsheetPushResponse`.
+   - Create `src/components/SpreadsheetAddinPanel.tsx` mounted inside `ModelGridPage.tsx` (`?tab=planning`, preserving exact 7 routes and single `<h1>`, `DEC-015`): displays canonical `(accountCode, periodCode)` workbook bridge, version lock status (`tabular-nums`, zero `.rounded-full` pills `TASTE1`), raw string edit inputs (zero client money arithmetic), stale `409` conflict banner with **"Reload Latest Version"** diff/recovery flow, Office.js `manifest.xml` download/copy panel, and all 5 UI states (`loading`, `empty`, `error`, `partial`, `populated`).
+   - Extend `src/api/client.test.ts` and `src/planning.test.tsx`.
+
+---
+
+### §7.14 · Wave 3 Blueprint — Two-Way Google Sheets Add-on (`WI-0058A` / `B`, `DEC-037`)
+
+#### `WI-0058A` · Google Sheets Two-Way Sync API (Plan & Period Locks + Idempotency)
+1. **Exact Target File Paths & Exports**:
+   - Create `fixtures/oracles/spreadsheets/sheets_sync_oracle.json`: canonical Sheets pull payload, valid cell delta push (`v1 -> v2`), locked `plan_version` rejection (`409 MODEL_VERSION_LOCKED`), `hard_closed` fiscal period rejection (`409 PERIOD_LOCKED`), and `Idempotency-Key` replay case.
+   - Reuse `/shared/spreadsheets.ts` and `/server/db/repositories/spreadsheets.ts` (`source: 'sheets'`) with `action: 'spreadsheets.sheets_push'` audit logging and full `409 MODEL_VERSION_LOCKED` + `409 PERIOD_LOCKED` enforcement.
+   - Wire `GET /api/companies/:companyId/spreadsheets/sheets/pull` and `POST /api/companies/:companyId/spreadsheets/sheets/push` in `server/app.ts`.
+   - Extend `server/server.test.ts` (`WI-0058A :: Google Sheets add-on sync API`).
+2. **Contract / Invariants / Negative Cases**:
+   - Any write to a locked `plan_version` or stale `expectedVersion` returns `409 MODEL_VERSION_LOCKED`; any write to a `hard_closed` fiscal period returns `409 PERIOD_LOCKED` with zero `plan_version` or `plan_line` mutations.
+   - Idempotent `Idempotency-Key` replay returns the exact original response; viewer/intruder returns `403 TENANT_FORBIDDEN`; unauthenticated returns `401 SESSION_REQUIRED`.
+
+#### `WI-0058B` · Google Sheets Sidebar Client & Apps Script Adapter (`/model-grid?tab=planning`, `DEC-015`)
+1. **Exact Target File Paths & Exports**:
+   - Update `src/api/client.ts`: add `pullSheetsWorkbook(companyId, query)` and `pushSheetsWorkbook(companyId, request, idempotencyKey)`.
+   - Extend `src/components/SpreadsheetAddinPanel.tsx` with Google Sheets sidebar mode showing canonical keys, hard-closed period read-only guards, conflict/lock diff & reload UX, generated Google Apps Script (`Code.gs` via `buildGoogleAppsScriptAdapter` from `shared/spreadsheets.ts`) copy/export snippet calling `/spreadsheets/sheets/{pull,push}` with `Idempotency-Key`, zero client math, and all 5 UI states.
+   - Extend `src/api/client.test.ts` and `src/planning.test.tsx`.
+
+
 
 
 

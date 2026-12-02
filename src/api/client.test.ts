@@ -3186,8 +3186,289 @@ describe('WI-0019 browser API client (relative URLs, typed errors, string money)
       forbiddenClient.getStatementLineLineage(companyId, 'pl.revenue.product'),
     ).rejects.toMatchObject({ code: 'TENANT_FORBIDDEN', httpStatus: 403 });
   });
+
+  it('WI-0057B: pulls Excel workbook canonical cells, forwards Idempotency-Key header on push, and surfaces 409 MODEL_VERSION_LOCKED', async () => {
+    const companyId = '11111111-1111-4111-8111-111111111111';
+    const scenarioId = '22222222-2222-4222-8222-222222222222';
+    const planVersionId = '33333333-3333-4333-8333-333333333333';
+    const auditEntryId = '44444444-4444-4444-8444-444444444444';
+
+    const pullBody = {
+      companyId,
+      source: 'excel' as const,
+      fiscalYear: 2026,
+      baseCurrency: 'USD',
+      currencyScale: 2 as const,
+      scenarioId,
+      scenarioName: 'Excel Plan 2026',
+      scenarioKind: 'forecast' as const,
+      scenarioStatus: 'draft' as const,
+      planVersionId,
+      versionNo: 1,
+      lockedAt: null,
+      isEditable: true,
+      availableScenarios: ['Excel Plan 2026'],
+      periods: ['P01', 'P02'],
+      cells: [
+        {
+          canonicalKey: '4000::P01',
+          accountCode: '4000',
+          accountName: 'Product Revenue',
+          statementLineKey: 'pl.revenue.product',
+          periodCode: 'P01',
+          periodLockStatus: 'open' as const,
+          amount: '10000.00',
+          readOnly: false,
+        },
+      ],
+    };
+
+    const pushBody = {
+      companyId,
+      source: 'excel' as const,
+      fiscalYear: 2026,
+      scenarioId,
+      scenarioName: 'Excel Plan 2026',
+      previousVersionNo: 1,
+      planVersionId: '55555555-5555-4555-8555-555555555555',
+      versionNo: 2,
+      appliedCount: 1,
+      updatedCells: [
+        {
+          canonicalKey: '4000::P01',
+          accountCode: '4000',
+          periodCode: 'P01',
+          previousAmount: '10000.00',
+          newAmount: '11250.50',
+        },
+      ],
+      auditEntryId,
+      idempotencyKey: 'excel-v1-abc',
+    };
+
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (req.method === 'GET') {
+        return { status: 200, body: pullBody };
+      }
+      return { status: 200, body: pushBody };
+    });
+
+    const client = createApiClient({ getToken: () => 'token-123', fetchImpl });
+    const pulled = await client.pullExcelWorkbook(companyId, {
+      year: 2026,
+      scenario: 'Excel Plan 2026',
+    });
+    expect(calls[0]?.url).toBe(
+      `/api/companies/${companyId}/spreadsheets/excel/pull?year=2026&scenario=Excel+Plan+2026`,
+    );
+    expect(pulled.cells[0]?.canonicalKey).toBe('4000::P01');
+    expect(pulled.cells[0]?.amount).toBe('10000.00');
+
+    await expect(
+      client.pushExcelWorkbook(
+        companyId,
+        {
+          fiscalYear: 2026,
+          scenarioName: 'Excel Plan 2026',
+          expectedVersion: 1,
+          edits: [{ accountCode: '4000', periodCode: 'P01', amount: '11250.50' }],
+        },
+        '   ',
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED', httpStatus: 422 });
+    expect(calls).toHaveLength(1);
+
+    const pushed = await client.pushExcelWorkbook(
+      companyId,
+      {
+        fiscalYear: 2026,
+        scenarioName: 'Excel Plan 2026',
+        expectedVersion: 1,
+        edits: [{ accountCode: '4000', periodCode: 'P01', amount: '11250.50' }],
+      },
+      'excel-v1-abc',
+    );
+    expect(calls[1]?.method).toBe('POST');
+    expect(calls[1]?.url).toBe(`/api/companies/${companyId}/spreadsheets/excel/push`);
+    expect(calls[1]?.headers['idempotency-key']).toBe('excel-v1-abc');
+    expect(pushed.versionNo).toBe(2);
+    expect(pushed.updatedCells[0]?.newAmount).toBe('11250.50');
+
+    const { fetchImpl: conflictFetch } = fakeFetch(() => ({
+      status: 409,
+      body: {
+        error: {
+          code: 'MODEL_VERSION_LOCKED',
+          userMessage: 'Version v1 is stale; current server version is v2.',
+          details: { serverVersionNo: 2 },
+        },
+      },
+    }));
+    const conflictClient = createApiClient({ getToken: () => 'token-123', fetchImpl: conflictFetch });
+    await expect(
+      conflictClient.pushExcelWorkbook(
+        companyId,
+        {
+          fiscalYear: 2026,
+          scenarioName: 'Excel Plan 2026',
+          expectedVersion: 1,
+          edits: [{ accountCode: '4000', periodCode: 'P01', amount: '999.00' }],
+        },
+        'excel-stale-002',
+      ),
+    ).rejects.toMatchObject({
+      code: 'MODEL_VERSION_LOCKED',
+      httpStatus: 409,
+      details: { serverVersionNo: 2 },
+    });
+  });
+
+  it('WI-0058B: pulls Google Sheets workbook, pushes edits with Idempotency-Key, and surfaces 409 PERIOD_LOCKED', async () => {
+    const companyId = '11111111-1111-4111-8111-111111111111';
+    const scenarioId = '22222222-2222-4222-8222-222222222222';
+    const planVersionId = '33333333-3333-4333-8333-333333333333';
+    const auditEntryId = '66666666-6666-4666-8666-666666666666';
+
+    const pullBody = {
+      companyId,
+      source: 'sheets' as const,
+      fiscalYear: 2026,
+      baseCurrency: 'USD',
+      currencyScale: 2 as const,
+      scenarioId,
+      scenarioName: 'Sheets Plan 2026',
+      scenarioKind: 'forecast' as const,
+      scenarioStatus: 'draft' as const,
+      planVersionId,
+      versionNo: 1,
+      lockedAt: null,
+      isEditable: true,
+      availableScenarios: ['Sheets Plan 2026'],
+      periods: ['P01', 'P02'],
+      cells: [
+        {
+          canonicalKey: '4000::P01',
+          accountCode: '4000',
+          accountName: 'Product Revenue',
+          statementLineKey: 'pl.revenue.product',
+          periodCode: 'P01',
+          periodLockStatus: 'open' as const,
+          amount: '15000.00',
+          readOnly: false,
+        },
+        {
+          canonicalKey: '4000::P02',
+          accountCode: '4000',
+          accountName: 'Product Revenue',
+          statementLineKey: 'pl.revenue.product',
+          periodCode: 'P02',
+          periodLockStatus: 'hard_closed' as const,
+          amount: '16000.00',
+          readOnly: true,
+        },
+      ],
+    };
+
+    const pushBody = {
+      companyId,
+      source: 'sheets' as const,
+      fiscalYear: 2026,
+      scenarioId,
+      scenarioName: 'Sheets Plan 2026',
+      previousVersionNo: 1,
+      planVersionId: '77777777-7777-4777-8777-777777777777',
+      versionNo: 2,
+      appliedCount: 1,
+      updatedCells: [
+        {
+          canonicalKey: '4000::P01',
+          accountCode: '4000',
+          periodCode: 'P01',
+          previousAmount: '15000.00',
+          newAmount: '17500.25',
+        },
+      ],
+      auditEntryId,
+      idempotencyKey: 'sheets-v1-xyz',
+    };
+
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (req.method === 'GET') {
+        return { status: 200, body: pullBody };
+      }
+      return { status: 200, body: pushBody };
+    });
+
+    const client = createApiClient({ getToken: () => 'token-123', fetchImpl });
+    const pulled = await client.pullSheetsWorkbook(companyId, {
+      year: 2026,
+      scenario: 'Sheets Plan 2026',
+    });
+    expect(calls[0]?.url).toBe(
+      `/api/companies/${companyId}/spreadsheets/sheets/pull?year=2026&scenario=Sheets+Plan+2026`,
+    );
+    expect(pulled.source).toBe('sheets');
+    expect(pulled.cells[1]?.readOnly).toBe(true);
+    expect(pulled.cells[1]?.periodLockStatus).toBe('hard_closed');
+
+    await expect(
+      client.pushSheetsWorkbook(
+        companyId,
+        {
+          fiscalYear: 2026,
+          scenarioName: 'Sheets Plan 2026',
+          expectedVersion: 1,
+          edits: [{ accountCode: '4000', periodCode: 'P01', amount: '17500.25' }],
+        },
+        '  ',
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED', httpStatus: 422 });
+    expect(calls).toHaveLength(1);
+
+    const pushed = await client.pushSheetsWorkbook(
+      companyId,
+      {
+        fiscalYear: 2026,
+        scenarioName: 'Sheets Plan 2026',
+        expectedVersion: 1,
+        edits: [{ accountCode: '4000', periodCode: 'P01', amount: '17500.25' }],
+      },
+      'sheets-v1-xyz',
+    );
+    expect(calls[1]?.method).toBe('POST');
+    expect(calls[1]?.url).toBe(`/api/companies/${companyId}/spreadsheets/sheets/push`);
+    expect(calls[1]?.headers['idempotency-key']).toBe('sheets-v1-xyz');
+    expect(pushed.source).toBe('sheets');
+    expect(pushed.versionNo).toBe(2);
+    expect(pushed.updatedCells[0]?.newAmount).toBe('17500.25');
+
+    const { fetchImpl: lockedFetch } = fakeFetch(() => ({
+      status: 409,
+      body: {
+        error: {
+          code: 'PERIOD_LOCKED',
+          userMessage: 'Period P02 is hard_closed and refuses spreadsheet edits.',
+          details: { periodCode: 'P02', accountCode: '4000' },
+        },
+      },
+    }));
+    const lockedClient = createApiClient({ getToken: () => 'token-123', fetchImpl: lockedFetch });
+    await expect(
+      lockedClient.pushSheetsWorkbook(
+        companyId,
+        {
+          fiscalYear: 2026,
+          scenarioName: 'Sheets Plan 2026',
+          expectedVersion: 2,
+          edits: [{ accountCode: '4000', periodCode: 'P02', amount: '19000.00' }],
+        },
+        'sheets-locked-003',
+      ),
+    ).rejects.toMatchObject({
+      code: 'PERIOD_LOCKED',
+      httpStatus: 409,
+      details: { periodCode: 'P02' },
+    });
+  });
 });
-
-
-
 

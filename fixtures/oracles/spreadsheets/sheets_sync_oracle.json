@@ -1,0 +1,46 @@
+{
+  "oracle": "WI-0058 Google Sheets Two-Way Add-on Sync Oracle",
+  "specRef": "SPEC §7.14 (DEC-037)",
+  "scenarioName": "Sheets Plan 2026",
+  "fiscalYear": 2026,
+  "baseCurrency": "USD",
+  "initialVersionNo": 1,
+  "initialCells": [
+    { "accountCode": "4000", "periodCode": "P01", "amount": "15000.00" },
+    { "accountCode": "4000", "periodCode": "P02", "amount": "18000.00" },
+    { "accountCode": "5000", "periodCode": "P01", "amount": "6000.00" }
+  ],
+  "validPush": {
+    "idempotencyKey": "sheets-oracle-push-001",
+    "expectedVersion": 1,
+    "edits": [
+      { "accountCode": "4000", "periodCode": "P01", "amount": "16500.25" },
+      { "accountCode": "5000", "periodCode": "P01", "amount": "5800.00" }
+    ],
+    "expectedNewVersionNo": 2,
+    "expectedCellsAfter": [
+      { "accountCode": "4000", "periodCode": "P01", "amount": "16500.25" },
+      { "accountCode": "4000", "periodCode": "P02", "amount": "18000.00" },
+      { "accountCode": "5000", "periodCode": "P01", "amount": "5800.00" }
+    ]
+  },
+  "hardClosedPeriodPush": {
+    "idempotencyKey": "sheets-oracle-period-locked-002",
+    "lockedPeriodCode": "P02",
+    "expectedVersion": 2,
+    "edits": [
+      { "accountCode": "4000", "periodCode": "P02", "amount": "22000.00" }
+    ],
+    "expectedHttpStatus": 409,
+    "expectedErrorCode": "PERIOD_LOCKED"
+  },
+  "lockedPlanVersionPush": {
+    "idempotencyKey": "sheets-oracle-plan-locked-003",
+    "expectedVersion": 2,
+    "edits": [
+      { "accountCode": "4000", "periodCode": "P01", "amount": "17000.00" }
+    ],
+    "expectedHttpStatus": 409,
+    "expectedErrorCode": "MODEL_VERSION_LOCKED"
+  }
+}

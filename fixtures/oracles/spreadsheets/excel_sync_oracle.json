@@ -1,0 +1,36 @@
+{
+  "oracle": "WI-0057 Excel Two-Way Add-in Sync Oracle",
+  "specRef": "SPEC §7.13 (DEC-036)",
+  "scenarioName": "Excel Plan 2026",
+  "fiscalYear": 2026,
+  "baseCurrency": "USD",
+  "initialVersionNo": 1,
+  "initialCells": [
+    { "accountCode": "4000", "periodCode": "P01", "amount": "10000.00" },
+    { "accountCode": "4000", "periodCode": "P02", "amount": "12000.00" },
+    { "accountCode": "5000", "periodCode": "P01", "amount": "3500.00" }
+  ],
+  "validPush": {
+    "idempotencyKey": "excel-oracle-push-001",
+    "expectedVersion": 1,
+    "edits": [
+      { "accountCode": "4000", "periodCode": "P01", "amount": "11250.50" },
+      { "accountCode": "5000", "periodCode": "P01", "amount": "3200.00" }
+    ],
+    "expectedNewVersionNo": 2,
+    "expectedCellsAfter": [
+      { "accountCode": "4000", "periodCode": "P01", "amount": "11250.50" },
+      { "accountCode": "4000", "periodCode": "P02", "amount": "12000.00" },
+      { "accountCode": "5000", "periodCode": "P01", "amount": "3200.00" }
+    ]
+  },
+  "staleConflictPush": {
+    "idempotencyKey": "excel-oracle-stale-002",
+    "expectedVersion": 1,
+    "edits": [
+      { "accountCode": "4000", "periodCode": "P02", "amount": "99999.00" }
+    ],
+    "expectedHttpStatus": 409,
+    "expectedErrorCode": "MODEL_VERSION_LOCKED"
+  }
+}

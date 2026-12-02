@@ -1,8 +1,8 @@
 {
   "generator": "scripts/generate-docs.mjs",
-  "specSha256": "9c1f282d1c3d28821a55bd0c5665a23f3a27138de43a2abd1f9067539ddb6092",
+  "specSha256": "23b272bc4fe907052ced5b23a76ea8b2351c43266a490e22baaded1e0b328247",
   "topLevelCount": 7,
-  "subsectionCount": 49,
+  "subsectionCount": 51,
   "sections": [
     {
       "title": "1. Repository & Stack Specification (M0 — Gates S1–S8)",
@@ -338,11 +338,23 @@
       "title": "§7.12 · Wave 3 Blueprint — Data Lineage & Pre-Commit Pipeline Quality Rules (`WI-0056A` / `B` / `C`, `DEC-035`)",
       "slug": "7-12-wave-3-blueprint-data-lineage-pre-commit-pipeline-quality-rules-wi-0056a-b-c-dec-035",
       "lineNo": 873,
-      "sha256": "ef8b64052d2c1daf7e3a9a73ce81220bd777c129cc25d1bf7190bcbf9040309b"
+      "sha256": "a7015b6bceff4ccd1863f92a5c98855a1a058905a9af40645322bec7df437e4e"
+    },
+    {
+      "title": "§7.13 · Wave 3 Blueprint — Two-Way Excel Add-in (`WI-0057A` / `B`, `DEC-036`)",
+      "slug": "7-13-wave-3-blueprint-two-way-excel-add-in-wi-0057a-b-dec-036",
+      "lineNo": 902,
+      "sha256": "7ffbca498ec974a16e70c192cfead07d62fd79946779173c339303292137752b"
+    },
+    {
+      "title": "§7.14 · Wave 3 Blueprint — Two-Way Google Sheets Add-on (`WI-0058A` / `B`, `DEC-037`)",
+      "slug": "7-14-wave-3-blueprint-two-way-google-sheets-add-on-wi-0058a-b-dec-037",
+      "lineNo": 931,
+      "sha256": "c089e71b8fe2f01c32446b2632aaaa0e8e96a2372a6ca67c856f0f3d8b6728f7"
     }
   ],
   "artifacts": {
-    "README.md": "27d35cadf615848d4f844d4b28781a36c2073a93047476dc909e050f2d56241b",
-    "reference.md": "abdf26e791e8d22780e56597c9375b7dc3b5f078c8c69fbc27a51dbbdfed562b"
+    "README.md": "22f2fad223394b8caf0c7f59ed7638b1984b7524f69e5dd6801aa092ef1401e2",
+    "reference.md": "1106253e89c3dc25d4ba43b144b07f4e77c2e5920c4e0e3b8d19411ce0894d86"
   }
 }
