@@ -184,6 +184,18 @@ import {
   type LrpYearAssumptionInput,
   type SaveLrpRequest,
 } from '../../shared/lrp.js';
+import {
+  SpreadsheetPullResponseSchema,
+  SpreadsheetPushResponseSchema,
+  type SpreadsheetCellEdit,
+  type SpreadsheetCellRow,
+  type SpreadsheetPeriodLockStatus,
+  type SpreadsheetPullResponse,
+  type SpreadsheetPushRequest,
+  type SpreadsheetPushResponse,
+  type SpreadsheetSource,
+  type SpreadsheetUpdatedCell,
+} from '../../shared/spreadsheets.js';
 import type {
   ConsolidationEntitySummary,
   ConsolidationRunSummary,
@@ -731,6 +743,24 @@ export interface ApiClient {
     planId: string,
     request: ApproveLrpRequest,
   ): Promise<LrpStoredPlanSummary>;
+  pullExcelWorkbook(
+    companyId: string,
+    query?: { readonly year?: number | null; readonly scenario?: string | null },
+  ): Promise<SpreadsheetPullResponse>;
+  pushExcelWorkbook(
+    companyId: string,
+    request: SpreadsheetPushRequest,
+    idempotencyKey: string,
+  ): Promise<SpreadsheetPushResponse>;
+  pullSheetsWorkbook(
+    companyId: string,
+    query?: { readonly year?: number | null; readonly scenario?: string | null },
+  ): Promise<SpreadsheetPullResponse>;
+  pushSheetsWorkbook(
+    companyId: string,
+    request: SpreadsheetPushRequest,
+    idempotencyKey: string,
+  ): Promise<SpreadsheetPushResponse>;
 }
 
 export type {
@@ -770,6 +800,14 @@ export type {
   SaveProfitabilityRulesRequest,
   SaveSaasCohortsRequest,
   SaveSalesQuotasRequest,
+  SpreadsheetCellEdit,
+  SpreadsheetCellRow,
+  SpreadsheetPeriodLockStatus,
+  SpreadsheetPullResponse,
+  SpreadsheetPushRequest,
+  SpreadsheetPushResponse,
+  SpreadsheetSource,
+  SpreadsheetUpdatedCell,
 };
 
 function boardPackQuery(period: string, fiscalYear?: number | null): string {
@@ -802,8 +840,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     path: string,
     body?: unknown,
     requireAuth = true,
+    extraHeaders?: Record<string, string>,
   ): Promise<T> {
-    const headers: Record<string, string> = { accept: 'application/json' };
+    const headers: Record<string, string> = { accept: 'application/json', ...(extraHeaders ?? {}) };
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (requireAuth) {
       const token = options.getToken();
@@ -1554,6 +1593,54 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
           'POST',
           `/api/companies/${encodeURIComponent(companyId)}/planning/lrp/${encodeURIComponent(planId)}/approve`,
           body,
+        ),
+      ),
+    pullExcelWorkbook: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.year !== undefined && query.year !== null) params.set('year', String(query.year));
+      if (query?.scenario !== undefined && query.scenario !== null && query.scenario.trim().length > 0) {
+        params.set('scenario', query.scenario.trim());
+      }
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return SpreadsheetPullResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/excel/pull${suffix}`,
+        ),
+      );
+    },
+    pushExcelWorkbook: async (companyId, body, idempotencyKey) =>
+      SpreadsheetPushResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/excel/push`,
+          body,
+          true,
+          { 'Idempotency-Key': idempotencyKey },
+        ),
+      ),
+    pullSheetsWorkbook: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.year !== undefined && query.year !== null) params.set('year', String(query.year));
+      if (query?.scenario !== undefined && query.scenario !== null && query.scenario.trim().length > 0) {
+        params.set('scenario', query.scenario.trim());
+      }
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return SpreadsheetPullResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/sheets/pull${suffix}`,
+        ),
+      );
+    },
+    pushSheetsWorkbook: async (companyId, body, idempotencyKey) =>
+      SpreadsheetPushResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/sheets/push`,
+          body,
+          true,
+          { 'Idempotency-Key': idempotencyKey },
         ),
       ),
   };

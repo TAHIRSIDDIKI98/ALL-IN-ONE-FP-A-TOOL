@@ -1,8 +1,8 @@
 {
   "generator": "scripts/generate-docs.mjs",
-  "specSha256": "9c1f282d1c3d28821a55bd0c5665a23f3a27138de43a2abd1f9067539ddb6092",
+  "specSha256": "39f6602d2bdc04e9fb6c258596e68626acf8bb801a0539b7defe1018db807a92",
   "topLevelCount": 7,
-  "subsectionCount": 49,
+  "subsectionCount": 51,
   "sections": [
     {
       "title": "1. Repository & Stack Specification (M0 — Gates S1–S8)",
@@ -338,11 +338,23 @@
       "title": "§7.12 · Wave 3 Blueprint — Data Lineage & Pre-Commit Pipeline Quality Rules (`WI-0056A` / `B` / `C`, `DEC-035`)",
       "slug": "7-12-wave-3-blueprint-data-lineage-pre-commit-pipeline-quality-rules-wi-0056a-b-c-dec-035",
       "lineNo": 873,
-      "sha256": "ef8b64052d2c1daf7e3a9a73ce81220bd777c129cc25d1bf7190bcbf9040309b"
+      "sha256": "a7015b6bceff4ccd1863f92a5c98855a1a058905a9af40645322bec7df437e4e"
+    },
+    {
+      "title": "§7.13 · Wave 3 Blueprint — Excel Two-Way Add-in API & Office.js Taskpane Bridge (`WI-0057A` / `B`, `DEC-036`)",
+      "slug": "7-13-wave-3-blueprint-excel-two-way-add-in-api-office-js-taskpane-bridge-wi-0057a-b-dec-036",
+      "lineNo": 902,
+      "sha256": "4b369ea37fe7b7648e7e159960b3c5280ceb1314b73ff13e6a88bbd09da1101b"
+    },
+    {
+      "title": "§7.14 · Wave 3 Blueprint — Google Sheets Two-Way Add-on API & Apps Script Sidebar (`WI-0058A` / `B`, `DEC-037`)",
+      "slug": "7-14-wave-3-blueprint-google-sheets-two-way-add-on-api-apps-script-sidebar-wi-0058a-b-dec-037",
+      "lineNo": 921,
+      "sha256": "934905da7aa97b73e6e00dab7a976ce8cc81734110b033778e63ed0523b0eb40"
     }
   ],
   "artifacts": {
-    "README.md": "27d35cadf615848d4f844d4b28781a36c2073a93047476dc909e050f2d56241b",
-    "reference.md": "abdf26e791e8d22780e56597c9375b7dc3b5f078c8c69fbc27a51dbbdfed562b"
+    "README.md": "8d859184639543e13b7ab3c4d6ac7a8478bab1438747547ef0e987b4a15584ae",
+    "reference.md": "44109412a9647a3f5acd2534e8f0b067489bc0260775915758efa430359c13d2"
   }
 }

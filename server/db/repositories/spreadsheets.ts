@@ -339,7 +339,8 @@ export async function pushSpreadsheetEdits(
         AND pv.scenario_id = s.id
         AND pv.is_current = true
       WHERE s.company_id = $1 AND s.name = $2
-      LIMIT 1`,
+      LIMIT 1
+      FOR UPDATE OF s`,
     [params.companyId, params.request.scenarioName],
   );
   const sv = svRes.rows[0];

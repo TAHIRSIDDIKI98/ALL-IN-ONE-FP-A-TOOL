@@ -183,6 +183,13 @@ import {
   upsertLongRangePlan,
 } from './db/repositories/lrp.js';
 import {
+  SpreadsheetPullResponseSchema,
+  SpreadsheetPushRequestSchema,
+  SpreadsheetPushResponseSchema,
+  type SpreadsheetSource,
+} from '../shared/spreadsheets.js';
+import { pullSpreadsheetRange, pushSpreadsheetEdits } from './db/repositories/spreadsheets.js';
+import {
   ApplyIndustryPackResponseSchema,
   IndustryPackCatalogResponseSchema,
   IndustryPackKeySchema,
@@ -2554,6 +2561,69 @@ export function createSpineApp(context: SpineContext) {
       }
     },
   );
+
+  /**
+   * M3 Two-Way Spreadsheet Bridges: Excel Add-in (`WI-0057A`, `DEC-036`) & Google Sheets Add-on
+   * (`WI-0058A`, `DEC-037`). Optimistic concurrency (`expectedVersion`), hard-closed `PERIOD_LOCKED`,
+   * durable `Idempotency-Key` replay, and chained audit log.
+   */
+  for (const spreadsheetSource of ['excel', 'sheets'] as const satisfies readonly SpreadsheetSource[]) {
+    app.get(
+      `/api/companies/:companyId/spreadsheets/${spreadsheetSource}/pull`,
+      requireAuth,
+      async (req: Request, res: Response, next: NextFunction) => {
+        try {
+          const { companyId } = await requireCompanyActor(req);
+          const fiscalYear = readFiscalYearQuery(req.query['year']);
+          const rawScenario = req.query['scenario'];
+          if (rawScenario !== undefined && typeof rawScenario !== 'string') {
+            throw new AppError('VALIDATION_FAILED', {
+              userMessage: 'The scenario query parameter must be a single scenario name.',
+              details: { issues: ['scenario: expected a string'] },
+            });
+          }
+          const cleanScenario =
+            typeof rawScenario === 'string' && rawScenario.trim().length > 0
+              ? rawScenario.trim()
+              : null;
+          const payload = await pullSpreadsheetRange(db, {
+            companyId,
+            source: spreadsheetSource,
+            fiscalYear,
+            scenarioName: cleanScenario,
+          });
+          res.status(200).json(SpreadsheetPullResponseSchema.parse(payload));
+        } catch (error) {
+          next(error);
+        }
+      },
+    );
+
+    app.post(
+      `/api/companies/:companyId/spreadsheets/${spreadsheetSource}/push`,
+      requireAuth,
+      async (req: Request, res: Response, next: NextFunction) => {
+        try {
+          const { companyId, userId } = await requireCompanyActor(req);
+          const idempotencyKey = req.header('idempotency-key') ?? '';
+          const body = parseBody(SpreadsheetPushRequestSchema, req.body);
+          const result = await db.transaction((tx) =>
+            pushSpreadsheetEdits(tx, {
+              companyId,
+              actorId: userId,
+              source: spreadsheetSource,
+              idempotencyKey,
+              request: body,
+              occurredAt: new Date().toISOString(),
+            }),
+          );
+          res.status(200).json(SpreadsheetPushResponseSchema.parse(result));
+        } catch (error) {
+          next(error);
+        }
+      },
+    );
+  }
 
   function toIso(val: unknown): string | null {
     if (val === null || val === undefined) return null;

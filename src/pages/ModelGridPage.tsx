@@ -48,6 +48,7 @@ import { CloseManagementPanel } from '../components/CloseManagementPanel.js';
 import { ExceptionsInboxPanel } from '../components/ExceptionsInboxPanel.js';
 import { LongRangePlanPanel } from '../components/LongRangePlanPanel.js';
 import { SalesPlanningPanel } from '../components/SalesPlanningPanel.js';
+import { SpreadsheetAddinPanel } from '../components/SpreadsheetAddinPanel.js';
 import {
   buildDriverDefinitions,
   buildWorkforcePositionsPayload,
@@ -1297,6 +1298,22 @@ export function PlanningView(props: {
     />
   );
 
+  const spreadsheetPanel = (
+    <SpreadsheetAddinPanel
+      companyId={props.companyId}
+      authToken={props.authToken}
+      fiscalYear={props.fiscalYear}
+      {...(props.forcedState !== undefined ? { forcedState: props.forcedState } : {})}
+      onSynced={() => {
+        setScenarioReload((k) => k + 1);
+        setForecastReload((k) => k + 1);
+        setComparisonReload((k) => k + 1);
+        setWorkflowReload((k) => k + 1);
+      }}
+      onOpenImport={() => onNavigate('/import')}
+    />
+  );
+
   if (scenarios === null || scenarios.length === 0) {
     return (
       <div className="space-y-6">
@@ -1309,6 +1326,7 @@ export function PlanningView(props: {
         {workforcePanel}
         {salesPanel}
         {lrpPanel}
+        {spreadsheetPanel}
         {workflowPanel}
       </div>
     );
@@ -1474,6 +1492,8 @@ export function PlanningView(props: {
       {salesPanel}
 
       {lrpPanel}
+
+      {spreadsheetPanel}
 
       {workflowPanel}
     </div>

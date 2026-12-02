@@ -16,6 +16,11 @@ import type { SaasWorkspaceResponse } from '../shared/saas.js';
 import type { ProfitabilityReport, ProfitabilityWorkspaceResponse } from '../shared/profitability.js';
 import type { LrpWorkspaceResponse } from '../shared/lrp.js';
 import type { StatementLineLineageGraph } from '../shared/lineage.js';
+import {
+  buildExcelOfficeManifestXml,
+  buildGoogleAppsScriptAdapter,
+  type SpreadsheetPullResponse,
+} from '../shared/spreadsheets.js';
 import type {
   AccountDrilldownPayload,
   ChartAccountPayload,
@@ -31,6 +36,7 @@ import { AiIntelligencePanel } from './components/AiIntelligencePanel.js';
 import { CapexPanel } from './components/CapexPanel.js';
 import { TreasuryPanel } from './components/TreasuryPanel.js';
 import { SalesPlanningPanel } from './components/SalesPlanningPanel.js';
+import { SpreadsheetAddinPanel } from './components/SpreadsheetAddinPanel.js';
 import StatementsPage from './pages/StatementsPage.js';
 import { FluxPvmPanel } from './components/FluxPvmPanel.js';
 import {
@@ -3138,6 +3144,157 @@ describe('M2 Flux Waterfall & PVM Bridge view inside StatementsPage (WI-0036)', 
     expect(drillMismatchHtml).toContain('#DRILL — the contributing rows do not tie back to the grid row');
     expect(drillMismatchHtml).toContain('sha256 a1b2c3d4e5f6…');
   });
+
+  it('WI-0057B & WI-0058B: renders Excel Office.js Taskpane & Google Sheets Sidebar bridges across all states, conflict diffs, and adapter artifacts', () => {
+    const scenarioId = '22222222-2222-4222-8222-222222222222';
+    const planVersionId = '33333333-3333-4333-8333-333333333333';
+
+    const loadingHtml = renderToStaticMarkup(
+      createElement(SpreadsheetAddinPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        forcedState: 'loading',
+      }),
+    );
+    expect(loadingHtml).toContain('aria-busy="true"');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(SpreadsheetAddinPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        forcedState: 'error',
+      }),
+    );
+    expect(errorHtml).toContain('role="alert"');
+    expect(errorHtml).toContain('SPREADSHEET_BRIDGE_UNAVAILABLE');
+
+    const emptyHtml = renderToStaticMarkup(
+      createElement(SpreadsheetAddinPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        forcedState: 'empty',
+        onOpenImport: noop,
+      }),
+    );
+    expect(emptyHtml).toContain('No editable planning scenario workbook is ready');
+    expect(emptyHtml).toContain('Import a Budget in Import Wizard');
+
+    const excelWorkbook: SpreadsheetPullResponse = {
+      companyId: COMPANY_ID,
+      source: 'excel',
+      fiscalYear: 2026,
+      baseCurrency: 'USD',
+      currencyScale: 2,
+      scenarioId,
+      scenarioName: 'Excel Plan 2026',
+      scenarioKind: 'budget',
+      scenarioStatus: 'draft',
+      planVersionId,
+      versionNo: 2,
+      lockedAt: null,
+      isEditable: true,
+      availableScenarios: ['Excel Plan 2026'],
+      periods: ['P01', 'P02'],
+      cells: [
+        {
+          canonicalKey: '4000::P01',
+          accountCode: '4000',
+          accountName: 'Product Revenue',
+          statementLineKey: 'pl.revenue.product',
+          periodCode: 'P01',
+          periodLockStatus: 'open',
+          amount: '11250.50',
+          readOnly: false,
+        },
+        {
+          canonicalKey: '4000::P02',
+          accountCode: '4000',
+          accountName: 'Product Revenue',
+          statementLineKey: 'pl.revenue.product',
+          periodCode: 'P02',
+          periodLockStatus: 'hard_closed',
+          amount: '12000.00',
+          readOnly: true,
+        },
+      ],
+    };
+
+    const excelPopulatedHtml = renderToStaticMarkup(
+      createElement(SpreadsheetAddinPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        initialMode: 'excel',
+        initialWorkbook: excelWorkbook,
+        initialConflict: {
+          code: 'MODEL_VERSION_LOCKED',
+          message: 'Stale version 1; server is now v2.',
+          localVersionNo: 1,
+          serverVersionNo: 2,
+        },
+      }),
+    );
+    expect(excelPopulatedHtml).toContain('Excel Two-Way Add-in &amp; Office.js Bridge');
+    expect(excelPopulatedHtml).toContain('4000::P01');
+    expect(excelPopulatedHtml).toContain('11250.50');
+    expect(excelPopulatedHtml).toContain('Partial workspace data:');
+    expect(excelPopulatedHtml).toContain('MODEL_VERSION_LOCKED');
+    expect(excelPopulatedHtml).toContain('Reload Latest Version');
+    expect(excelPopulatedHtml).toContain('12000.00 (read-only)');
+    expect(excelPopulatedHtml).toContain('tabular-nums');
+    expect(excelPopulatedHtml).not.toContain('rounded-full');
+    expect(excelPopulatedHtml).not.toContain('<h1');
+
+    const sheetsWorkbook: SpreadsheetPullResponse = {
+      ...excelWorkbook,
+      source: 'sheets',
+      scenarioName: 'Sheets Plan 2026',
+    };
+    const sheetsHtml = renderToStaticMarkup(
+      createElement(SpreadsheetAddinPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        initialMode: 'sheets',
+        initialWorkbook: sheetsWorkbook,
+        initialConflict: {
+          code: 'PERIOD_LOCKED',
+          message: 'Period P02 is hard_closed.',
+          localVersionNo: 2,
+          serverVersionNo: 2,
+          blockedPeriodCode: 'P02',
+        },
+      }),
+    );
+    expect(sheetsHtml).toContain('Google Sheets Two-Way Add-on &amp; Apps Script Bridge');
+    expect(sheetsHtml).toContain('Sheets Sidebar Edit');
+    expect(sheetsHtml).toContain('PERIOD_LOCKED');
+    expect(sheetsHtml).toContain('Blocked period: P02');
+    expect(sheetsHtml).not.toContain('rounded-full');
+    expect(sheetsHtml).not.toContain('<h1');
+
+    // Adapter manifests & Apps Script Code.gs point at real server routes and carry zero client math
+    const manifestXml = buildExcelOfficeManifestXml({
+      originUrl: 'https://fpna.example.com',
+      companyId: COMPANY_ID,
+    });
+    expect(manifestXml).toContain('<OfficeApp');
+    expect(manifestXml).toContain('/model-grid?tab=planning&amp;bridge=excel');
+
+    const appsScript = buildGoogleAppsScriptAdapter({
+      apiBaseUrl: 'https://fpna.example.com',
+      companyId: COMPANY_ID,
+      scenarioName: 'Sheets Plan 2026',
+      fiscalYear: 2026,
+    });
+    expect(appsScript).toContain('/spreadsheets/sheets/pull');
+    expect(appsScript).toContain('/spreadsheets/sheets/push');
+    expect(appsScript).toContain("'Idempotency-Key'");
+  });
 });
+
 
 

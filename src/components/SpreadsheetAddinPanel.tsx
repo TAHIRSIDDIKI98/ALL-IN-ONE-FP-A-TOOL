@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import {
   buildExcelOfficeManifestXml,
   buildGoogleAppsScriptAdapter,
@@ -88,6 +88,7 @@ export function SpreadsheetAddinPanel({
   const [selectedScenario, setSelectedScenario] = useState<string>(
     initialWorkbook?.scenarioName ?? '',
   );
+  const selectedScenarioRef = useRef<string>(initialWorkbook?.scenarioName ?? '');
   const [loadState, setLoadState] = useState<'loading' | 'idle' | 'error'>(
     forcedState === 'loading'
       ? 'loading'
@@ -132,11 +133,12 @@ export function SpreadsheetAddinPanel({
       setConflict(null);
       setPushError(null);
       const client = createApiClient({ getToken: () => authToken });
+      const fallbackScenario = selectedScenarioRef.current.trim();
       const scenarioQuery =
         overrideScenario !== undefined
           ? overrideScenario
-          : selectedScenario.trim().length > 0
-            ? selectedScenario.trim()
+          : fallbackScenario.length > 0
+            ? fallbackScenario
             : null;
       try {
         const result =
@@ -149,8 +151,10 @@ export function SpreadsheetAddinPanel({
                 year: fiscalYear,
                 scenario: scenarioQuery,
               });
+        const resolvedScenario = result.scenarioName ?? result.availableScenarios[0] ?? '';
+        selectedScenarioRef.current = resolvedScenario;
         setWorkbook(result);
-        setSelectedScenario(result.scenarioName ?? result.availableScenarios[0] ?? '');
+        setSelectedScenario(resolvedScenario);
         setDraftCells({});
         setActiveIdempotencyKey(null);
         setLoadState('idle');
@@ -169,7 +173,7 @@ export function SpreadsheetAddinPanel({
         );
       }
     },
-    [companyId, authToken, fiscalYear, mode, selectedScenario],
+    [companyId, authToken, fiscalYear, mode],
   );
 
   useEffect(() => {
@@ -187,7 +191,7 @@ export function SpreadsheetAddinPanel({
     setPushError(null);
     setActiveIdempotencyKey(null);
     if (initialWorkbook === undefined && forcedState === undefined) {
-      void loadWorkbook(selectedScenario, nextMode);
+      void loadWorkbook(selectedScenarioRef.current, nextMode);
     }
   };
 
@@ -506,9 +510,10 @@ export function SpreadsheetAddinPanel({
             </label>
             <select
               id="spreadsheet-bridge-scenario"
-              value={workbook.scenarioName ?? ''}
+              value={selectedScenario}
               onChange={(event) => {
                 const next = event.target.value;
+                selectedScenarioRef.current = next;
                 setSelectedScenario(next);
                 void loadWorkbook(next, mode);
               }}
