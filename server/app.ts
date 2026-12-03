@@ -56,6 +56,8 @@ import {
   CoaMappingReportSchema,
 } from '../shared/coaMapping.js';
 import { BoardPackExportFormatSchema, BoardPackReportSchema } from '../shared/boardPack.js';
+import { SpreadsheetPullRequestSchema, SpreadsheetPushRequestSchema } from '../shared/spreadsheets.js';
+import { pullSpreadsheetGrid, pushSpreadsheetEdits } from './db/repositories/spreadsheets.js';
 import {
   DriverPlanCommitRequestSchema,
   DriverPlanCommitResponseSchema,
@@ -800,6 +802,7 @@ export function createSpineApp(context: SpineContext) {
   app.post(
     '/api/companies/:companyId/chart/import',
     requireAuth,
+    standardJson,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
@@ -899,6 +902,7 @@ export function createSpineApp(context: SpineContext) {
   app.post(
     '/api/companies/:companyId/budget/import',
     requireAuth,
+    standardJson,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
@@ -2978,6 +2982,64 @@ export function createSpineApp(context: SpineContext) {
             errorCode: evaluated.errorCode,
           }),
         );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/spreadsheets/:mode/pull',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const rawMode = req.params['mode'];
+        if (rawMode !== 'excel' && rawMode !== 'sheets') {
+          throw new AppError('NOT_FOUND');
+        }
+        const mode = rawMode as 'excel' | 'sheets';
+        const body = parseBody(SpreadsheetPullRequestSchema, req.body);
+        const result = await pullSpreadsheetGrid(db, { companyId, req: body });
+        res.status(200).json(result);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/spreadsheets/:mode/push',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const rawMode = req.params['mode'];
+        if (rawMode !== 'excel' && rawMode !== 'sheets') {
+          throw new AppError('NOT_FOUND');
+        }
+        const mode = rawMode as 'excel' | 'sheets';
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role === 'viewer') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Viewers cannot push spreadsheet edits.' });
+        }
+        const body = parseBody(SpreadsheetPushRequestSchema, req.body);
+        const idempotencyKey = req.header('Idempotency-Key') ?? req.header('idempotency-key') ?? null;
+        const result = await pushSpreadsheetEdits(db, {
+          companyId,
+          actorId: userId,
+          mode,
+          req: body,
+          idempotencyKey,
+          occurredAt: new Date().toISOString(),
+        });
+        res.status(200).json(result);
       } catch (error) {
         next(error);
       }

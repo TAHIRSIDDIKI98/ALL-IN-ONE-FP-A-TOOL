@@ -48,6 +48,7 @@ import { CloseManagementPanel } from '../components/CloseManagementPanel.js';
 import { ExceptionsInboxPanel } from '../components/ExceptionsInboxPanel.js';
 import { LongRangePlanPanel } from '../components/LongRangePlanPanel.js';
 import { SalesPlanningPanel } from '../components/SalesPlanningPanel.js';
+import { SpreadsheetAddinsPanel } from '../components/SpreadsheetAddinsPanel.js';
 import {
   buildDriverDefinitions,
   buildWorkforcePositionsPayload,
@@ -1476,6 +1477,14 @@ export function PlanningView(props: {
       {lrpPanel}
 
       {workflowPanel}
+
+      <SpreadsheetAddinsPanel
+        companyId={companyId}
+        authToken={authToken}
+        fiscalYear={props.fiscalYear}
+        currency={props.currency}
+        {...(forcedState !== undefined ? { forcedState } : {})}
+      />
     </div>
   );
 }

@@ -7390,4 +7390,105 @@ describe('M1 Express spine API (/server/app.ts)', () => {
 
     expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
   }, 60_000);
+
+  it('WI-0057A & WI-0058A: Excel and Google Sheets two-way add-in APIs enforce optimistic concurrency (409 MODEL_VERSION_LOCKED), idempotency (CC2), and audit logging', async () => {
+    const owner = OWNER;
+    const createRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'Sheet Co',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'ENT-SHEET',
+        entityName: 'Sheet Co HQ',
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const { companyId } = (await createRes.json()) as { companyId: string };
+
+    const chartCsv = [
+      'code,name,type,normal_side,statement_line_key',
+      '4000,Revenue,revenue,credit,pl.revenue.service',
+    ].join('\n');
+    const chartRes = await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ csvText: chartCsv }),
+    });
+    expect(chartRes.status).toBe(201);
+
+    const budgetCsv = [
+      'account_code,period,amount',
+      '4000,P01,5000.00',
+    ].join('\n');
+    const budgetRes = await fetch(`${baseUrl}/api/companies/${companyId}/budget/import`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ fiscalYear: 2026, csvText: budgetCsv, sourceFilename: 'sheet-budget.csv' }),
+    });
+    expect(budgetRes.status).toBe(201);
+
+    const pullRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/pull`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ fiscalYear: 2026 }),
+    });
+    expect(pullRes.status).toBe(200);
+    const pullJson = (await pullRes.json()) as { modelversion: number; cells: unknown[] };
+    expect(pullJson.modelversion).toBeGreaterThanOrEqual(1);
+
+    const stalePushRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/push`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        fiscalYear: 2026,
+        expectedVersion: 9999,
+        cells: [{ accountCode: '4000', periodCode: 'P01', amount: '5000.00' }],
+      }),
+    });
+    expect(stalePushRes.status).toBe(409);
+    const staleJson = (await stalePushRes.json()) as { error: { code: string } };
+    expect(staleJson.error.code).toBe('MODEL_VERSION_LOCKED');
+
+    const idempotencyKey = 'idem-key-excel-123';
+    const pushRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/push`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify({
+        fiscalYear: 2026,
+        expectedVersion: pullJson.modelversion,
+        cells: [{ accountCode: '4000', periodCode: 'P01', amount: '12500.00' }],
+      }),
+    });
+    expect(pushRes.status).toBe(200);
+    const pushJson = (await pushRes.json()) as { writtenCount: number; totalAmount: string };
+    expect(pushJson.writtenCount).toBe(1);
+
+    // Replay idempotency-key returns original result cleanly (CC2)
+    const replayRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/push`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify({
+        fiscalYear: 2026,
+        expectedVersion: pullJson.modelversion,
+        cells: [{ accountCode: '4000', periodCode: 'P01', amount: '12500.00' }],
+      }),
+    });
+    expect(replayRes.status).toBe(200);
+    const replayJson = (await replayRes.json()) as { totalAmount: string };
+    expect(replayJson.totalAmount).toBe(pushJson.totalAmount);
+
+    // Google Sheets endpoint test
+    const sheetsPull = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/sheets/pull`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ fiscalYear: 2026 }),
+    });
+    expect(sheetsPull.status).toBe(200);
+
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+  }, 40_000);
 });
+

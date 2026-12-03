@@ -380,8 +380,9 @@ export function evaluatePreCommitDataQuality(
       try {
         debits = add(debits, money(item.debit));
         credits = add(credits, money(item.credit));
-      } catch {
+      } catch (err: unknown) {
         // Already flagged above under DQ-COMP-001
+        void err;
       }
     }
     if (!eq(debits, credits)) {

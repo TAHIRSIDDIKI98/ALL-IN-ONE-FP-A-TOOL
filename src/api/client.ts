@@ -227,6 +227,14 @@ import type {
   LineageUpstreamBatch,
   StatementLineLineageGraph,
 } from '../../shared/lineage.js';
+import type {
+  SpreadsheetMode,
+  SpreadsheetCellRef,
+  SpreadsheetPullRequest,
+  SpreadsheetPullResponse,
+  SpreadsheetPushRequest,
+  SpreadsheetPushResponse,
+} from '../../shared/spreadsheets.js';
 export type {
   BoardPackExportFormat,
   ConsolidationEntitySummary,
@@ -240,6 +248,12 @@ export type {
   LineageNode,
   LineageUpstreamBatch,
   StatementLineLineageGraph,
+  SpreadsheetMode,
+  SpreadsheetCellRef,
+  SpreadsheetPullRequest,
+  SpreadsheetPullResponse,
+  SpreadsheetPushRequest,
+  SpreadsheetPushResponse,
   EntityOwnershipSummary,
   FxRateSummary,
   IntercompanyRuleSummary,
@@ -731,6 +745,17 @@ export interface ApiClient {
     planId: string,
     request: ApproveLrpRequest,
   ): Promise<LrpStoredPlanSummary>;
+  pullSpreadsheet(
+    companyId: string,
+    mode: SpreadsheetMode,
+    request: SpreadsheetPullRequest,
+  ): Promise<SpreadsheetPullResponse>;
+  pushSpreadsheet(
+    companyId: string,
+    mode: SpreadsheetMode,
+    request: SpreadsheetPushRequest,
+    headers?: { readonly [key: string]: string },
+  ): Promise<SpreadsheetPushResponse>;
 }
 
 export type {
@@ -1556,6 +1581,52 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
           body,
         ),
       ),
+    pullSpreadsheet: (companyId, mode, reqBody) =>
+      request<SpreadsheetPullResponse>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/${mode}/pull`,
+        reqBody,
+      ),
+    pushSpreadsheet: (companyId, mode, reqBody, customHeaders) => {
+      const token = options.getToken();
+      if (token === null || token.length === 0) {
+        throw new ApiClientError({
+          code: 'SESSION_REQUIRED',
+          userMessage: 'Sign in before pushing spreadsheet edits.',
+          httpStatus: 401,
+          details: {},
+        });
+      }
+      return (async () => {
+        const fetchHeaders: Record<string, string> = {
+          accept: 'application/json',
+          'content-type': 'application/json',
+          authorization: `Bearer ${token}`,
+          ...(customHeaders ?? {}),
+        };
+        const response = await (options.fetchImpl ?? globalThis.fetch.bind(globalThis))(
+          `${options.baseUrl ?? ''}/api/companies/${encodeURIComponent(companyId)}/spreadsheets/${mode}/push`,
+          {
+            method: 'POST',
+            headers: fetchHeaders,
+            body: JSON.stringify(reqBody),
+          },
+        );
+        const text = await response.text();
+        let parsed: unknown = null;
+        if (text.length > 0) {
+          try {
+            parsed = JSON.parse(text);
+          } catch {
+            parsed = null;
+          }
+        }
+        if (!response.ok) {
+          throw toApiError(response.status, parsed);
+        }
+        return parsed as SpreadsheetPushResponse;
+      })();
+    },
   };
 }
 
