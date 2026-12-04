@@ -235,6 +235,17 @@ export async function importBudget(
     });
   }
 
+  const archivedYearRes = await tx.query<{ id: string }>(
+    `SELECT id FROM fiscal_year_archive WHERE company_id = $1 AND fiscal_year = $2 AND status = 'archived' LIMIT 1`,
+    [params.companyId, params.fiscalYear],
+  );
+  if (archivedYearRes.rows[0] !== undefined) {
+    throw new AppError('PERIOD_LOCKED', {
+      userMessage: `Fiscal year FY${String(params.fiscalYear)} is in cold archive; restore it before modifying budget plans.`,
+      details: { fiscalYear: params.fiscalYear, coldArchived: true },
+    });
+  }
+
   const [accountRes, periodRes, entityRes] = await Promise.all([
     tx.query<AccountRow>(
       `SELECT id, code, name, type, normal_side

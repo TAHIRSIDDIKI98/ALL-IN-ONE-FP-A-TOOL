@@ -3,7 +3,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-const VITEST_MAX_FORKS = Math.min(3, Math.max(2, cpus().length - 1));
+const VITEST_MAX_FORKS = Math.min(4, Math.max(2, cpus().length));
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],

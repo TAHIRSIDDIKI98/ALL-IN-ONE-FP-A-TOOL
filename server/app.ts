@@ -42,6 +42,7 @@ import {
 import {
   AccountDrilldownSchema,
   FinancialStatementsSchema,
+  PagedTrialBalanceReportSchema,
   TrialBalanceReportSchema,
 } from '../shared/reports.js';
 import { commitImport, previewImport } from './db/repositories/import.js';
@@ -56,8 +57,22 @@ import {
   CoaMappingReportSchema,
 } from '../shared/coaMapping.js';
 import { BoardPackExportFormatSchema, BoardPackReportSchema } from '../shared/boardPack.js';
-import { SpreadsheetPullRequestSchema, SpreadsheetPushRequestSchema } from '../shared/spreadsheets.js';
-import { pullSpreadsheetGrid, pushSpreadsheetEdits } from './db/repositories/spreadsheets.js';
+import {
+  SpreadsheetPullResponseSchema,
+  SpreadsheetPushRequestSchema,
+  SpreadsheetPushResponseSchema,
+} from '../shared/spreadsheets.js';
+import { pullSpreadsheetRange, pushSpreadsheetEdits } from './db/repositories/spreadsheets.js';
+import {
+  MonteCarloRunRequestSchema,
+  PersistedSimulationRunSchema,
+  SimulationListResponseSchema,
+} from '../shared/montecarlo.js';
+import {
+  getCompanySimulation,
+  listCompanySimulations,
+  runAndPersistSimulation,
+} from './db/repositories/simulations.js';
 import {
   DriverPlanCommitRequestSchema,
   DriverPlanCommitResponseSchema,
@@ -86,7 +101,26 @@ import {
   upsertCreditFacility,
   upsertWeeklyCashLines,
 } from './db/repositories/treasury.js';
-import { getAccountDrilldown, getFinancialStatements, getTrialBalance } from './db/repositories/reports.js';
+import {
+  getAccountDrilldown,
+  getFinancialStatements,
+  getPagedTrialBalance,
+  getTrialBalance,
+} from './db/repositories/reports.js';
+import {
+  ArchiveFiscalYearRequestSchema,
+  ArchivingMutationResponseSchema,
+  ArchivingOverviewResponseSchema,
+  RetentionPolicyInputSchema,
+  RetentionPolicyRecordSchema,
+  RestoreFiscalYearRequestSchema,
+} from '../shared/archiving.js';
+import {
+  archiveFiscalYear,
+  getArchivingOverview,
+  restoreFiscalYear,
+  upsertRetentionPolicy,
+} from './db/repositories/archiving.js';
 import {
   AddCompanyMemberRequestSchema,
   ApprovalTaskSummarySchema,
@@ -384,6 +418,40 @@ function readFiscalYearQuery(rawValue: unknown): number | null {
     throw new AppError('VALIDATION_FAILED', {
       userMessage: 'The year query must be a four-digit fiscal year.',
       details: { issues: ['year: expected an integer between 1900 and 2200'] },
+    });
+  }
+  return parsed.data;
+}
+
+function readBooleanQuery(rawValue: unknown, field: string): boolean {
+  if (rawValue === undefined) return false;
+  if (rawValue === true || rawValue === 'true') return true;
+  if (rawValue === false || rawValue === 'false') return false;
+  throw new AppError('VALIDATION_FAILED', {
+    userMessage: `${field} must be true or false.`,
+    details: { issues: [`${field}: expected true or false`] },
+  });
+}
+
+function readIntQuery(
+  rawValue: unknown,
+  field: string,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (rawValue === undefined) return fallback;
+  if (typeof rawValue === 'string' && rawValue.trim().length === 0) {
+    throw new AppError('VALIDATION_FAILED', {
+      userMessage: `${field} must be an integer between ${String(min)} and ${String(max)}.`,
+      details: { issues: [`${field}: expected integer between ${String(min)} and ${String(max)}`] },
+    });
+  }
+  const parsed = z.coerce.number().int().min(min).max(max).safeParse(rawValue);
+  if (!parsed.success) {
+    throw new AppError('VALIDATION_FAILED', {
+      userMessage: `${field} must be an integer between ${String(min)} and ${String(max)}.`,
+      details: { issues: [`${field}: expected integer between ${String(min)} and ${String(max)}`] },
     });
   }
   return parsed.data;
@@ -931,11 +999,50 @@ export function createSpineApp(context: SpineContext) {
       try {
         const { companyId } = await requireCompanyActor(req);
         const period = readPeriodQuery(req.query['period']);
+        const fiscalYear = readFiscalYearQuery(req.query['year']);
+        const includeArchived = readBooleanQuery(req.query['includeArchived'], 'includeArchived');
         const report = await getTrialBalance(db, {
           companyId,
           ...(period === null ? {} : { throughPeriodCode: period }),
+          ...(fiscalYear === null ? {} : { fiscalYear }),
+          ...(includeArchived ? { includeArchived: true } : {}),
         });
         res.status(200).json(TrialBalanceReportSchema.parse(report));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/trial-balance/paged',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const period = readPeriodQuery(req.query['period']);
+        const fiscalYear = readFiscalYearQuery(req.query['year']);
+        const offset = readIntQuery(req.query['offset'], 'offset', 0, 10_000_000, 0);
+        const limit = readIntQuery(req.query['limit'], 'limit', 1, 500, 50);
+        const includeArchived = readBooleanQuery(req.query['includeArchived'], 'includeArchived');
+        const rawSearch = req.query['search'];
+        if (rawSearch !== undefined && typeof rawSearch !== 'string') {
+          throw new AppError('VALIDATION_FAILED', {
+            userMessage: 'search must be a single string.',
+            details: { issues: ['search: expected string'] },
+          });
+        }
+        const search = typeof rawSearch === 'string' ? rawSearch.trim().slice(0, 120) : '';
+        const report = await getPagedTrialBalance(db, {
+          companyId,
+          offset,
+          limit,
+          search,
+          ...(period === null ? {} : { throughPeriodCode: period }),
+          ...(fiscalYear === null ? {} : { fiscalYear }),
+          includeArchived,
+        });
+        res.status(200).json(PagedTrialBalanceReportSchema.parse(report));
       } catch (error) {
         next(error);
       }
@@ -982,10 +1089,14 @@ export function createSpineApp(context: SpineContext) {
         const rawCode = req.params['accountCode'];
         const accountCode = Array.isArray(rawCode) ? (rawCode[0] ?? '') : (rawCode ?? '');
         const period = readPeriodQuery(req.query['period']);
+        const fiscalYear = readFiscalYearQuery(req.query['year']);
+        const includeArchived = readBooleanQuery(req.query['includeArchived'], 'includeArchived');
         const drill = await getAccountDrilldown(db, {
           companyId,
           accountCode,
           ...(period === null ? {} : { throughPeriodCode: period }),
+          ...(fiscalYear === null ? {} : { fiscalYear }),
+          ...(includeArchived ? { includeArchived: true } : {}),
         });
         res.status(200).json(AccountDrilldownSchema.parse(drill));
       } catch (error) {
@@ -1033,10 +1144,12 @@ export function createSpineApp(context: SpineContext) {
           });
         }
         const fiscalYear = readFiscalYearQuery(req.query['year']);
+        const includeArchived = readBooleanQuery(req.query['includeArchived'], 'includeArchived');
         const statements = await getFinancialStatements(db, {
           companyId,
           throughPeriodCode: period,
           ...(fiscalYear === null ? {} : { fiscalYear }),
+          ...(includeArchived ? { includeArchived: true } : {}),
         });
         res.status(200).json(FinancialStatementsSchema.parse(statements));
       } catch (error) {
@@ -2988,21 +3101,35 @@ export function createSpineApp(context: SpineContext) {
     },
   );
 
-  app.post(
-    '/api/companies/:companyId/spreadsheets/:mode/pull',
+  app.get(
+    '/api/companies/:companyId/spreadsheets/:source/pull',
     requireAuth,
-    standardJson,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId } = await requireCompanyActor(req);
-        const rawMode = req.params['mode'];
-        if (rawMode !== 'excel' && rawMode !== 'sheets') {
+        const rawSource = req.params['source'];
+        if (rawSource !== 'excel' && rawSource !== 'sheets') {
           throw new AppError('NOT_FOUND');
         }
-        const mode = rawMode as 'excel' | 'sheets';
-        const body = parseBody(SpreadsheetPullRequestSchema, req.body);
-        const result = await pullSpreadsheetGrid(db, { companyId, req: body });
-        res.status(200).json(result);
+        const fiscalYear = readFiscalYearQuery(req.query['year']);
+        let scenarioName: string | null = null;
+        if (req.query['scenario'] !== undefined) {
+          const parsedScenario = z.string().trim().min(1).max(120).safeParse(req.query['scenario']);
+          if (!parsedScenario.success) {
+            throw new AppError('VALIDATION_FAILED', {
+              userMessage: 'The scenario query must be a single non-empty scenario name.',
+              details: { issues: ['scenario: expected a single non-empty string'] },
+            });
+          }
+          scenarioName = parsedScenario.data;
+        }
+        const result = await pullSpreadsheetRange(db, {
+          companyId,
+          source: rawSource,
+          fiscalYear,
+          scenarioName,
+        });
+        res.status(200).json(SpreadsheetPullResponseSchema.parse(result));
       } catch (error) {
         next(error);
       }
@@ -3010,36 +3137,179 @@ export function createSpineApp(context: SpineContext) {
   );
 
   app.post(
-    '/api/companies/:companyId/spreadsheets/:mode/push',
+    '/api/companies/:companyId/spreadsheets/:source/push',
     requireAuth,
     standardJson,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
-        const rawMode = req.params['mode'];
-        if (rawMode !== 'excel' && rawMode !== 'sheets') {
+        const rawSource = req.params['source'];
+        if (rawSource !== 'excel' && rawSource !== 'sheets') {
           throw new AppError('NOT_FOUND');
         }
-        const mode = rawMode as 'excel' | 'sheets';
-        const memRes = await db.query<{ role: string }>(
-          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
-          [companyId, userId],
-        );
-        const role = memRes.rows[0]?.role || 'viewer';
-        if (role === 'viewer') {
-          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Viewers cannot push spreadsheet edits.' });
-        }
         const body = parseBody(SpreadsheetPushRequestSchema, req.body);
-        const idempotencyKey = req.header('Idempotency-Key') ?? req.header('idempotency-key') ?? null;
-        const result = await pushSpreadsheetEdits(db, {
-          companyId,
-          actorId: userId,
-          mode,
-          req: body,
-          idempotencyKey,
-          occurredAt: new Date().toISOString(),
-        });
-        res.status(200).json(result);
+        const idempotencyKey = req.header('Idempotency-Key') ?? req.header('idempotency-key') ?? '';
+        const result = await db.transaction(async (tx) =>
+          pushSpreadsheetEdits(tx, {
+            companyId,
+            actorId: userId,
+            source: rawSource,
+            idempotencyKey,
+            request: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(200).json(SpreadsheetPushResponseSchema.parse(result));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/simulations/run',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(MonteCarloRunRequestSchema, req.body);
+        const idempotencyKey = req.header('Idempotency-Key') ?? req.header('idempotency-key') ?? '';
+        const result = await db.transaction(async (tx) =>
+          runAndPersistSimulation(tx, {
+            companyId,
+            actorId: userId,
+            idempotencyKey,
+            request: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(result.replayed === true ? 200 : 201).json(PersistedSimulationRunSchema.parse(result));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/simulations',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        let limit = 25;
+        if (req.query['limit'] !== undefined) {
+          const parsedLimit = z.coerce.number().int().min(1).max(100).safeParse(req.query['limit']);
+          if (!parsedLimit.success) {
+            throw new AppError('VALIDATION_FAILED', {
+              userMessage: 'limit must be an integer between 1 and 100.',
+              details: { issues: ['limit: expected integer between 1 and 100'] },
+            });
+          }
+          limit = parsedLimit.data;
+        }
+        const result = await listCompanySimulations(db, companyId, { limit });
+        res.status(200).json(SimulationListResponseSchema.parse(result));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/simulations/:runId',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const runId = readEntityUuidParam(req.params['runId'], 'runId');
+        const result = await getCompanySimulation(db, companyId, runId);
+        res.status(200).json(PersistedSimulationRunSchema.parse(result));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/archiving',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const overview = await getArchivingOverview(db, companyId);
+        res.status(200).json(ArchivingOverviewResponseSchema.parse(overview));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/archiving/policies',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(RetentionPolicyInputSchema, req.body);
+        const saved = await db.transaction((tx) =>
+          upsertRetentionPolicy(tx, {
+            companyId,
+            actorId: userId,
+            input: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(200).json(RetentionPolicyRecordSchema.parse(saved));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/archiving/archive',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(ArchiveFiscalYearRequestSchema, req.body);
+        const result = await db.transaction((tx) =>
+          archiveFiscalYear(tx, {
+            companyId,
+            actorId: userId,
+            fiscalYear: body.fiscalYear,
+            reason: body.reason,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(201).json(ArchivingMutationResponseSchema.parse(result));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/archiving/restore',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(RestoreFiscalYearRequestSchema, req.body);
+        const result = await db.transaction((tx) =>
+          restoreFiscalYear(tx, {
+            companyId,
+            actorId: userId,
+            fiscalYear: body.fiscalYear,
+            reason: body.reason,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(200).json(ArchivingMutationResponseSchema.parse(result));
       } catch (error) {
         next(error);
       }

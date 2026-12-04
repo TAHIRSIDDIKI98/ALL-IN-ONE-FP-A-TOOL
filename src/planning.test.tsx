@@ -16,11 +16,19 @@ import type { SaasWorkspaceResponse } from '../shared/saas.js';
 import type { ProfitabilityReport, ProfitabilityWorkspaceResponse } from '../shared/profitability.js';
 import type { LrpWorkspaceResponse } from '../shared/lrp.js';
 import type { StatementLineLineageGraph } from '../shared/lineage.js';
+import {
+  buildExcelOfficeManifestXml,
+  buildGoogleAppsScriptAdapter,
+  type SpreadsheetPullResponse,
+} from '../shared/spreadsheets.js';
 import type {
   AccountDrilldownPayload,
   ChartAccountPayload,
   TrialBalancePayload,
 } from './api/client.js';
+import { SpreadsheetAddinPanel } from './components/SpreadsheetAddinPanel.js';
+import { MonteCarloPanel } from './components/MonteCarloPanel.js';
+import type { PersistedSimulationRun } from '../shared/montecarlo.js';
 import { DashboardsPanel } from './components/DashboardsPanel.js';
 import { LongRangePlanPanel } from './components/LongRangePlanPanel.js';
 import { ProfitabilityPanel } from './components/ProfitabilityPanel.js';
@@ -3138,6 +3146,304 @@ describe('M2 Flux Waterfall & PVM Bridge view inside StatementsPage (WI-0036)', 
     expect(drillMismatchHtml).toContain('#DRILL — the contributing rows do not tie back to the grid row');
     expect(drillMismatchHtml).toContain('sha256 a1b2c3d4e5f6…');
   });
+
+  it('WI-0057B & WI-0058B: renders Excel & Google Sheets SpreadsheetAddinPanel across loading, empty, error, partial read-only, conflict, and populated states with adapter artifacts', () => {
+    const scenarioId = '22222222-2222-4222-8222-222222222222';
+    const planVersionId = '33333333-3333-4333-8333-333333333333';
+
+    const loadingHtml = renderToStaticMarkup(
+      createElement(SpreadsheetAddinPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        forcedState: 'loading',
+      }),
+    );
+    expect(loadingHtml).toContain('Loading Excel two-way workbook bridge from the server');
+
+    const emptyHtml = renderToStaticMarkup(
+      createElement(SpreadsheetAddinPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        forcedState: 'empty',
+      }),
+    );
+    expect(emptyHtml).toContain('No editable planning scenario workbook is ready for Excel sync yet');
+    expect(emptyHtml).toContain('Import a Budget in Import Wizard');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(SpreadsheetAddinPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        forcedState: 'error',
+      }),
+    );
+    expect(errorHtml).toContain('SPREADSHEET_BRIDGE_UNAVAILABLE');
+    expect(errorHtml).toContain('Retry');
+
+    const populatedWorkbook: SpreadsheetPullResponse = {
+      companyId: COMPANY_ID,
+      source: 'excel',
+      fiscalYear: 2026,
+      baseCurrency: 'USD',
+      currencyScale: 2,
+      scenarioId,
+      scenarioName: 'Excel Plan 2026',
+      scenarioKind: 'budget',
+      scenarioStatus: 'draft',
+      planVersionId,
+      versionNo: 1,
+      lockedAt: null,
+      isEditable: true,
+      availableScenarios: ['Excel Plan 2026'],
+      periods: ['P01', 'P02'],
+      cells: [
+        {
+          canonicalKey: '4000::P01',
+          accountCode: '4000',
+          accountName: 'Revenue',
+          statementLineKey: 'pl.revenue.service',
+          periodCode: 'P01',
+          periodLockStatus: 'open',
+          amount: '10000.00',
+          readOnly: false,
+        },
+        {
+          canonicalKey: '4000::P02',
+          accountCode: '4000',
+          accountName: 'Revenue',
+          statementLineKey: 'pl.revenue.service',
+          periodCode: 'P02',
+          periodLockStatus: 'hard_closed',
+          amount: '12000.00',
+          readOnly: true,
+        },
+      ],
+    };
+
+    const excelPartialHtml = renderToStaticMarkup(
+      createElement(SpreadsheetAddinPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        initialMode: 'excel',
+        initialWorkbook: populatedWorkbook,
+        initialConflict: {
+          code: 'MODEL_VERSION_LOCKED',
+          message: 'Stale version 1: server is now on version 2.',
+          localVersionNo: 1,
+          serverVersionNo: 2,
+          blockedPeriodCode: null,
+        },
+      }),
+    );
+    expect(excelPartialHtml).toContain('Excel Two-Way Add-in &amp; Office.js Bridge');
+    expect(excelPartialHtml).toContain('4000::P01');
+    expect(excelPartialHtml).toContain('12000.00 (read-only)');
+    expect(excelPartialHtml).toContain('hard_closed');
+    expect(excelPartialHtml).toContain('MODEL_VERSION_LOCKED');
+    expect(excelPartialHtml).toContain('Reload Latest Version');
+    expect(excelPartialHtml).toContain('tabular-nums');
+    expect(excelPartialHtml).not.toContain('rounded-full');
+    expect(excelPartialHtml).not.toContain('<h1');
+
+    const sheetsHtml = renderToStaticMarkup(
+      createElement(SpreadsheetAddinPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        initialMode: 'sheets',
+        initialWorkbook: {
+          ...populatedWorkbook,
+          source: 'sheets',
+          scenarioName: 'Sheets Plan 2026',
+          isEditable: false,
+          scenarioStatus: 'locked',
+          lockedAt: '2026-12-01T00:00:00.000Z',
+          cells: populatedWorkbook.cells.map((c) => ({ ...c, readOnly: true })),
+        },
+      }),
+    );
+    expect(sheetsHtml).toContain('Google Sheets Two-Way Add-on &amp; Apps Script Bridge');
+    expect(sheetsHtml).toContain('Download Code.gs');
+    expect(sheetsHtml).toContain('All cells are read-only in Google Sheets');
+    expect(sheetsHtml).not.toContain('rounded-full');
+
+    const manifestXml = buildExcelOfficeManifestXml({
+      originUrl: 'https://fpa.example.com',
+      companyId: COMPANY_ID,
+    });
+    expect(manifestXml).toContain('<OfficeApp');
+    expect(manifestXml).toContain(`/model-grid?tab=planning&amp;bridge=excel&amp;companyId=${COMPANY_ID}`);
+
+    const appsScript = buildGoogleAppsScriptAdapter({
+      apiBaseUrl: 'https://fpa.example.com',
+      companyId: COMPANY_ID,
+      scenarioName: 'Sheets Plan 2026',
+      fiscalYear: 2026,
+    });
+    expect(appsScript).toContain('function pullOneFpaPlan');
+    expect(appsScript).toContain('function pushOneFpaEdits');
+    expect(appsScript).toContain("'/spreadsheets/sheets/push'");
+    expect(appsScript).toContain("'Idempotency-Key': key");
+  });
+
+  it('WI-0060C: renders MonteCarloPanel across loading, empty, error, partial zero-volatility, and oracle-populated states with disclosure and zero pills', () => {
+    const loadingHtml = renderToStaticMarkup(
+      createElement(MonteCarloPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        periods: ['2026-01', '2026-02'],
+        forcedState: 'loading',
+      }),
+    );
+    expect(loadingHtml).toContain('role="status"');
+    expect(loadingHtml).toContain('aria-busy="true"');
+    expect(loadingHtml).toContain('Loading persisted Monte Carlo simulation runs');
+
+    const emptyHtml = renderToStaticMarkup(
+      createElement(MonteCarloPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        periods: ['2026-01', '2026-02'],
+        forcedState: 'empty',
+      }),
+    );
+    expect(emptyHtml).toContain('Simulated Assumption Distribution');
+    expect(emptyHtml).toContain('Configure Seeded Simulation');
+    expect(emptyHtml).not.toContain('rounded-full');
+    expect(emptyHtml).not.toContain('<h1');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(MonteCarloPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        periods: ['2026-01', '2026-02'],
+        forcedState: 'error',
+      }),
+    );
+    expect(errorHtml).toContain('role="alert"');
+    expect(errorHtml).toContain('SIMULATION_LOAD_FAILED');
+    expect(errorHtml).toContain('Retry');
+
+    const oracleRun: PersistedSimulationRun = {
+      runId: '77777777-7777-4777-8777-777777777777',
+      companyId: COMPANY_ID,
+      jobId: '88888888-8888-4888-8888-888888888888',
+      fiscalYear: 2026,
+      scenarioName: 'FY26 Base',
+      idempotencyKey: 'mc-seed42-iter10',
+      status: 'completed',
+      progressPct: 100,
+      createdBy: '99999999-9999-4999-8999-999999999999',
+      createdAt: '2026-12-04T00:00:00.000Z',
+      completedAt: '2026-12-04T00:00:01.000Z',
+      disclosure: 'Simulated Assumption Distribution',
+      seed: 42,
+      iterationCount: 10,
+      currencyScale: 2,
+      targetAccountCode: null,
+      baseOutcome: '2400.00',
+      percentiles: {
+        min: '2000.74',
+        p10: '2127.86',
+        p50: '2353.62',
+        p90: '2690.70',
+        max: '2695.56',
+        mean: '2376.14',
+        spreadP90P10: '562.84',
+      },
+      tornadoRows: [
+        {
+          driverKey: 'rev.product',
+          accountCode: 'pl.revenue.product',
+          assumptionLabel: 'Monthly Product Revenue',
+          parameter: 'amount',
+          lowFactor: '0.800000',
+          highFactor: '1.200000',
+          lowOutput: '2000.00',
+          baseOutput: '2400.00',
+          highOutput: '2800.00',
+          swingRange: '800.00',
+        },
+        {
+          driverKey: 'opex.ga',
+          accountCode: 'pl.opex.ga',
+          assumptionLabel: 'Monthly G&A Spend',
+          parameter: 'amount',
+          lowFactor: '0.900000',
+          highFactor: '1.100000',
+          lowOutput: '2360.00',
+          baseOutput: '2400.00',
+          highOutput: '2440.00',
+          swingRange: '80.00',
+        },
+      ],
+      histogramBuckets: [
+        { bucketIndex: 0, fromInclusive: '2000.74', toInclusive: '2348.15', count: 5 },
+        { bucketIndex: 1, fromInclusive: '2348.15', toInclusive: '2695.56', count: 5 },
+      ],
+      resultChecksum: 'b'.repeat(64),
+    };
+
+    const populatedHtml = renderToStaticMarkup(
+      createElement(MonteCarloPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        periods: ['2026-01', '2026-02'],
+        initialRuns: [oracleRun],
+        initialActiveRun: oracleRun,
+      }),
+    );
+    expect(populatedHtml).toContain('Simulated Assumption Distribution');
+    expect(populatedHtml).toContain('Seed 42');
+    expect(populatedHtml).toContain('10 runs');
+    expect(populatedHtml).toContain('2400.00');
+    expect(populatedHtml).toContain('2127.86');
+    expect(populatedHtml).toContain('2353.62');
+    expect(populatedHtml).toContain('2690.70');
+    expect(populatedHtml).toContain('562.84');
+    expect(populatedHtml).toContain('rev.product');
+    expect(populatedHtml).toContain('800.00');
+    expect(populatedHtml).toContain('opex.ga');
+    expect(populatedHtml).toContain('80.00');
+    expect(populatedHtml).toContain('tabular-nums');
+    expect(populatedHtml).not.toContain('rounded-full');
+    expect(populatedHtml).not.toContain('<h1');
+
+    const zeroVolatilityRun: PersistedSimulationRun = {
+      ...oracleRun,
+      percentiles: {
+        ...oracleRun.percentiles,
+        min: '2400.00',
+        p10: '2400.00',
+        p50: '2400.00',
+        p90: '2400.00',
+        max: '2400.00',
+        mean: '2400.00',
+        spreadP90P10: '0.00',
+      },
+    };
+    const partialHtml = renderToStaticMarkup(
+      createElement(MonteCarloPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        periods: ['2026-01', '2026-02'],
+        initialRuns: [zeroVolatilityRun],
+        initialActiveRun: zeroVolatilityRun,
+      }),
+    );
+    expect(partialHtml).toContain('Zero volatility in current assumption bounds');
+    expect(partialHtml).not.toContain('rounded-full');
+  });
 });
+
 
 

@@ -47,6 +47,28 @@ export const TrialBalanceReportSchema = z.object({
 
 export type TrialBalanceReport = z.infer<typeof TrialBalanceReportSchema>;
 
+export const PagedTrialBalanceReportSchema = z.object({
+  companyId: z.string().uuid(),
+  throughPeriodCode: z.string().nullable(),
+  fiscalYear: z.number().int().nullable(),
+  offset: z.number().int().nonnegative(),
+  limit: z.number().int().min(1).max(500),
+  search: z.string(),
+  includeArchived: z.boolean(),
+  totalRows: z.number().int().nonnegative(),
+  rows: z.array(TrialBalanceRowSchema),
+  totalDebit: z.string(),
+  totalCredit: z.string(),
+  isBalanced: z.boolean(),
+  unbalancedEntryIds: z.array(z.string().uuid()),
+  archivedFiscalYears: z.array(z.number().int()),
+  excludedArchivedYears: z.array(z.number().int()),
+  queryDurationMs: z.number().nonnegative(),
+  sources: z.array(TrialBalanceSourceSchema),
+});
+
+export type PagedTrialBalanceReport = z.infer<typeof PagedTrialBalanceReportSchema>;
+
 export const AccountDrillRowSchema = z.object({
   entryId: z.string().uuid(),
   entryDate: z.string(),

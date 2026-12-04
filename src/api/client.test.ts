@@ -3186,8 +3186,555 @@ describe('WI-0019 browser API client (relative URLs, typed errors, string money)
       forbiddenClient.getStatementLineLineage(companyId, 'pl.revenue.product'),
     ).rejects.toMatchObject({ code: 'TENANT_FORBIDDEN', httpStatus: 403 });
   });
+
+  it('WI-0057A & WI-0058A: pulls and pushes Excel & Google Sheets workbooks with query params, Idempotency-Key header, and 409 conflict preservation', async () => {
+    const companyId = '11111111-1111-4111-8111-111111111111';
+    const scenarioId = '22222222-2222-4222-8222-222222222222';
+    const planVersionId = '33333333-3333-4333-8333-333333333333';
+    const auditEntryId = '44444444-4444-4444-8444-444444444444';
+
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (req.method === 'GET' && req.url.includes('/spreadsheets/excel/pull')) {
+        return {
+          status: 200,
+          body: {
+            companyId,
+            source: 'excel',
+            fiscalYear: 2026,
+            baseCurrency: 'USD',
+            currencyScale: 2,
+            scenarioId,
+            scenarioName: 'Excel Plan 2026',
+            scenarioKind: 'budget',
+            scenarioStatus: 'draft',
+            planVersionId,
+            versionNo: 1,
+            lockedAt: null,
+            isEditable: true,
+            availableScenarios: ['Excel Plan 2026'],
+            periods: ['P01', 'P02'],
+            cells: [
+              {
+                canonicalKey: '4000::P01',
+                accountCode: '4000',
+                accountName: 'Revenue',
+                statementLineKey: 'pl.revenue.service',
+                periodCode: 'P01',
+                periodLockStatus: 'open',
+                amount: '10000.00',
+                readOnly: false,
+              },
+            ],
+          },
+        };
+      }
+      if (req.method === 'GET' && req.url.includes('/spreadsheets/sheets/pull')) {
+        return {
+          status: 200,
+          body: {
+            companyId,
+            source: 'sheets',
+            fiscalYear: 2026,
+            baseCurrency: 'USD',
+            currencyScale: 2,
+            scenarioId,
+            scenarioName: 'Sheets Plan 2026',
+            scenarioKind: 'budget',
+            scenarioStatus: 'draft',
+            planVersionId,
+            versionNo: 1,
+            lockedAt: null,
+            isEditable: true,
+            availableScenarios: ['Sheets Plan 2026'],
+            periods: ['P01'],
+            cells: [],
+          },
+        };
+      }
+      if (req.url.includes('/spreadsheets/excel/push')) {
+        return {
+          status: 200,
+          body: {
+            companyId,
+            source: 'excel',
+            fiscalYear: 2026,
+            scenarioId,
+            scenarioName: 'Excel Plan 2026',
+            previousVersionNo: 1,
+            planVersionId,
+            versionNo: 2,
+            appliedCount: 1,
+            updatedCells: [
+              {
+                canonicalKey: '4000::P01',
+                accountCode: '4000',
+                periodCode: 'P01',
+                previousAmount: '10000.00',
+                newAmount: '11250.50',
+              },
+            ],
+            auditEntryId,
+            idempotencyKey: 'excel-key-1',
+          },
+        };
+      }
+      return {
+        status: 409,
+        body: {
+          error: {
+            code: 'MODEL_VERSION_LOCKED',
+            userMessage: 'Stale version 1: server is now on version 2.',
+            details: { currentVersion: 2, expectedVersion: 1 },
+          },
+        },
+      };
+    });
+
+    const client = createApiClient({ getToken: () => 'tok-123', fetchImpl });
+    const excelPull = await client.pullExcelWorkbook(companyId, { year: 2026, scenario: 'Excel Plan 2026' });
+    expect(calls[0]?.url).toBe(`/api/companies/${companyId}/spreadsheets/excel/pull?year=2026&scenario=Excel+Plan+2026`);
+    expect(excelPull.cells[0]?.amount).toBe('10000.00');
+
+    const sheetsPull = await client.pullSheetsWorkbook(companyId, { year: 2026, scenario: 'Sheets Plan 2026' });
+    expect(calls[1]?.url).toBe(`/api/companies/${companyId}/spreadsheets/sheets/pull?year=2026&scenario=Sheets+Plan+2026`);
+    expect(sheetsPull.source).toBe('sheets');
+
+    const excelPush = await client.pushExcelWorkbook(
+      companyId,
+      {
+        fiscalYear: 2026,
+        scenarioName: 'Excel Plan 2026',
+        expectedVersion: 1,
+        edits: [{ accountCode: '4000', periodCode: 'P01', amount: '11250.50' }],
+      },
+      'excel-key-1',
+    );
+    expect(calls[2]?.headers['Idempotency-Key']).toBe('excel-key-1');
+    expect(excelPush.versionNo).toBe(2);
+
+    await expect(
+      client.pushSheetsWorkbook(
+        companyId,
+        {
+          fiscalYear: 2026,
+          scenarioName: 'Sheets Plan 2026',
+          expectedVersion: 1,
+          edits: [{ accountCode: '4000', periodCode: 'P01', amount: '16500.25' }],
+        },
+        'sheets-key-stale',
+      ),
+    ).rejects.toMatchObject({ code: 'MODEL_VERSION_LOCKED', httpStatus: 409 });
+    expect(calls[3]?.headers['Idempotency-Key']).toBe('sheets-key-stale');
+  });
+
+  it('WI-0060C: executes, lists, and fetches persisted Monte Carlo runs with Idempotency-Key and verbatim decimal strings', async () => {
+    const companyId = '11111111-1111-4111-8111-111111111111';
+    const runId = '77777777-7777-4777-8777-777777777777';
+    const jobId = '88888888-8888-4888-8888-888888888888';
+    const userId = '99999999-9999-4999-8999-999999999999';
+    const checksum = 'a'.repeat(64);
+
+    const oracleRun = {
+      runId,
+      companyId,
+      jobId,
+      fiscalYear: 2026,
+      scenarioName: 'FY26 Base',
+      idempotencyKey: 'mc-seed42-iter10',
+      status: 'completed' as const,
+      progressPct: 100,
+      replayed: false,
+      createdBy: userId,
+      createdAt: '2026-12-04T00:00:00.000Z',
+      completedAt: '2026-12-04T00:00:01.000Z',
+      disclosure: 'Simulated Assumption Distribution' as const,
+      seed: 42,
+      iterationCount: 10,
+      currencyScale: 2 as const,
+      targetAccountCode: null,
+      baseOutcome: '2400.00',
+      percentiles: {
+        min: '2000.74',
+        p10: '2127.86',
+        p50: '2353.62',
+        p90: '2690.70',
+        max: '2695.56',
+        mean: '2376.14',
+        spreadP90P10: '562.84',
+      },
+      tornadoRows: [
+        {
+          driverKey: 'rev.product',
+          accountCode: 'pl.revenue.product',
+          assumptionLabel: 'Monthly Product Revenue',
+          parameter: 'amount' as const,
+          lowFactor: '0.800000',
+          highFactor: '1.200000',
+          lowOutput: '2000.00',
+          baseOutput: '2400.00',
+          highOutput: '2800.00',
+          swingRange: '800.00',
+        },
+        {
+          driverKey: 'opex.ga',
+          accountCode: 'pl.opex.ga',
+          assumptionLabel: 'Monthly G&A Spend',
+          parameter: 'amount' as const,
+          lowFactor: '0.900000',
+          highFactor: '1.100000',
+          lowOutput: '2360.00',
+          baseOutput: '2400.00',
+          highOutput: '2440.00',
+          swingRange: '80.00',
+        },
+      ],
+      histogramBuckets: [
+        { bucketIndex: 0, fromInclusive: '2000.74', toInclusive: '2348.15', count: 5 },
+        { bucketIndex: 1, fromInclusive: '2348.15', toInclusive: '2695.56', count: 5 },
+      ],
+      resultChecksum: checksum,
+    };
+
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (req.method === 'POST' && req.url.endsWith('/simulations/run') && req.body?.includes('"seed":99')) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: 'IDEMPOTENCY_KEY_MISMATCH',
+              userMessage: 'Idempotency key reused with different simulation parameters.',
+              httpStatus: 422,
+              details: {},
+            },
+          },
+        };
+      }
+      if (req.method === 'POST' && req.url.endsWith('/simulations/run')) {
+        return { status: 201, body: oracleRun };
+      }
+      if (req.method === 'GET' && req.url.includes('/simulations?limit=25')) {
+        return { status: 200, body: { companyId, runs: [oracleRun] } };
+      }
+      if (req.method === 'GET' && req.url.endsWith(`/simulations/${runId}`)) {
+        return { status: 200, body: oracleRun };
+      }
+      return {
+        status: 404,
+        body: {
+          error: {
+            code: 'NOT_FOUND',
+            userMessage: 'Unexpected route.',
+            httpStatus: 404,
+            details: {},
+          },
+        },
+      };
+    });
+
+    const client = createApiClient({ getToken: () => 'tok-mc', fetchImpl });
+    const created = await client.runMonteCarloSimulation(companyId, 'mc-seed42-iter10', {
+      fiscalYear: 2026,
+      scenarioName: 'FY26 Base',
+      periods: ['2026-01', '2026-02'],
+      drivers: [
+        {
+          kind: 'fixed',
+          driverKey: 'rev.product',
+          accountCode: 'pl.revenue.product',
+          assumptionLabel: 'Monthly Product Revenue',
+          amount: '1000.00',
+        },
+        {
+          kind: 'fixed',
+          driverKey: 'opex.ga',
+          accountCode: 'pl.opex.ga',
+          assumptionLabel: 'Monthly G&A Spend',
+          amount: '200.00',
+        },
+      ],
+      assumptions: [
+        {
+          driverKey: 'rev.product',
+          parameter: 'amount',
+          distribution: 'uniform',
+          minFactor: '0.800000',
+          modeFactor: '1.000000',
+          maxFactor: '1.200000',
+          stdDevFactor: '0.100000',
+        },
+      ],
+      seed: 42,
+      iterationCount: 10,
+      targetAccountCode: null,
+    });
+    expect(calls[0]?.url).toBe(`/api/companies/${companyId}/simulations/run`);
+    expect(calls[0]?.headers['Idempotency-Key']).toBe('mc-seed42-iter10');
+    expect(created.disclosure).toBe('Simulated Assumption Distribution');
+    expect(typeof created.percentiles.p50).toBe('string');
+    expect(created.percentiles.p50).toBe('2353.62');
+    expect(created.tornadoRows[0]?.swingRange).toBe('800.00');
+
+    const listed = await client.listMonteCarloRuns(companyId, { limit: 25 });
+    expect(calls[1]?.url).toBe(`/api/companies/${companyId}/simulations?limit=25`);
+    expect(listed.runs).toHaveLength(1);
+
+    const detail = await client.getMonteCarloRun(companyId, runId);
+    expect(calls[2]?.url).toBe(`/api/companies/${companyId}/simulations/${runId}`);
+    expect(detail.resultChecksum).toBe(checksum);
+
+    await expect(
+      client.runMonteCarloSimulation(companyId, 'mc-seed42-iter10', {
+        fiscalYear: 2026,
+        periods: ['2026-01'],
+        drivers: [
+          {
+            kind: 'fixed',
+            driverKey: 'rev.product',
+            accountCode: 'pl.revenue.product',
+            assumptionLabel: 'Monthly Product Revenue',
+            amount: '1000.00',
+          },
+        ],
+        assumptions: [
+          {
+            driverKey: 'rev.product',
+            parameter: 'amount',
+            distribution: 'uniform',
+            minFactor: '0.800000',
+            modeFactor: '1.000000',
+            maxFactor: '1.200000',
+            stdDevFactor: '0.100000',
+          },
+        ],
+        seed: 99,
+        iterationCount: 10,
+        targetAccountCode: null,
+      }),
+    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_MISMATCH', httpStatus: 422 });
+  });
+
+  it('calls paged trial balance, includeArchived recall, retention SLA, and archive/restore routes (WI-0061B)', async () => {
+    const companyId = '11111111-1111-4111-8111-111111111111';
+    const userId = '22222222-2222-4222-8222-222222222222';
+    const policyId = '33333333-3333-4333-8333-333333333333';
+    const archiveId = '44444444-4444-4444-8444-444444444444';
+    const batchId = '55555555-5555-4555-8555-555555555555';
+    const accountId = '66666666-6666-4666-8666-666666666666';
+
+    const samplePaged = {
+      companyId,
+      throughPeriodCode: 'P12',
+      fiscalYear: 2026,
+      offset: 25,
+      limit: 25,
+      search: 'Cash',
+      includeArchived: true,
+      totalRows: 120,
+      rows: [
+        {
+          accountId,
+          code: '1000',
+          name: 'Operating Cash',
+          type: 'asset',
+          normalSide: 'debit',
+          statementLineKey: 'bs.asset.cash',
+          totalDebit: '8000.00',
+          totalCredit: '0.00',
+          naturalActivity: '8000.00',
+          sheetContribution: '8000.00',
+        },
+      ],
+      totalDebit: '8000.00',
+      totalCredit: '8000.00',
+      isBalanced: true,
+      unbalancedEntryIds: [],
+      archivedFiscalYears: [2025],
+      excludedArchivedYears: [],
+      queryDurationMs: 4.5,
+      sources: [
+        {
+          batchId,
+          sourceFilename: 'fy2026.csv',
+          sourceHash: 'a'.repeat(64),
+          importedAt: '2026-12-04T00:00:00.000Z',
+        },
+      ],
+    };
+
+    const sampleOverview = {
+      companyId,
+      policies: [
+        {
+          id: policyId,
+          companyId,
+          dataClass: 'gl_actuals',
+          activeRetentionDays: 365,
+          archiveAfterDays: 1095,
+          deleteAfterDays: 3650,
+          holdLegal: false,
+          updatedBy: userId,
+          updatedAt: '2026-12-04T00:00:00.000Z',
+        },
+      ],
+      fiscalYears: [
+        {
+          fiscalYear: 2025,
+          periodCount: 12,
+          hardClosedCount: 12,
+          allHardClosed: true,
+          isArchived: true,
+          canArchive: false,
+          canRestore: true,
+          activeArchiveId: archiveId,
+        },
+        {
+          fiscalYear: 2026,
+          periodCount: 12,
+          hardClosedCount: 0,
+          allHardClosed: false,
+          isArchived: false,
+          canArchive: false,
+          canRestore: false,
+          activeArchiveId: null,
+        },
+      ],
+      archives: [],
+      multiYearSummary: [
+        {
+          fiscalYear: 2025,
+          sourceTier: 'cold_archive',
+          entryCount: 1,
+          rowCount: 2,
+          totalDebit: '5000.00',
+          totalCredit: '5000.00',
+          revenueTotal: '5000.00',
+          netIncome: '5000.00',
+          closingCash: '5000.00',
+        },
+      ],
+      summaryQueryDurationMs: 2.1,
+    };
+
+    const sampleArchiveRecord = {
+      id: archiveId,
+      companyId,
+      fiscalYear: 2025,
+      status: 'archived' as const,
+      storageTier: 'cold_archive' as const,
+      entryCount: 1,
+      rowCount: 2,
+      totalDebit: '5000.00',
+      totalCredit: '5000.00',
+      revenueTotal: '5000.00',
+      netIncome: '5000.00',
+      closingCash: '5000.00',
+      byLine: { 'pl.revenue.product': '5000.00' },
+      archiveChecksum: 'b'.repeat(64),
+      reason: 'Year-end cold archive',
+      archivedBy: userId,
+      archivedAt: '2026-12-04T00:00:00.000Z',
+      restoredBy: null,
+      restoredAt: null,
+      restoreReason: null,
+    };
+
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (req.method === 'GET' && req.url.includes('/trial-balance/paged')) {
+        return { status: 200, body: samplePaged };
+      }
+      if (req.method === 'GET' && req.url.includes('/trial-balance?')) {
+        return {
+          status: 200,
+          body: {
+            companyId,
+            throughPeriodCode: 'P12',
+            rows: [],
+            totalDebit: '8000.00',
+            totalCredit: '8000.00',
+            isBalanced: true,
+            unbalancedEntryIds: [],
+            sources: [],
+          },
+        };
+      }
+      if (req.method === 'GET' && req.url.endsWith('/archiving')) {
+        return { status: 200, body: sampleOverview };
+      }
+      if (req.method === 'POST' && req.url.endsWith('/archiving/policies')) {
+        return { status: 200, body: sampleOverview.policies[0] };
+      }
+      if (req.method === 'POST' && req.url.endsWith('/archiving/archive')) {
+        return { status: 201, body: { archive: sampleArchiveRecord, overview: sampleOverview } };
+      }
+      if (req.method === 'POST' && req.url.endsWith('/archiving/restore')) {
+        return {
+          status: 200,
+          body: {
+            archive: { ...sampleArchiveRecord, status: 'restored', storageTier: 'warm_restored' },
+            overview: sampleOverview,
+          },
+        };
+      }
+      return {
+        status: 404,
+        body: {
+          error: { code: 'NOT_FOUND', userMessage: 'Unexpected route.', httpStatus: 404, details: {} },
+        },
+      };
+    });
+
+    const client = createApiClient({ getToken: () => 'tok-arch', fetchImpl });
+
+    const paged = await client.getPagedTrialBalance(companyId, {
+      offset: 25,
+      limit: 25,
+      search: 'Cash',
+      period: 'P12',
+      fiscalYear: 2026,
+      includeArchived: true,
+    });
+    expect(calls[0]?.url).toBe(
+      `/api/companies/${companyId}/trial-balance/paged?offset=25&limit=25&search=Cash&period=P12&year=2026&includeArchived=true`,
+    );
+    expect(paged.totalDebit).toBe('8000.00');
+    expect(paged.queryDurationMs).toBe(4.5);
+
+    await client.getTrialBalance(companyId, {
+      period: 'P12',
+      fiscalYear: 2025,
+      includeArchived: true,
+    });
+    expect(calls[1]?.url).toBe(
+      `/api/companies/${companyId}/trial-balance?period=P12&year=2025&includeArchived=true`,
+    );
+
+    const overview = await client.getArchivingOverview(companyId);
+    expect(calls[2]?.url).toBe(`/api/companies/${companyId}/archiving`);
+    expect(overview.fiscalYears[0]?.isArchived).toBe(true);
+
+    const policy = await client.upsertRetentionPolicy(companyId, {
+      dataClass: 'gl_actuals',
+      activeRetentionDays: 365,
+      archiveAfterDays: 1095,
+      deleteAfterDays: 3650,
+      holdLegal: false,
+    });
+    expect(calls[3]?.url).toBe(`/api/companies/${companyId}/archiving/policies`);
+    expect(policy.dataClass).toBe('gl_actuals');
+
+    const archived = await client.archiveFiscalYear(companyId, {
+      fiscalYear: 2025,
+      reason: 'Year-end cold archive',
+    });
+    expect(calls[4]?.url).toBe(`/api/companies/${companyId}/archiving/archive`);
+    expect(archived.archive.status).toBe('archived');
+
+    const restored = await client.restoreFiscalYear(companyId, {
+      fiscalYear: 2025,
+      reason: 'Audit restore',
+    });
+    expect(calls[5]?.url).toBe(`/api/companies/${companyId}/archiving/restore`);
+    expect(restored.archive.status).toBe('restored');
+  });
 });
-
-
-
 

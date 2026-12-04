@@ -7,10 +7,8 @@
  * enforcing STOP-THE-LINE on any failure and asserting total elapsed time < 60s.
  */
 import { spawn } from 'node:child_process';
-import { cpus } from 'node:os';
 
 const BUDGET_MS = 60_000;
-const CAN_OVERLAP_TYPECHECK = cpus().length >= 4;
 
 const STATIC_READONLY_STEPS = [
   { id: 'core-purity', cmd: 'node', args: ['scripts/core-purity.mjs'] },
@@ -80,20 +78,17 @@ function printResult(res) {
 const summary = [];
 let failed = false;
 
-// Phase 1: run read-only static AST checks + schema-parity alongside the isolated dist/ build chain
-// (build -> bundle-size -> secret-scan) BEFORE Vitest starts so dist/ is built and quiescent.
-// On <4 vCPU hosts, typecheck also runs in Phase 1 so Vitest never competes for CPU during timing assertions.
-const phase1Tasks = [
+// Phase 1: run read-only static AST checks, schema-parity, build -> bundle-size -> secret-scan
+// before Vitest starts so dist/ is quiescent, while launching typecheck from t=0 so it overlaps cleanly.
+const typecheckPromise = runStepAsync({
+  id: 'typecheck',
+  cmd: './node_modules/.bin/tsc',
+  args: ['--noEmit'],
+});
+
+const [schemaParityRes, staticResults, buildChainResults] = await Promise.all([
   runStepAsync({ id: 'schema-parity', cmd: './node_modules/.bin/tsx', args: ['scripts/schema-parity.ts'] }),
-  (async () => {
-    const out = [];
-    for (const step of STATIC_READONLY_STEPS) {
-      const res = await runStepAsync(step);
-      out.push(res);
-      if (!res.ok) break;
-    }
-    return out;
-  })(),
+  Promise.all(STATIC_READONLY_STEPS.map(runStepAsync)),
   (async () => {
     const out = [];
     for (const step of POST_TEST_STEPS) {
@@ -103,19 +98,9 @@ const phase1Tasks = [
     }
     return out;
   })(),
-];
-if (!CAN_OVERLAP_TYPECHECK) {
-  phase1Tasks.push(runStepAsync({ id: 'typecheck', cmd: './node_modules/.bin/tsc', args: ['--noEmit'] }));
-}
+]);
 
-const [schemaParityRes, staticResults, buildChainResults, phase1TypecheckRes] = await Promise.all(phase1Tasks);
-
-const phase1Ordered = [
-  ...(phase1TypecheckRes ? [phase1TypecheckRes] : []),
-  ...staticResults,
-  schemaParityRes,
-  ...buildChainResults,
-];
+const phase1Ordered = [...staticResults, schemaParityRes, ...buildChainResults];
 for (const res of phase1Ordered) {
   summary.push(res);
   printResult(res);
@@ -125,14 +110,13 @@ for (const res of phase1Ordered) {
   }
 }
 
-// Phase 2: Vitest (on >=4 vCPU hosts, 3 Vitest forks + 1 typecheck = 4 cores, zero oversubscription).
+// Phase 2: Vitest starts immediately once dist/ is built & quiescent; collect typecheck cleanly alongside it.
 if (!failed) {
-  const phase2Tasks = [runStepAsync({ id: 'vitest', cmd: './node_modules/.bin/vitest', args: ['run'] })];
-  if (CAN_OVERLAP_TYPECHECK) {
-    phase2Tasks.unshift(runStepAsync({ id: 'typecheck', cmd: './node_modules/.bin/tsc', args: ['--noEmit'] }));
-  }
-  const phase2Results = await Promise.all(phase2Tasks);
-  for (const res of phase2Results) {
+  const [typecheckRes, vitestRes] = await Promise.all([
+    typecheckPromise,
+    runStepAsync({ id: 'vitest', cmd: './node_modules/.bin/vitest', args: ['run'] }),
+  ]);
+  for (const res of [typecheckRes, vitestRes]) {
     summary.push(res);
     printResult(res);
     if (!res.ok) {
@@ -140,6 +124,10 @@ if (!failed) {
       break;
     }
   }
+} else {
+  const typecheckRes = await typecheckPromise;
+  summary.push(typecheckRes);
+  printResult(typecheckRes);
 }
 
 const totalMs = Date.now() - startedAt;

@@ -769,6 +769,161 @@ Gemini Neon populates all 8 parts below for every future feature slice (`WI-####
 
 ---
 
+## 8. M4 Launch Scale Execution Blueprints
+
+### §8.1 · Wave 4 Blueprint — Monte Carlo & Tornado Driver Sensitivity (`WI-0060A` / `B` / `C`, `DEC-039`)
+
+#### `WI-0060A` · Seeded Monte Carlo & Tornado Sensitivity Kernel
+1. **Scope Fence & Explicit Non-Goals**:
+   - **In scope (`WI-0060A`)**: Pure deterministic PRNG simulation kernel + Tornado single-driver sensitivity ranker in `/core/montecarlo/index.ts`, Zod contracts in `/shared/montecarlo.ts`, and hand-computed / non-engine oracle in `/fixtures/oracles/montecarlo/mc_oracle.json`.
+   - **Non-goals**: Zero SQL/DB persistence (`WI-0060B`), zero HTTP endpoints (`WI-0060B`), zero UI components (`WI-0060C`), zero `Math.random()`, zero non-seeded timestamps inside calculations (`FC4`).
+2. **Exact Files to Read, Create, & Edit**:
+   - **Read**: `/core/money/index.ts`, `/core/planning/index.ts`, `/core/audit/sha256.ts`, `/shared/planning.ts`.
+   - **Create**: `/shared/montecarlo.ts`, `/core/montecarlo/index.ts`, `/fixtures/oracles/montecarlo/mc_oracle.json`, `/core/montecarlo/montecarlo.test.ts`.
+   - **Edit**: `/core/index.ts` (export `./montecarlo/index.js`). Do NOT barrel-export `shared/montecarlo.ts` inside `shared/index.ts` (`§14.6`).
+3. **Exact Types, Zod Schemas, Function Signatures, & Error Codes**:
+   - `shared/montecarlo.ts` exports: `DistributionKindSchema` (`'uniform' | 'triangular' | 'normal'`), `AssumptionRangeInputSchema` (`driverKey`, `parameter`: `'amount' | 'baseAmount' | 'ratePerPeriod' | 'ratio'`, `distribution`, `minFactor`, `modeFactor`, `maxFactor`, `stdDevFactor` as canonical Decimal strings), `MonteCarloRunRequestSchema` (`fiscalYear`, `scenarioName` optional, `periods`, `drivers: DriverDefinitionSchema[]`, `assumptions: AssumptionRangeInputSchema[]`, `seed` int `0..4294967295`, `iterationCount` int `1..10000`, `targetAccountCode` optional nullable), `SimulationPercentilesSchema` (`min`, `p10`, `p50`, `p90`, `max`, `mean`, `spreadP90P10`), `TornadoSensitivityRowSchema` (`driverKey`, `accountCode`, `assumptionLabel`, `parameter`, `lowFactor`, `highFactor`, `lowOutput`, `baseOutput`, `highOutput`, `swingRange`), `MonteCarloRunResultSchema` (`disclosure: 'Simulated Assumption Distribution'`, `seed`, `iterationCount`, `currencyScale`, `targetAccountCode`, `baseOutcome`, `percentiles`, `tornadoRows`, `histogramBuckets`, `resultChecksum` 64-hex).
+   - `core/montecarlo/index.ts` exports: `MonteCarloCoreError` (`VALIDATION_FAILED`), `runMonteCarloSimulation(params): MonteCarloCoreResult`.
+   - All driver perturbation evaluates strictly through `/core/planning#computeDriverPlan` (`One-Engine Law §2.4`).
+   - Deterministic Mulberry32 integer state `(seed >>> 0)` mapped cleanly via integer `fromMinorUnits(..., 6)` (zero `Math.abs()`, zero `.abs()`, zero floating-point monetary arithmetic; comparisons use `/core/money#compare` + `negate`).
+4. **Exact Database / Migration / Allowlist Delta**:
+   - None (`0` SQL changes in `WI-0060A`). Cut-line `'montecarlo'` unlocked by `DEC-039` in `scripts/work-integrity.mjs`.
+5. **Exact Invariants, Edge Cases, & Negative Tests**:
+   - **Happy**: Matches `mc_oracle.json` cent-for-cent (`USD` 2-dec and `JPY` 0-dec); same seed + iterationCount reproduces identical `percentiles`, `tornadoRows`, and `resultChecksum`.
+   - **Edge**: Zero-volatility assumption (`minFactor = modeFactor = maxFactor = "1.000000"`, `stdDevFactor = "0.000000"`) collapses `min === p10 === p50 === p90 === max === baseOutcome` (`spreadP90P10 === "0.00"`).
+   - **Negative**: Rejects negative/out-of-range `seed`, `iterationCount < 1` or `> 10000`, empty `periods`, empty `drivers`, empty `assumptions`, unknown `assumption.driverKey`, inverted bounds (`minFactor > maxFactor`, `modeFactor < minFactor`, `modeFactor > maxFactor`), negative `stdDevFactor`, and invalid driver cycles from `/core/planning`.
+6. **Independent Golden Oracle / Fixture Expectations**:
+   - Commit `/fixtures/oracles/montecarlo/mc_oracle.json` containing independently derived expectations: exact seeded `uniform` (`2`-iteration or `4`-iteration hand-verified PRNG sequence + `10`-iteration USD & JPY distributions), exact zero-volatility invariant, and Tornado descending swing order across two drivers (`rev.product` `base=1000` `[0.80, 1.20]` vs `opex.ga` `base=200` `[0.90, 1.10]`). Zero tautology (`expect(fn(x)).toEqual(fn(x))` forbidden).
+7. **Mechanical Anti-Trap & Verify-Budget Checklist**:
+   - Obey `money-ast.mjs` (`0` `.abs()` / `Math.abs()` anywhere in `/core/`, zero `Number(...)` or `+ - * /` on monetary identifiers).
+   - Obey `exactOptionalPropertyTypes` and `core-purity` (no Node/DB/Zod imports inside `/core/montecarlo/`).
+8. **Exact Verification Commands & `TASKBOARD.md` Completion Template**:
+   - `npx tsc --noEmit && npx vitest run core/montecarlo/montecarlo.test.ts`
+   - `node scripts/core-purity.mjs && node scripts/money-ast.mjs && node scripts/tautology.mjs && node scripts/generate-docs.mjs --write`
+   - `node scripts/work-integrity.mjs --update-ratchet && npm run verify`
+
+#### `WI-0060B` · Simulation Persistence (`0017_m4_simulations.sql`), Job-Backed Repo & RBAC HTTP API
+1. **Scope Fence & Explicit Non-Goals**:
+   - **In scope (`WI-0060B`)**: SQL migration `0017_m4_simulations.sql` (`#51 simulation_run` + `'simulation.run'` job kind), sentinel in `server/db/migrate.ts`, `db/schema.snapshot.json` parity, `server/db/repositories/simulations.ts`, RBAC routes in `server/app.ts`, shared PGlite `schema.test.ts` & `server.test.ts`.
+   - **Non-goals**: Zero client UI (`WI-0060C`), zero new standalone PGlite test files (`§14.4`).
+2. **Exact Files to Read, Create, & Edit**:
+   - **Read**: `db/migrations/0002_m2_collaboration.sql`, `server/db/migrate.ts`, `server/app.ts` (tail + routes), `server/db/schema.test.ts`, `server/server.test.ts`.
+   - **Create**: `db/migrations/0017_m4_simulations.sql`, `server/db/repositories/simulations.ts`.
+   - **Edit**: `server/db/migrate.ts`, `server/app.ts`, `db/schema.snapshot.json` (via `--update`), `server/db/schema.test.ts`, `server/server.test.ts`.
+3. **Exact Types, Zod Schemas, Function Signatures, & Error Codes**:
+   - `server/db/repositories/simulations.ts`: `runAndPersistSimulation(tx, params)` (uses durable `job` row with `kind = 'simulation.run'`, `idempotency_key = 'simulation:' + key`, progress `0 -> 50 -> 100`, `Idempotency-Key` replay & `422` payload mismatch guard, inserts `#51 simulation_run`, appends chained `audit_log`), `listCompanySimulations(db, companyId, options)`, `getCompanySimulation(db, companyId, runId)`.
+   - `server/app.ts`:
+     - `POST /api/companies/:companyId/simulations/run` (`requireAuth`, `standardJson`, `requireCompanyActor`, role `owner | editor`, requires `Idempotency-Key` header -> `201` on new run, `200` on replay, `422` on mismatch/bad bounds).
+     - `GET /api/companies/:companyId/simulations` (`requireAuth`, `requireCompanyActor`, any company member -> `200`).
+     - `GET /api/companies/:companyId/simulations/:runId` (`requireAuth`, `requireCompanyActor`, any company member -> `200` or `404`).
+4. **Exact Database / Migration / Allowlist Delta**:
+   - `db/migrations/0017_m4_simulations.sql`: widen `job_kind_check` to include `'simulation.run'`; create `#51 simulation_run` (`APPROVED_M4_SIMULATION_TABLES` authorized under `DEC-039`) with `NUMERIC(28,6)` outcome/percentile columns, `timestamptz` timestamps, `UNIQUE (company_id, id)`, `UNIQUE (company_id, idempotency_key)`, composite FKs to `membership(company_id, user_id)` and `job(company_id, id)`, and CHECKs for `seed`, `iteration_count`, `char_length(result_checksum) = 64`, `min_outcome <= p10 <= p50 <= p90 <= max_outcome`.
+   - Add sentinel `'0017_m4_simulations.sql'` to `server/db/migrate.ts` and update snapshot via `npx tsx scripts/schema-parity.ts --update`.
+5. **Exact Invariants, Edge Cases, & Negative Tests**:
+   - PGlite negative constraint tests: bad `seed`, bad `iteration_count`, `p10 > p50`, and cross-tenant foreign FK refusal.
+   - HTTP tests: oracle seed parity, `Idempotency-Key` replay returning same `runId` & `resultChecksum` without new job/row, differing payload with reused key returning `422`, unauthenticated `401`, foreign tenant `403`, `viewer` run `403`, chained `audit_log` verified intact.
+6. **Independent Golden Oracle / Fixture Expectations**:
+   - Drives HTTP `/simulations/run` directly with `mc_oracle.json` USD case and verifies persisted row, `job` progress `100`, percentiles, Tornado ranks, and `resultChecksum` match oracle verbatim.
+7. **Mechanical Anti-Trap & Verify-Budget Checklist**:
+   - Extend existing `server/db/schema.test.ts` and `server/server.test.ts` reusing shared migrated PGlite instances (`§14.4`). Never create a new standalone PGlite test file.
+8. **Exact Verification Commands & `TASKBOARD.md` Completion Template**:
+   - `npx tsx scripts/schema-parity.ts --update && npx tsc --noEmit`
+   - `npx vitest run server/db/schema.test.ts server/server.test.ts`
+   - `node scripts/work-integrity.mjs --update-ratchet && npm run verify`
+
+#### `WI-0060C` · `MonteCarloPanel.tsx` Inside `/model-grid?tab=planning` (`DEC-015`, `§1.6-4`)
+1. **Scope Fence & Explicit Non-Goals**:
+   - **In scope (`WI-0060C`)**: Browser API client methods in `src/api/client.ts` and `src/components/MonteCarloPanel.tsx` mounted inside `ModelGridPage.tsx` `PlanningView` (`?tab=planning`).
+   - **Non-goals**: Zero 8th route (`DEC-015`), zero client percentile/Tornado arithmetic (`E11`), zero `.rounded-full` status pills (`TASTE1`).
+2. **Exact Files to Read, Create, & Edit**:
+   - **Read**: `src/api/client.ts`, `src/pages/ModelGridPage.tsx`, `src/planning.test.tsx`, `src/api/client.test.ts`.
+   - **Create**: `src/components/MonteCarloPanel.tsx`.
+   - **Edit**: `src/api/client.ts`, `src/pages/ModelGridPage.tsx`, `src/api/client.test.ts`, `src/planning.test.tsx`.
+3. **Exact Types, Zod Schemas, Function Signatures, & Error Codes**:
+   - `src/api/client.ts`: `runMonteCarloSimulation(companyId, idempotencyKey, request)`, `listMonteCarloRuns(companyId)`, `getMonteCarloRun(companyId, runId)` validated with `shared/montecarlo.ts` Zod schemas.
+4. **Exact Database / Migration / Allowlist Delta**:
+   - None (`0` SQL changes).
+5. **Exact Invariants, Edge Cases, & Negative Tests**:
+   - Explicit visible disclosure banner: `"Simulated Assumption Distribution"` + committed seed + iteration count (`§1.6-4`), deterministic replay checksum badge (rectangular border, zero `.rounded-full`), Tornado sensitivity horizontal ranking bars + tabular values (`tabular-nums`), P10/P50/P90 summary cards, and all 5 UI states (`loading`, `empty`, `error` with Retry, `partial`/zero-vol, `populated`).
+6. **Independent Golden Oracle / Fixture Expectations**:
+   - UI tests assert server-returned decimal strings verbatim (`baseOutcome`, `p10`, `p50`, `p90`, `tornadoRows`, `resultChecksum`) plus live Playwright Chromium smoke (`0` console errors, `0` `.rounded-full`, single `<h1>`, reload history persistence).
+7. **Mechanical Anti-Trap & Verify-Budget Checklist**:
+   - Keep `ModelGridPage.tsx` `PlanningView` child mounts keyed cleanly so background scenario refreshes never unmount panel state; stay well under `<250 KB` gzip client bundle budget.
+8. **Exact Verification Commands & `TASKBOARD.md` Completion Template**:
+   - `npx tsc --noEmit && npx vitest run src/api/client.test.ts src/planning.test.tsx src/spine.test.tsx`
+   - `compile_applet` + `restart_dev_server` + live `playwright-cli` verification on `/model-grid?tab=planning`
+   - `node scripts/work-integrity.mjs --update-ratchet && npm run verify`
+
+### §8.2 · Wave 4 Blueprint — 10M Scale Benchmark, Paging & Cold Fiscal-Year Archive (`WI-0061A` / `WI-0061B`, `DEC-040`)
+
+#### `WI-0061A` · 10M Scale Benchmark, Retention Policy & Cold Fiscal-Year Archive Kernel + Schema
+1. **Scope Fence & Explicit Non-Goals**:
+   - **In scope (`WI-0061A`)**: Zod contracts in `/shared/archiving.ts` and paged extensions in `/shared/reports.ts`; pure retention/archive validation, archive checksum computation, and virtualized 10M-cell slice & multi-account rollup engine in `/core/archiving/index.ts`; deterministic 10M-cell M4 scale benchmark corpus in `/fixtures/corpus/scale.bench.ts`; SQL migration `0018_m4_archiving.sql` (`#52 data_retention_policy`, `#53 fiscal_year_archive`); `server/db/repositories/archiving.ts`; live-recalc exclusion + `includeArchived` + fast SQL/core `getPagedTrialBalance` in `server/db/repositories/reports.ts`; and archived fiscal-year write locks in `close.ts`, `budget.ts`, and `planning.ts`.
+   - **Non-goals**: Zero HTTP routes (`WI-0061B`), zero client UI edits (`WI-0061B`), zero multi-year data fabrication inside client memory, and zero bypassing `hard_closed` prerequisites on archive (`CLS3`, `RETN2`).
+2. **Exact Files to Read, Create, & Edit**:
+   - **Read**: `/core/money/index.ts`, `/core/audit/sha256.ts`, `/server/db/repositories/reports.ts`, `/server/db/repositories/close.ts`, `/server/db/repositories/budget.ts`, `/server/db/repositories/planning.ts`.
+   - **Create**: `/shared/archiving.ts`, `/core/archiving/index.ts`, `/core/archiving/archiving.test.ts`, `/db/migrations/0018_m4_archiving.sql`, `/fixtures/corpus/scale.bench.ts`, `/server/db/repositories/archiving.ts`.
+   - **Edit**: `/core/index.ts`, `/shared/reports.ts`, `/server/db/migrate.ts`, `/db/schema.snapshot.json`, `/scripts/schema-scope.mjs`, `/server/db/repositories/reports.ts`, `/server/db/repositories/close.ts`, `/server/db/repositories/budget.ts`, `/server/db/repositories/planning.ts`, `/fixtures/corpus/corpus.test.ts`, `/server/db/schema.test.ts`, `/server/db/repositories/reports.test.ts`.
+3. **Exact Types, Zod Schemas, Function Signatures, & Error Codes**:
+   - `/shared/archiving.ts`: `RetentionDataClassSchema` (`'gl_actuals' | 'plan_scenarios' | 'audit_trail' | 'import_raw' | 'simulation_runs'`), `RetentionPolicyInputSchema`, `RetentionPolicyRecordSchema`, `ArchiveFiscalYearRequestSchema`, `RestoreFiscalYearRequestSchema`, `FiscalYearArchiveRecordSchema`, `FiscalYearSummaryStatusSchema`, `MultiYearFiscalSummaryRowSchema`, `ArchivingOverviewResponseSchema`, `ScaleBenchmarkMetricsSchema`.
+   - `/shared/reports.ts`: `PagedTrialBalanceRowSchema` / `PagedTrialBalanceReportSchema` (`companyId`, `throughPeriodCode`, `fiscalYear`, `offset`, `limit`, `search`, `includeArchived`, `totalRows`, `rows`, `totalDebit`, `totalCredit`, `isBalanced`, `unbalancedEntryIds`, `archivedFiscalYears`, `excludedArchivedYears`, `queryDurationMs`, `sources`).
+   - `/core/archiving/index.ts`: `validateRetentionPolicyInput(input)`, `validateArchiveReadiness({ fiscalYear, periods, hasActiveArchive, reason })`, `computeArchiveChecksum(snapshot)`, `buildVirtualScaleSlice({ accountCount, columnCount, offset, limit, search, currencyScale })`, `computeVirtualScaleRollup({ accountCount, columnCount, sampleStride, currencyScale })`.
+   - `/server/db/repositories/archiving.ts`: `getArchivingOverview(db, companyId)`, `upsertRetentionPolicy(tx, params)`, `archiveFiscalYear(tx, params)`, `restoreFiscalYear(tx, params)`.
+   - `/server/db/repositories/reports.ts`: extend `TrialBalanceParams` / `StatementsParams` with optional `includeArchived?: boolean`, add `getPagedTrialBalance(db, params)` with SQL-filtered account pagination + covering indexes.
+4. **Exact Database / Migration / Allowlist Delta**:
+   - `db/migrations/0018_m4_archiving.sql` creates `#52 data_retention_policy` and `#53 fiscal_year_archive` (authorized under `DEC-040` in `scripts/schema-scope.mjs`) plus composite covering index `idx_gl_line_company_account_period` and `idx_fiscal_year_archive_company_status`. Partial unique index `uq_fiscal_year_archive_active ON fiscal_year_archive (company_id, fiscal_year) WHERE status = 'archived'` guarantees one active cold archive per fiscal year while preserving historical restore/re-archive cycles.
+   - `data_retention_policy` CHECK rejects `audit_trail` rows with non-null `delete_after_days` or `archive_after_days < 2555` (`§11.11` / `RETN1`).
+   - Update `server/db/migrate.ts` sentinel for `'0018_m4_archiving.sql'` and regenerate `db/schema.snapshot.json` (`53` tables).
+5. **Exact Invariants, Edge Cases, & Negative Tests**:
+   - Archiving fails (`409 PERIOD_LOCKED` / `422 VALIDATION_FAILED`) unless the fiscal year has fiscal periods AND every period has `lock_status = 'hard_closed'`.
+   - Unlocking a period inside an active `'archived'` fiscal year, or writing actuals/budget/plan lines into an archived fiscal year, is rejected with `409 PERIOD_LOCKED`.
+   - `getTrialBalance` and `getFinancialStatements` exclude active cold-archived fiscal years by default (`includeArchived: false`) and return full historical totals when `includeArchived: true`; restoring a fiscal year immediately restores byte-for-byte pre-archive Trial Balance parity.
+   - Multi-year summary (`RETN3`) combines active live years + materialized cold-archive snapshots inside `<300ms` latency SLA.
+   - `scale.bench.ts` evaluates `100,000` accounts × `100` period/driver columns (`10,000,000` virtual cells) cleanly within SLA (`pageSliceMs < 50ms`, `rollupMs < 300ms`) with deterministic Decimal checksums.
+6. **Independent Golden Oracle / Fixture Expectations**:
+   - `fixtures/corpus/scale.bench.ts` exports deterministic `M4_SCALE_BASELINE` (`100_000` × `100` = `10_000_000` cells) verified in `fixtures/corpus/corpus.test.ts`; `reports.test.ts` proves archive exclusion, `includeArchived: true` recall, restore exact parity, and multi-year summary timing `<300ms`.
+7. **Mechanical Anti-Trap & Verify-Budget Checklist**:
+   - `fixtures/corpus/scale.bench.ts` exports pure benchmark runner functions/constants with zero empty `it()` stubs (`work-integrity.mjs` scans `*.bench.ts` for `expect()`); tests invoke it inside `corpus.test.ts`.
+   - Zero `Math.abs()` / `.abs()` / float arithmetic on money identifiers (`money-ast.mjs`).
+   - Extend only existing shared PGlite suites (`schema.test.ts`, `reports.test.ts`) to stay well below `60s` verify budget (`§14.4`).
+8. **Exact Verification Commands & `TASKBOARD.md` Completion Template**:
+   - `npx tsx scripts/schema-parity.ts --update && npx tsc --noEmit`
+   - `node scripts/core-purity.mjs && node scripts/money-ast.mjs && node scripts/tautology.mjs`
+   - `npx vitest run core/archiving/archiving.test.ts fixtures/corpus/corpus.test.ts server/db/schema.test.ts server/db/repositories/reports.test.ts`
+
+#### `WI-0061B` · Paged Trial-Balance API, Cold Archive RBAC Routes & `/model-grid` Scale Paging UI (`DEC-015`, `DEC-040`)
+1. **Scope Fence & Explicit Non-Goals**:
+   - **In scope (`WI-0061B`)**: HTTP endpoints in `/server/app.ts` (`GET /trial-balance/paged`, optional `?year=` / `?includeArchived=true` on `/trial-balance` & `/statements`, `GET /archiving`, `POST /archiving/policies`, `POST /archiving/archive`, `POST /archiving/restore`), browser API client methods in `/src/api/client.ts`, upgraded server-paged `ActualsGrid` + Cold Fiscal-Year Archive disclosure/management panel inside `/model-grid` (`ModelGridPage.tsx`), and paired tests in `server/server.test.ts`, `src/api/client.test.ts`, `src/spine.test.tsx`.
+   - **Non-goals**: Zero 8th route (`DEC-015`), zero bundling AG Grid Enterprise (`<250 KB` gzip budget `Q5`), zero client-side pagination over full 10M datasets or client financial math (`E11`).
+2. **Exact Files to Read, Create, & Edit**:
+   - **Read**: `/server/app.ts`, `/src/api/client.ts`, `/src/pages/ModelGridPage.tsx`, `/server/server.test.ts`, `/src/api/client.test.ts`, `/src/spine.test.tsx`.
+   - **Edit**: `/server/app.ts`, `/src/api/client.ts`, `/src/pages/ModelGridPage.tsx`, `/server/server.test.ts`, `/src/api/client.test.ts`, `/src/spine.test.tsx`.
+3. **Exact Types, Zod Schemas, Function Signatures, & Error Codes**:
+   - HTTP routes:
+     - `GET /api/companies/:companyId/trial-balance/paged?offset=&limit=&search=&period=&year=&includeArchived=` (`requireAuth`, `requireCompanyActor`, any company member -> `200 PagedTrialBalanceReportSchema`).
+     - `GET /api/companies/:companyId/archiving` (`requireAuth`, `requireCompanyActor`, any company member -> `200 ArchivingOverviewResponseSchema`).
+     - `POST /api/companies/:companyId/archiving/policies` (`requireAuth`, `standardJson`, `requireCompanyActor`, `owner | editor`, `200`).
+     - `POST /api/companies/:companyId/archiving/archive` (`requireAuth`, `standardJson`, `requireCompanyActor`, `owner` only -> `201`).
+     - `POST /api/companies/:companyId/archiving/restore` (`requireAuth`, `standardJson`, `requireCompanyActor`, `owner` only -> `200`).
+   - `src/api/client.ts`: `getPagedTrialBalance`, `getArchivingOverview`, `upsertRetentionPolicy`, `archiveFiscalYear`, `restoreFiscalYear`.
+4. **Exact Database / Migration / Allowlist Delta**:
+   - None (`0` SQL changes beyond `WI-0061A`).
+5. **Exact Invariants, Edge Cases, & Negative Tests**:
+   - Server paging rejects invalid negative `offset` or `limit < 1` / `limit > 500` with `422`.
+   - `ModelGridPage.tsx` `ActualsGrid` switches cleanly between paged slices (`25 | 50 | 100` page sizes, code/name search, `Include archived years` filter toggle), displays explicit server `queryDurationMs`, shows an explicit Cold Archive indicator banner when active archived years exist or a selected year is archived (explicitly forbidding edits/commits on archived years), and lets `owner` archive a hard-closed year or restore an archived year with reason + confirmation.
+   - Zero `.rounded-full` status pills (`TASTE1`), single `<h1>` (`DEC-015`), bundle remains `<250 KB` gzip (`Q5`).
+6. **Independent Golden Oracle / Fixture Expectations**:
+   - `server/server.test.ts` benchmarks `GET /trial-balance/paged` latency `<300ms` p95 across paged slices + verifies archive/restore HTTP lifecycle, `409 PERIOD_LOCKED` on writes into archived years, and `401`/`403` RBAC (`editor`/`viewer` refused archive/restore).
+7. **Mechanical Anti-Trap & Verify-Budget Checklist**:
+   - Preserve backwards-compatible rendering when `ModelGridPage` loads fast mock responses in unit tests (`client.test.ts` / `spine.test.tsx`); handle `503`/`500` gracefully on `getArchivingOverview`.
+   - Keep live browser Playwright verification followed by closing Chromium cleanly (`playwright-cli close`).
+8. **Exact Verification Commands & `TASKBOARD.md` Completion Template**:
+   - `npx tsc --noEmit && npx vitest run server/server.test.ts src/api/client.test.ts src/spine.test.tsx`
+   - `compile_applet` + `restart_dev_server` + live `playwright-cli` verification on `/model-grid`
+   - `node scripts/work-integrity.mjs --update-ratchet && npm run verify`
+
+---
+
 ### §7.8 · Wave 2 Blueprint — SaaS Metrics & Cohort Unit Economics (`WI-0052A` / `B` / `C`, `DEC-031`)
 
 #### `WI-0052A` · Single-Catalog SaaS Metric Definitions & Cohort Kernel
@@ -897,7 +1052,39 @@ Gemini Neon populates all 8 parts below for every future feature slice (`WI-####
    - Preserve exact 7 routes, single `<h1>`, `tabular-nums`, zero `.rounded-full` status pills (`TASTE1`), and all 5 states.
    - Extend `src/api/client.test.ts`, `src/planning.test.tsx`, and `src/spine.test.tsx`.
 
+---
 
+### §7.13 · Wave 3 Blueprint — Excel Two-Way Add-in (`WI-0057A` / `B`, `DEC-036`)
 
+#### `WI-0057A` · Excel Two-Way Sync API (`pull` / `push`, Optimistic Concurrency & Idempotency)
+1. **Exact Target File Paths & Exports**:
+   - Create `shared/spreadsheets.ts`: Zod schemas & TS contracts (`SpreadsheetSourceSchema`: `'excel' | 'sheets'`, `PeriodLockStatusSchema`, `SpreadsheetCellRowSchema`, `SpreadsheetPullResponseSchema`, `SpreadsheetCellEditSchema`, `SpreadsheetPushRequestSchema`, `SpreadsheetUpdatedCellSchema`, `SpreadsheetPushResponseSchema`), plus pure `buildExcelOfficeManifestXml(options)`.
+   - Create `server/db/repositories/spreadsheets.ts`: `pullSpreadsheetRange(db, { companyId, source, fiscalYear, scenarioName })` returning sorted postable `accountCode::periodCode` cells in canonical `baseCurrency` Decimal strings with `isEditable` and per-cell `readOnly` (locked `plan_version` or `hard_closed` `fiscal_period`), and `pushSpreadsheetEdits(tx, { companyId, actorId, source, idempotencyKey, request, occurredAt })` inside an atomic SQL transaction.
+   - Expose `GET /api/companies/:companyId/spreadsheets/:source/pull` (`requireAuth`, `requireCompanyActor`, optional `?year=&scenario=`) and `POST /api/companies/:companyId/spreadsheets/:source/push` (`requireAuth`, `standardJson`, `requireCompanyActor`, `Idempotency-Key` header) in `server/app.ts`.
+   - Create `fixtures/oracles/spreadsheets/excel_sync_oracle.json`; extend `server/server.test.ts`.
+2. **Contract / Invariants / Negative Cases**:
+   - Optimistic concurrency: stale `expectedVersion !== currentVersion` or locked/approved `plan_version` rejects `409 MODEL_VERSION_LOCKED` without writes; `hard_closed` period edits reject `409 PERIOD_LOCKED`.
+   - Idempotency (`CC2`): durable `job` row (`kind = 'sync.run'`, `idempotency_key = spreadsheet:<source>:<key>`) replays identical stored `result_ref` without bumping `plan_version`, and rejects key reuse with a different payload hash (`422 VALIDATION_FAILED`).
+   - Security & validation: unauthenticated -> `401`, foreign tenant / `viewer` role -> `403 TENANT_FORBIDDEN`, missing `Idempotency-Key` / unknown account or period / excess currency decimals -> `422 VALIDATION_FAILED`; commits append chained `audit_log` entries (`spreadsheets.excel_push`).
 
+#### `WI-0057B` · Excel Office.js Taskpane Client Bridge & Manifest XML (`DEC-015`)
+1. **Exact Target File Paths & Exports**:
+   - Update `src/api/client.ts`: add `pullExcelWorkbook` and `pushExcelWorkbook` (validating payloads with `SpreadsheetPullResponseSchema` / `SpreadsheetPushResponseSchema`, forwarding `Idempotency-Key`, preserving typed `409`/`422`/`403` `ApiClientError`).
+   - Create `src/components/SpreadsheetAddinPanel.tsx` and mount it inside `/model-grid?tab=planning` (`src/pages/ModelGridPage.tsx`, `DEC-015`): Excel Taskpane tab renders canonical `accountCode::periodCode` editable cells, Office.js manifest XML inspector/download (`buildExcelOfficeManifestXml`), `409` conflict diff banner with `Reload Latest Version`, `Idempotency-Key` retry reuse, zero client math, zero `.rounded-full` status pills (`TASTE1`), strict `tabular-nums`, and all 5 UI states.
+   - Extend `src/api/client.test.ts` and `src/planning.test.tsx`.
+
+---
+
+### §7.14 · Wave 3 Blueprint — Google Sheets Two-Way Add-on (`WI-0058A` / `B`, `DEC-037`)
+
+#### `WI-0058A` · Google Sheets Two-Way Sync API (`pull` / `push`, Lock Enforcement & Replay)
+1. **Exact Target File Paths & Exports**:
+   - Reuse canonical `shared/spreadsheets.ts` and `server/db/repositories/spreadsheets.ts` (`source = 'sheets'`) backing `GET /api/companies/:companyId/spreadsheets/sheets/pull` and `POST /api/companies/:companyId/spreadsheets/sheets/push`.
+   - Create `fixtures/oracles/spreadsheets/sheets_sync_oracle.json`; extend `server/server.test.ts` covering Sheets oracle pull/push, `409 PERIOD_LOCKED` on `hard_closed` periods, `409 MODEL_VERSION_LOCKED` on locked plan versions, idempotent replay, `401`/`403` RBAC, and chained `audit_log` verification (`spreadsheets.sheets_push`).
+
+#### `WI-0058B` · Google Sheets Sidebar & Apps Script `Code.gs` Adapter (`DEC-015`)
+1. **Exact Target File Paths & Exports**:
+   - Add `buildGoogleAppsScriptAdapter(options)` to `shared/spreadsheets.ts` emitting pure Google Apps Script (`pullOneFpaPlan`, `pushOneFpaEdits`) targeting `/spreadsheets/sheets/{pull,push}` with Bearer auth, `Idempotency-Key` headers, and zero client arithmetic.
+   - Update `src/api/client.ts` (`pullSheetsWorkbook`, `pushSheetsWorkbook`) and `Google Sheets Sidebar` tab in `src/components/SpreadsheetAddinPanel.tsx` (`/model-grid?tab=planning`, `DEC-015`) with `Code.gs` download/copy/preview, `hard_closed` read-only locks, conflict resolution diff banner, zero `.rounded-full` pills, and all 5 UI states.
+   - Extend `src/api/client.test.ts` and `src/planning.test.tsx`.
 

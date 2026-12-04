@@ -819,6 +819,18 @@ export async function transitionPeriodLockRecord(
   if (period === undefined) {
     throw new AppError('PERIOD_NOT_FOUND', { userMessage: 'Fiscal period not found in this company.' });
   }
+  if (params.action === 'unlock') {
+    const arcRes = await tx.query<{ id: string }>(
+      `SELECT id FROM fiscal_year_archive WHERE company_id = $1 AND fiscal_year = $2 AND status = 'archived' LIMIT 1`,
+      [params.companyId, period.fiscal_year],
+    );
+    if (arcRes.rows[0] !== undefined) {
+      throw new AppError('PERIOD_LOCKED', {
+        userMessage: `Fiscal year FY${String(period.fiscal_year)} is in cold archive; restore it before unlocking periods.`,
+        details: { fiscalYear: period.fiscal_year, coldArchived: true },
+      });
+    }
+  }
 
   const cycleRes = await tx.query<{ id: string }>(
     `SELECT id FROM close_cycle WHERE company_id = $1 AND period_id = $2`,

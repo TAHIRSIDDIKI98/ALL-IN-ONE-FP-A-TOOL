@@ -587,7 +587,7 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
     await withTempWorkspace(async (ws) => {
       mkdirSync(join(ws, 'src'), { recursive: true });
       mkdirSync(join(ws, 'server'), { recursive: true });
-      mkdirSync(join(ws, 'core', 'montecarlo'), { recursive: true });
+      mkdirSync(join(ws, 'core', 'marketplace'), { recursive: true });
 
       // Construct tokens dynamically so our test file stays clean
       const todoWord = 'TO' + 'DO';

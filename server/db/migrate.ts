@@ -27,6 +27,8 @@ const MIGRATION_SENTINEL_CHECKS: Readonly<Record<string, string>> = {
   '0015_m3_erps.sql':
     "SELECT pg_get_constraintdef(oid) AS reg FROM pg_constraint WHERE conname = 'connector_config_source_system_check' AND pg_get_constraintdef(oid) LIKE '%netsuite%' AND pg_get_constraintdef(oid) LIKE '%dynamics_365%'",
   '0016_m3_lineage.sql': "SELECT to_regclass('public.lineage_node') AS reg",
+  '0017_m4_simulations.sql': "SELECT to_regclass('public.simulation_run') AS reg",
+  '0018_m4_archiving.sql': "SELECT to_regclass('public.fiscal_year_archive') AS reg",
 };
 
 export function listMigrationFiles(migrationsDir: string): string[] {

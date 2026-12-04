@@ -1,0 +1,200 @@
+{
+  "usdUniformTornado": {
+    "currencyScale": 2,
+    "seed": 42,
+    "iterationCount": 10,
+    "periods": ["2026-01", "2026-02"],
+    "targetAccountCode": null,
+    "drivers": [
+      {
+        "kind": "fixed",
+        "driverKey": "rev.product",
+        "accountCode": "pl.revenue.product",
+        "assumptionLabel": "Monthly Product Revenue",
+        "amount": "1000.00"
+      },
+      {
+        "kind": "fixed",
+        "driverKey": "opex.ga",
+        "accountCode": "pl.opex.ga",
+        "assumptionLabel": "Monthly G&A Spend",
+        "amount": "200.00"
+      }
+    ],
+    "assumptions": [
+      {
+        "driverKey": "rev.product",
+        "parameter": "amount",
+        "distribution": "uniform",
+        "minFactor": "0.800000",
+        "modeFactor": "1.000000",
+        "maxFactor": "1.200000",
+        "stdDevFactor": "0.100000"
+      },
+      {
+        "driverKey": "opex.ga",
+        "parameter": "amount",
+        "distribution": "uniform",
+        "minFactor": "0.900000",
+        "modeFactor": "1.000000",
+        "maxFactor": "1.100000",
+        "stdDevFactor": "0.050000"
+      }
+    ],
+    "expected": {
+      "disclosure": "Simulated Assumption Distribution",
+      "baseOutcome": "2400.00",
+      "percentiles": {
+        "min": "2000.74",
+        "p10": "2127.86",
+        "p50": "2353.62",
+        "p90": "2690.70",
+        "max": "2695.56",
+        "mean": "2376.14",
+        "spreadP90P10": "562.84"
+      },
+      "tornadoRows": [
+        {
+          "driverKey": "rev.product",
+          "accountCode": "pl.revenue.product",
+          "assumptionLabel": "Monthly Product Revenue",
+          "parameter": "amount",
+          "lowFactor": "0.800000",
+          "highFactor": "1.200000",
+          "lowOutput": "2000.00",
+          "baseOutput": "2400.00",
+          "highOutput": "2800.00",
+          "swingRange": "800.00"
+        },
+        {
+          "driverKey": "opex.ga",
+          "accountCode": "pl.opex.ga",
+          "assumptionLabel": "Monthly G&A Spend",
+          "parameter": "amount",
+          "lowFactor": "0.900000",
+          "highFactor": "1.100000",
+          "lowOutput": "2360.00",
+          "baseOutput": "2400.00",
+          "highOutput": "2440.00",
+          "swingRange": "80.00"
+        }
+      ]
+    }
+  },
+  "jpyNormalZeroDecimal": {
+    "currencyScale": 0,
+    "seed": 7,
+    "iterationCount": 5,
+    "periods": ["2026-01"],
+    "targetAccountCode": "pl.revenue.jpy",
+    "drivers": [
+      {
+        "kind": "fixed",
+        "driverKey": "rev.jpy",
+        "accountCode": "pl.revenue.jpy",
+        "assumptionLabel": "Tokyo Hardware Sales",
+        "amount": "100000"
+      }
+    ],
+    "assumptions": [
+      {
+        "driverKey": "rev.jpy",
+        "parameter": "amount",
+        "distribution": "normal",
+        "minFactor": "0.800000",
+        "modeFactor": "1.000000",
+        "maxFactor": "1.200000",
+        "stdDevFactor": "0.050000"
+      }
+    ],
+    "expected": {
+      "disclosure": "Simulated Assumption Distribution",
+      "baseOutcome": "100000",
+      "percentiles": {
+        "min": "93946",
+        "p10": "94191",
+        "p50": "95398",
+        "p90": "102149",
+        "max": "105549",
+        "mean": "97300",
+        "spreadP90P10": "7958"
+      },
+      "tornadoRows": [
+        {
+          "driverKey": "rev.jpy",
+          "accountCode": "pl.revenue.jpy",
+          "assumptionLabel": "Tokyo Hardware Sales",
+          "parameter": "amount",
+          "lowFactor": "0.800000",
+          "highFactor": "1.200000",
+          "lowOutput": "80000",
+          "baseOutput": "100000",
+          "highOutput": "120000",
+          "swingRange": "40000"
+        }
+      ]
+    }
+  },
+  "triangularWithDependentDriver": {
+    "currencyScale": 2,
+    "seed": 100,
+    "iterationCount": 4,
+    "periods": ["2026-01"],
+    "targetAccountCode": null,
+    "drivers": [
+      {
+        "kind": "fixed",
+        "driverKey": "rev.core",
+        "accountCode": "pl.revenue.core",
+        "assumptionLabel": "Core Subscription Base",
+        "amount": "1000.00"
+      },
+      {
+        "kind": "percent_of_account",
+        "driverKey": "cogs.pct",
+        "accountCode": "pl.cogs.hosting",
+        "assumptionLabel": "Hosting Cost Ratio",
+        "sourceAccountCode": "pl.revenue.core",
+        "ratio": "0.500000"
+      }
+    ],
+    "assumptions": [
+      {
+        "driverKey": "rev.core",
+        "parameter": "amount",
+        "distribution": "triangular",
+        "minFactor": "0.500000",
+        "modeFactor": "1.000000",
+        "maxFactor": "1.500000",
+        "stdDevFactor": "0.000000"
+      }
+    ],
+    "expected": {
+      "disclosure": "Simulated Assumption Distribution",
+      "baseOutcome": "1500.00",
+      "percentiles": {
+        "min": "1229.49",
+        "p10": "1264.18",
+        "p50": "1434.73",
+        "p90": "1784.39",
+        "max": "1895.85",
+        "mean": "1498.70",
+        "spreadP90P10": "520.21"
+      },
+      "tornadoRows": [
+        {
+          "driverKey": "rev.core",
+          "accountCode": "pl.revenue.core",
+          "assumptionLabel": "Core Subscription Base",
+          "parameter": "amount",
+          "lowFactor": "0.500000",
+          "highFactor": "1.500000",
+          "lowOutput": "750.00",
+          "baseOutput": "1500.00",
+          "highOutput": "2250.00",
+          "swingRange": "1500.00"
+        }
+      ]
+    }
+  }
+}

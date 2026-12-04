@@ -118,6 +118,17 @@ export const APPROVED_M3_LINEAGE_TABLES = [
   'lineage_edge',
 ];
 
+/** Opened in M4 Wave 4 under DEC-039 (§11.4, SPEC §8.1 Monte Carlo & Tornado Sensitivity). */
+export const APPROVED_M4_SIMULATION_TABLES = [
+  'simulation_run',
+];
+
+/** Opened in M4 Wave 4 under DEC-040 (§12.9, SPEC §8.2 Retention & Cold Fiscal-Year Archive). */
+export const APPROVED_M4_ARCHIVING_TABLES = [
+  'data_retention_policy',
+  'fiscal_year_archive',
+];
+
 const APPROVED_SET = new Set([
   ...APPROVED_M1_TABLES,
   ...APPROVED_M2_COLLABORATION_TABLES,
@@ -134,6 +145,8 @@ const APPROVED_SET = new Set([
   ...APPROVED_M3_PROFITABILITY_TABLES,
   ...APPROVED_M3_LRP_TABLES,
   ...APPROVED_M3_LINEAGE_TABLES,
+  ...APPROVED_M4_SIMULATION_TABLES,
+  ...APPROVED_M4_ARCHIVING_TABLES,
 ]);
 
 export function checkSchemaScope(rootDir = process.cwd(), { requireComplete = false } = {}) {

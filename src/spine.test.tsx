@@ -14,19 +14,21 @@ import { SPINE_ROUTE_DEFS } from '../shared/spine.js';
 import { App } from './App.js';
 import BoardPackPage, { BoardPackPreview } from './pages/BoardPackPage.js';
 import type {
+  ArchivingOverviewResponse,
   BoardPackReportPayload,
   ChartAccountPayload,
   ConnectorsOverviewResponse,
   IndustryPackDetail,
   OnboardingChecklistResponse,
   OnboardingValidationReport,
+  PagedTrialBalanceReport,
 } from './api/client.js';
 import { ConnectorsPanel } from './components/ConnectorsPanel.js';
 import { HelpGuidanceDrawer } from './components/HelpGuidanceDrawer.js';
 import { OnboardingPipelinePanel } from './components/OnboardingPipelinePanel.js';
 import CoaMapperPage, { CoaMappingEditor, IndustryPackCatalogPanel } from './pages/CoaMapperPage.js';
 import ImportWizardPage, { ImportWizardContent } from './pages/ImportWizardPage.js';
-import ModelGridPage from './pages/ModelGridPage.js';
+import ModelGridPage, { ActualsGrid } from './pages/ModelGridPage.js';
 import SetupWizardPage from './pages/SetupWizardPage.js';
 import SignInPage from './pages/SignInPage.js';
 import StatementsPage from './pages/StatementsPage.js';
@@ -853,6 +855,143 @@ describe('7-Screen Spine Inventory, Landmarks & Five-State Honesty (U1–U3, §9
     expect(errorHtml).toContain('TENANT_FORBIDDEN');
     expect(errorHtml).toContain('[~');
   });
+
+  it('renders ActualsGrid server-side paging controls, queryDurationMs, excluded cold-archive disclosure, and ColdArchivePanel without rounded-full pills (WI-0061B)', () => {
+    const noop = (): void => {};
+    const companyId = '11111111-1111-4111-8111-111111111111';
+    const userId = '22222222-2222-4222-8222-222222222222';
+    const archiveId = '33333333-3333-4333-8333-333333333333';
+
+    const pagedReport: PagedTrialBalanceReport = {
+      companyId,
+      throughPeriodCode: 'P12',
+      fiscalYear: 2026,
+      offset: 0,
+      limit: 25,
+      search: '',
+      includeArchived: false,
+      totalRows: 120,
+      rows: [
+        {
+          accountId: '44444444-4444-4444-8444-444444444444',
+          code: '1000',
+          name: 'Operating Cash',
+          type: 'asset',
+          normalSide: 'debit',
+          statementLineKey: 'bs.asset.cash',
+          totalDebit: '3000.00',
+          totalCredit: '0.00',
+          naturalActivity: '3000.00',
+          sheetContribution: '3000.00',
+        },
+      ],
+      totalDebit: '3000.00',
+      totalCredit: '3000.00',
+      isBalanced: true,
+      unbalancedEntryIds: [],
+      archivedFiscalYears: [2025],
+      excludedArchivedYears: [2025],
+      queryDurationMs: 4.2,
+      sources: [
+        {
+          batchId: '55555555-5555-4555-8555-555555555555',
+          sourceFilename: 'fy2026.csv',
+          sourceHash: 'c'.repeat(64),
+          importedAt: '2026-12-04T00:00:00.000Z',
+        },
+      ],
+    };
+
+    const overview: ArchivingOverviewResponse = {
+      companyId,
+      policies: [
+        {
+          id: '66666666-6666-4666-8666-666666666666',
+          companyId,
+          dataClass: 'audit_trail',
+          activeRetentionDays: 365,
+          archiveAfterDays: 2555,
+          deleteAfterDays: null,
+          holdLegal: true,
+          updatedBy: userId,
+          updatedAt: '2026-12-04T00:00:00.000Z',
+        },
+      ],
+      fiscalYears: [
+        {
+          fiscalYear: 2025,
+          periodCount: 12,
+          hardClosedCount: 12,
+          allHardClosed: true,
+          isArchived: true,
+          canArchive: false,
+          canRestore: true,
+          activeArchiveId: archiveId,
+        },
+        {
+          fiscalYear: 2026,
+          periodCount: 12,
+          hardClosedCount: 2,
+          allHardClosed: false,
+          isArchived: false,
+          canArchive: false,
+          canRestore: false,
+          activeArchiveId: null,
+        },
+      ],
+      archives: [],
+      multiYearSummary: [
+        {
+          fiscalYear: 2025,
+          sourceTier: 'cold_archive',
+          entryCount: 1,
+          rowCount: 2,
+          totalDebit: '5000.00',
+          totalCredit: '5000.00',
+          revenueTotal: '5000.00',
+          netIncome: '5000.00',
+          closingCash: '5000.00',
+        },
+        {
+          fiscalYear: 2026,
+          sourceTier: 'active_gl',
+          entryCount: 1,
+          rowCount: 2,
+          totalDebit: '3000.00',
+          totalCredit: '3000.00',
+          revenueTotal: '3000.00',
+          netIncome: '3000.00',
+          closingCash: '3000.00',
+        },
+      ],
+      summaryQueryDurationMs: 1.9,
+    };
+
+    const html = renderToStaticMarkup(
+      createElement(ActualsGrid, {
+        companyId,
+        authToken: 'tok-grid',
+        currency: 'USD',
+        periodCount: 12,
+        fiscalYear: 2026,
+        onNavigate: noop,
+        initialPagedReport: pagedReport,
+        initialArchivingOverview: overview,
+      }),
+    );
+
+    expect(html).toContain('Showing 1–1 of 120 account(s)');
+    expect(html).toContain('Server page query: 4.2ms');
+    expect(html).toContain('Cold-archived fiscal year(s) FY2025 are excluded from live recalculation');
+    expect(html).toContain('Cold Archive');
+    expect(html).toContain('Active GL');
+    expect(html).toContain('Restore FY2025');
+    expect(html).toContain('Archive FY2026');
+    expect(html).toContain('Multi-year summary: 1.9ms');
+    expect(html).not.toContain('<h1>');
+    expect(html).not.toContain('rounded-full');
+  });
 });
+
 
 

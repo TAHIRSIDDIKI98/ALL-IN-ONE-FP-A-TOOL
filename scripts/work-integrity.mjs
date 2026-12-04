@@ -27,8 +27,6 @@ const TEST_DIRS = ['core', 'shared', 'server', 'src', 'db', 'fixtures', 'e2e', '
 const BANNED_CONSOLE_METHODS = new Set(['log', 'error', 'warn', 'debug']);
 
 const OUT_OF_PHASE_NAMES = new Set([
-  'montecarlo',
-  'monte-carlo',
   'marketplace',
   'benchmarks',
   'AIChatPage.tsx',

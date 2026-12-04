@@ -497,3 +497,243 @@ describe('WI-0041 M2 Coherent Corpus v2 — Tenant B DB tie-out & cross-tenant i
   }, 180_000);
 });
 
+import {
+  ArchivingOverviewResponseSchema,
+} from '../../../shared/archiving.js';
+import { PagedTrialBalanceReportSchema } from '../../../shared/reports.js';
+import {
+  archiveFiscalYear,
+  getArchivingOverview,
+  restoreFiscalYear,
+  upsertRetentionPolicy,
+} from './archiving.js';
+import { getPagedTrialBalance } from './reports.js';
+
+describe('WI-0061A Server-Side Paging, Retention SLAs & Cold Fiscal-Year Archive (RETN1–RETN3, U10)', () => {
+  it('pages trial balance rows with SQL search & offset/limit within <300ms latency budget', async () => {
+    const page1 = await getPagedTrialBalance(db, {
+      companyId,
+      offset: 0,
+      limit: 10,
+    });
+    const page2 = await getPagedTrialBalance(db, {
+      companyId,
+      offset: 10,
+      limit: 10,
+    });
+    expect(() => PagedTrialBalanceReportSchema.parse(page1)).not.toThrow();
+    expect(page1.totalRows).toBe(CORPUS.coa.filter((a) => a.active).length);
+    expect(page1.rows).toHaveLength(10);
+    expect(page2.rows).toHaveLength(10);
+    expect(page1.rows[0]!.code < page2.rows[0]!.code).toBe(true);
+    expect(page1.totalDebit).toBe(CORPUS_ORACLE.trialBalance.totalDebits);
+    expect(page1.totalCredit).toBe(CORPUS_ORACLE.trialBalance.totalCredits);
+    expect(page1.isBalanced).toBe(true);
+    expect(page1.queryDurationMs).toBeLessThan(300);
+
+    const searchRes = await getPagedTrialBalance(db, {
+      companyId,
+      offset: 0,
+      limit: 25,
+      search: 'Cash',
+    });
+    expect(searchRes.rows.length).toBeGreaterThanOrEqual(1);
+    expect(searchRes.rows.every((r) => /cash/i.test(r.name) || /cash/i.test(r.code))).toBe(true);
+    expect(searchRes.totalDebit).toBe(CORPUS_ORACLE.trialBalance.totalDebits);
+  });
+
+  it('enforces hard_closed precondition, excludes archived FY from live recalc, preserves includeArchived, and restores byte-exact TB parity (RETN1–RETN3)', async () => {
+    const seeded = await seedCorpusCompany(db, { companyName: 'Archive Hold Co', entityCode: 'ENT-ARC' });
+    const fy2026Cal = await db.query<{ id: string }>(
+      `SELECT fiscal_calendar_id AS id FROM company WHERE id = $1`,
+      [seeded.companyId],
+    );
+    const calId = fy2026Cal.rows[0]!.id;
+
+    // Add FY2025 period so we have multi-year live + archived data simultaneously
+    const p2025Res = await db.query<{ id: string }>(
+      `INSERT INTO fiscal_period (company_id, fiscal_calendar_id, fiscal_year, period_no, code, label, quarter, start_date, end_date, lock_status)
+       VALUES ($1, $2, 2025, 1, 'P01', 'P01 (Jan 2025)', 1, '2025-01-01', '2025-01-31', 'open')
+       RETURNING id`,
+      [seeded.companyId, calId],
+    );
+    const p2025Id = p2025Res.rows[0]!.id;
+
+    // Import balanced entries for FY2025 (P01 2025) and FY2026 (P01 2026)
+    const csv2025 = [
+      'entry_ref,date,account_code,description,debit,credit',
+      'JE-2025-01,2025-01-15,1000,2025 Cash In,5000.00,0.00',
+      'JE-2025-01,2025-01-15,4000,2025 Revenue,0.00,5000.00',
+    ].join('\n');
+    const csv2026 = [
+      'entry_ref,date,account_code,description,debit,credit',
+      'JE-2026-01,2026-01-15,1000,2026 Cash In,3000.00,0.00',
+      'JE-2026-01,2026-01-15,4000,2026 Revenue,0.00,3000.00',
+    ].join('\n');
+
+    await db.transaction((tx) =>
+      commitImport(tx, {
+        companyId: seeded.companyId,
+        actorId: seeded.actorId,
+        kind: 'actuals',
+        sourceFilename: 'fy2025.csv',
+        csvText: csv2025,
+        occurredAt: '2026-12-01T00:00:00.000Z',
+      }),
+    );
+    await db.transaction((tx) =>
+      commitImport(tx, {
+        companyId: seeded.companyId,
+        actorId: seeded.actorId,
+        kind: 'actuals',
+        sourceFilename: 'fy2026.csv',
+        csvText: csv2026,
+        occurredAt: '2026-12-01T00:01:00.000Z',
+      }),
+    );
+
+    const beforeTb = await getTrialBalance(db, { companyId: seeded.companyId });
+    expect(beforeTb.totalDebit).toBe('8000.00');
+
+    // Policy CRUD + 7y audit_trail rejection
+    const savedPolicy = await db.transaction((tx) =>
+      upsertRetentionPolicy(tx, {
+        companyId: seeded.companyId,
+        actorId: seeded.actorId,
+        input: {
+          dataClass: 'gl_actuals',
+          activeRetentionDays: 365,
+          archiveAfterDays: 730,
+          deleteAfterDays: 3650,
+          holdLegal: false,
+        },
+        occurredAt: '2026-12-02T00:00:00.000Z',
+      }),
+    );
+    expect(savedPolicy.dataClass).toBe('gl_actuals');
+
+    // Negative: open FY2025 cannot be archived
+    await expect(
+      db.transaction((tx) =>
+        archiveFiscalYear(tx, {
+          companyId: seeded.companyId,
+          actorId: seeded.actorId,
+          fiscalYear: 2025,
+          reason: 'Should fail while period open',
+          occurredAt: '2026-12-02T01:00:00.000Z',
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'PERIOD_LOCKED', httpStatus: 409 });
+
+    // Hard-close FY2025 period and archive cleanly
+    await db.query(
+      `UPDATE fiscal_period SET lock_status = 'hard_closed' WHERE company_id = $1 AND id = $2`,
+      [seeded.companyId, p2025Id],
+    );
+
+    const archivedRes = await db.transaction((tx) =>
+      archiveFiscalYear(tx, {
+        companyId: seeded.companyId,
+        actorId: seeded.actorId,
+        fiscalYear: 2025,
+        reason: 'FY2025 statutory close moved to cold storage',
+        occurredAt: '2026-12-02T02:00:00.000Z',
+      }),
+    );
+    expect(archivedRes.archive.fiscalYear).toBe(2025);
+    expect(archivedRes.archive.status).toBe('archived');
+    expect(archivedRes.archive.totalDebit).toBe('5000.00');
+    expect(archivedRes.archive.revenueTotal).toBe('5000.00');
+
+    // Live recalculation excludes FY2025 by default (only FY2026 3000.00 remains active)
+    const liveTb = await getTrialBalance(db, { companyId: seeded.companyId });
+    expect(liveTb.totalDebit).toBe('3000.00');
+
+    const pagedExcluded = await getPagedTrialBalance(db, {
+      companyId: seeded.companyId,
+      offset: 0,
+      limit: 50,
+      includeArchived: false,
+    });
+    expect(pagedExcluded.totalDebit).toBe('3000.00');
+    expect(pagedExcluded.excludedArchivedYears).toEqual([2025]);
+
+    // includeArchived: true queries full history transparently
+    const historicalTb = await getTrialBalance(db, {
+      companyId: seeded.companyId,
+      includeArchived: true,
+    });
+    expect(historicalTb.totalDebit).toBe('8000.00');
+
+    const liveStatementsExcluded = await getFinancialStatements(db, {
+      companyId: seeded.companyId,
+      throughPeriodCode: 'P01',
+      fiscalYear: 2026,
+      includeArchived: false,
+    });
+    expect(liveStatementsExcluded.balanceSheet.cashBalance).toBe('3000.00');
+
+    const fullStatementsIncluded = await getFinancialStatements(db, {
+      companyId: seeded.companyId,
+      throughPeriodCode: 'P01',
+      fiscalYear: 2026,
+      includeArchived: true,
+    });
+    expect(fullStatementsIncluded.balanceSheet.cashBalance).toBe('8000.00');
+
+    // Materialized N-year aggregate summary returns both tiers within <300ms SLA
+    const overview = await getArchivingOverview(db, seeded.companyId);
+    expect(() => ArchivingOverviewResponseSchema.parse(overview)).not.toThrow();
+    expect(overview.summaryQueryDurationMs).toBeLessThan(300);
+    expect(overview.multiYearSummary).toEqual([
+      expect.objectContaining({ fiscalYear: 2026, sourceTier: 'active_gl', totalDebit: '3000.00' }),
+      expect.objectContaining({ fiscalYear: 2025, sourceTier: 'cold_archive', totalDebit: '5000.00' }),
+    ]);
+
+    // Negative: archived year rejects planning/budget writes with PERIOD_LOCKED
+    await expect(
+      db.transaction((tx) =>
+        commitDriverPlan(tx, {
+          companyId: seeded.companyId,
+          actorId: seeded.actorId,
+          input: {
+            scenarioName: 'Attempt write into archived FY2025',
+            scenarioKind: 'forecast',
+            fiscalYear: 2025,
+            periods: ['P01'],
+            drivers: [
+              {
+                driverKey: 'rev.fy25',
+                assumptionLabel: 'Rev',
+                accountCode: '4000',
+                kind: 'fixed',
+                amount: '100.00',
+              },
+            ],
+          },
+          occurredAt: '2026-12-02T03:00:00.000Z',
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'PERIOD_LOCKED', httpStatus: 409 });
+
+    // Restore FY2025 cleanly -> Trial Balance matches pre-archive cent-for-cent
+    const restored = await db.transaction((tx) =>
+      restoreFiscalYear(tx, {
+        companyId: seeded.companyId,
+        actorId: seeded.actorId,
+        fiscalYear: 2025,
+        reason: 'Restoring FY2025 for comparative restatement audit',
+        occurredAt: '2026-12-02T04:00:00.000Z',
+      }),
+    );
+    expect(restored.archive.status).toBe('restored');
+    expect(restored.archive.storageTier).toBe('warm_restored');
+
+    const restoredTb = await getTrialBalance(db, { companyId: seeded.companyId });
+    expect(restoredTb.totalDebit).toBe(beforeTb.totalDebit);
+    expect(restoredTb.totalCredit).toBe(beforeTb.totalCredit);
+    expect(await verifyCompanyAuditLog(db, seeded.companyId)).toMatchObject({ valid: true });
+  }, 120_000);
+});
+
+

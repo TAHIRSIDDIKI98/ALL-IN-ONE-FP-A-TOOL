@@ -388,3 +388,29 @@ describe('M2 Coherent Corpus v2 — Tenant B, Rolling Forecast, Scenarios & Work
     }
   });
 });
+
+import { ScaleBenchmarkMetricsSchema } from '../../shared/archiving.js';
+import { buildScaleWindowPage, M4_SCALE_BASELINE, runM4ScaleBenchmark } from './scale.bench.js';
+
+describe('WI-0061A M4 10M-Cell Scale Benchmark Corpus (U10, Q4, RETN3)', () => {
+  it('slices 10,000,000 cells (100k accounts x 100 cols) and computes sampled rollup within <300ms SLA', () => {
+    const metrics = runM4ScaleBenchmark();
+    expect(() => ScaleBenchmarkMetricsSchema.parse(metrics)).not.toThrow();
+
+    expect(metrics.totalCells).toBe(10_000_000);
+    expect(metrics.pageSliceDurationMs).toBeLessThan(M4_SCALE_BASELINE.latencyBudgetMs);
+    expect(metrics.rollupDurationMs).toBeLessThan(M4_SCALE_BASELINE.latencyBudgetMs);
+
+    const pageZero = buildScaleWindowPage(0, 25);
+    const pageMid = buildScaleWindowPage(50_000, 25);
+    const pageTail = buildScaleWindowPage(99_950, 50);
+
+    expect(pageZero.rows).toHaveLength(25);
+    expect(pageMid.rows).toHaveLength(25);
+    expect(pageTail.rows).toHaveLength(50);
+    expect(pageTail.rows[49]?.accountCode).toBe('199999');
+    expect(metrics.pageSubtotal).toBe(pageTail.sliceTotal);
+    expect(metrics.deterministicChecksum).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+

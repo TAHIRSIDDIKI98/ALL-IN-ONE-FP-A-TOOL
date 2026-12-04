@@ -11,7 +11,9 @@ import {
   ApiClientError,
   createApiClient,
   type AccountDrilldownPayload,
+  type ArchivingOverviewResponse,
   type ChartAccountPayload,
+  type PagedTrialBalanceReport,
   type StatementLineLineageGraph,
   type TrialBalancePayload,
   type TrialBalanceRowPayload,
@@ -48,7 +50,9 @@ import { CloseManagementPanel } from '../components/CloseManagementPanel.js';
 import { ExceptionsInboxPanel } from '../components/ExceptionsInboxPanel.js';
 import { LongRangePlanPanel } from '../components/LongRangePlanPanel.js';
 import { SalesPlanningPanel } from '../components/SalesPlanningPanel.js';
-import { SpreadsheetAddinsPanel } from '../components/SpreadsheetAddinsPanel.js';
+import { SpreadsheetAddinPanel } from '../components/SpreadsheetAddinPanel.js';
+import { MonteCarloPanel } from '../components/MonteCarloPanel.js';
+import { ColdArchivePanel } from '../components/ColdArchivePanel.js';
 import {
   buildDriverDefinitions,
   buildWorkforcePositionsPayload,
@@ -84,19 +88,54 @@ function toFailure(error: unknown, action: GridAction): GridFailure {
   };
 }
 
+type ActualsReportState = Omit<
+  PagedTrialBalanceReport,
+  'rows' | 'unbalancedEntryIds' | 'sources'
+> & {
+  readonly rows: readonly TrialBalanceRowPayload[];
+  readonly unbalancedEntryIds: readonly string[];
+  readonly sources: TrialBalancePayload['sources'];
+};
+
+function adaptTrialBalanceToPaged(tb: TrialBalancePayload): ActualsReportState {
+  return {
+    companyId: tb.companyId,
+    throughPeriodCode: tb.throughPeriodCode,
+    fiscalYear: null,
+    offset: 0,
+    limit: 50,
+    search: '',
+    includeArchived: false,
+    totalRows: tb.rows.length,
+    rows: tb.rows,
+    totalDebit: tb.totalDebit,
+    totalCredit: tb.totalCredit,
+    isBalanced: tb.isBalanced,
+    unbalancedEntryIds: tb.unbalancedEntryIds,
+    archivedFiscalYears: [],
+    excludedArchivedYears: [],
+    queryDurationMs: 0,
+    sources: tb.sources,
+  };
+}
+
 /**
  * Actuals view of the Model Grid: the server's trial balance for the active company, one row per
- * active account, with drill-to-source (`#DRILL`, §9.4). Money is rendered exactly as the server
- * serialized it and no amount is derived in the browser.
+ * active account, with server-side viewport pagination (`U10`), cold-archive controls (`RETN1–RETN3`),
+ * and drill-to-source (`#DRILL`, §9.4). Money is rendered exactly as the server serialized it and
+ * no amount is derived in the browser.
  */
 export function ActualsGrid(props: {
   readonly companyId: string | null;
   readonly authToken: string | null;
   readonly currency: string;
   readonly periodCount: number;
+  readonly fiscalYear?: number | null;
   readonly onNavigate: (path: SpineRoutePath) => void;
   readonly forcedState?: 'loading' | 'empty' | 'error';
   readonly initialReport?: TrialBalancePayload | null;
+  readonly initialPagedReport?: PagedTrialBalanceReport | null;
+  readonly initialArchivingOverview?: ArchivingOverviewResponse | null;
   readonly initialSelectedCode?: string | null;
   readonly initialDrill?: AccountDrilldownPayload | null;
   readonly initialLineage?: StatementLineLineageGraph | null;
@@ -105,7 +144,30 @@ export function ActualsGrid(props: {
   const { companyId, authToken, onNavigate, forcedState } = props;
 
   const [period, setPeriod] = useState('P12');
-  const [report, setReport] = useState<TrialBalancePayload | null>(props.initialReport ?? null);
+  const [selectedYear, setSelectedYear] = useState<number | null>(
+    props.initialPagedReport?.fiscalYear ?? props.fiscalYear ?? null,
+  );
+  const [searchInput, setSearchInput] = useState(props.initialPagedReport?.search ?? '');
+  const [search, setSearch] = useState(props.initialPagedReport?.search ?? '');
+  const [offset, setOffset] = useState(props.initialPagedReport?.offset ?? 0);
+  const [limit, setLimit] = useState(props.initialPagedReport?.limit ?? 50);
+  const [includeArchived, setIncludeArchived] = useState(
+    props.initialPagedReport?.includeArchived ?? false,
+  );
+
+  const [report, setReport] = useState<ActualsReportState | null>(() => {
+    if (props.initialPagedReport !== undefined && props.initialPagedReport !== null) {
+      return props.initialPagedReport;
+    }
+    if (props.initialReport !== undefined && props.initialReport !== null) {
+      return adaptTrialBalanceToPaged(props.initialReport);
+    }
+    return null;
+  });
+  const [archivingOverview, setArchivingOverview] = useState<ArchivingOverviewResponse | null>(
+    props.initialArchivingOverview ?? null,
+  );
+  const [archivingError, setArchivingError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<GridFailure | null>(null);
 
@@ -116,14 +178,55 @@ export function ActualsGrid(props: {
   const [lineageLoading, setLineageLoading] = useState(false);
   const [lineageError, setLineageError] = useState<string | null>(props.initialLineageError ?? null);
 
+  const loadArchivingOverview = useCallback(async (): Promise<void> => {
+    if (companyId === null || authToken === null) return;
+    try {
+      const overview = await createApiClient({ getToken: () => authToken }).getArchivingOverview(companyId);
+      setArchivingOverview(overview);
+      setArchivingError(null);
+    } catch (err: unknown) {
+      setArchivingError(
+        err instanceof ApiClientError
+          ? `${err.code}: ${err.message}`
+          : err instanceof Error
+            ? err.message
+            : 'Archiving status could not be loaded.',
+      );
+    }
+  }, [authToken, companyId]);
+
   const loadReport = useCallback(async (): Promise<void> => {
     if (companyId === null || authToken === null) return;
     setLoading(true);
     setFailure(null);
-    try {
-      const result = await createApiClient({ getToken: () => authToken }).getTrialBalance(companyId, {
-        period,
+    const client = createApiClient({ getToken: () => authToken });
+    const overviewPromise = client
+      .getArchivingOverview(companyId)
+      .then((overview) => {
+        setArchivingOverview(overview);
+        setArchivingError(null);
+      })
+      .catch((err: unknown) => {
+        setArchivingError(
+          err instanceof ApiClientError
+            ? `${err.code}: ${err.message}`
+            : err instanceof Error
+              ? err.message
+              : 'Archiving status could not be loaded.',
+        );
       });
+    try {
+      const [result] = await Promise.all([
+        client.getPagedTrialBalance(companyId, {
+          offset,
+          limit,
+          search,
+          period: period === '' ? null : period,
+          fiscalYear: selectedYear,
+          includeArchived,
+        }),
+        overviewPromise,
+      ]);
       setReport(result);
     } catch (error) {
       setReport(null);
@@ -131,7 +234,7 @@ export function ActualsGrid(props: {
     } finally {
       setLoading(false);
     }
-  }, [authToken, companyId, period]);
+  }, [authToken, companyId, includeArchived, limit, offset, period, search, selectedYear]);
 
   useEffect(() => {
     if (companyId === null || authToken === null) return;
@@ -151,20 +254,30 @@ export function ActualsGrid(props: {
       setDrillLoading(true);
       setLineageLoading(statementLineKey !== null);
       setFailure(null);
+      const effectivePeriod = period === '' ? null : period;
       try {
-        const drillPromise = client.getAccountDrilldown(companyId, accountCode, { period });
+        const drillPromise = client.getAccountDrilldown(companyId, accountCode, {
+          period: effectivePeriod,
+          fiscalYear: selectedYear,
+          includeArchived,
+        });
         const lineagePromise =
           statementLineKey !== null
-            ? client.getStatementLineLineage(companyId, statementLineKey, { period }).catch((err: unknown) => {
-                setLineageError(
-                  err instanceof ApiClientError
-                    ? `${err.code}: ${err.message}`
-                    : err instanceof Error
-                      ? err.message
-                      : 'Stored lineage trace could not be loaded.',
-                );
-                return null;
-              })
+            ? client
+                .getStatementLineLineage(companyId, statementLineKey, {
+                  ...(effectivePeriod !== null ? { period: effectivePeriod } : {}),
+                  ...(selectedYear !== null ? { fiscalYear: selectedYear } : {}),
+                })
+                .catch((err: unknown) => {
+                  setLineageError(
+                    err instanceof ApiClientError
+                      ? `${err.code}: ${err.message}`
+                      : err instanceof Error
+                        ? err.message
+                        : 'Stored lineage trace could not be loaded.',
+                  );
+                  return null;
+                })
             : Promise.resolve(null);
 
         const [result, lineageResult] = await Promise.all([drillPromise, lineagePromise]);
@@ -179,7 +292,7 @@ export function ActualsGrid(props: {
         setLineageLoading(false);
       }
     },
-    [authToken, companyId, period, report],
+    [authToken, companyId, includeArchived, period, report, selectedYear],
   );
 
   const retryFailedAction = (): void => {
@@ -196,7 +309,7 @@ export function ActualsGrid(props: {
         label={
           drillLoading
             ? 'Loading the contributing source rows for this account...'
-            : 'Loading the trial balance and period basis from the server...'
+            : 'Loading the paged trial balance and archive basis from the server...'
         }
       />
     );
@@ -250,14 +363,102 @@ export function ActualsGrid(props: {
     drill === null ||
     (drill.totalDebit === selectedRow.totalDebit && drill.totalCredit === selectedRow.totalCredit);
 
+  const yearChoices = new Set<number>();
+  if (props.fiscalYear !== undefined && props.fiscalYear !== null) {
+    yearChoices.add(props.fiscalYear);
+  }
+  if (report.fiscalYear !== null) {
+    yearChoices.add(report.fiscalYear);
+  }
+  for (const fy of archivingOverview?.fiscalYears ?? []) {
+    yearChoices.add(fy.fiscalYear);
+  }
+  const sortedYears = Array.from(yearChoices).sort((a, b) => b - a);
+  const selectedYearArchived =
+    selectedYear !== null && report.archivedFiscalYears.includes(selectedYear);
+
+  const pageStartIndex = report.rows.length === 0 ? 0 : report.offset + 1;
+  const pageEndIndex = report.offset + report.rows.length;
+  const hasPrevPage = report.offset > 0;
+  const hasNextPage = pageEndIndex < report.totalRows;
+
   return (
     <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-600">
-          Actuals only — year-to-date through {report.throughPeriodCode ?? 'the full calendar'} ·{' '}
-          {report.sources.length} committed source file(s) · amounts in {currency}.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-sm text-slate-600">
+            Actuals only — year-to-date through {report.throughPeriodCode ?? 'all periods'}
+            {report.fiscalYear !== null ? ` (FY${String(report.fiscalYear)})` : ''} ·{' '}
+            {report.sources.length} committed source file(s) · amounts in {currency}.
+          </p>
+          <p className="mt-1 font-mono text-xs tabular-nums text-slate-500">
+            Showing {String(pageStartIndex)}–{String(pageEndIndex)} of {String(report.totalRows)}{' '}
+            account(s) · Server page query: {String(report.queryDurationMs)}ms
+            {report.search !== '' ? ` · filter "${report.search}"` : ''}
+          </p>
+        </div>
         <div className="flex flex-wrap items-end gap-2">
+          <form
+            className="flex items-end gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setOffset(0);
+              setSearch(searchInput.trim());
+            }}
+          >
+            <div>
+              <label htmlFor="grid-search" className="block text-xs font-medium text-slate-600">
+                Search CoA
+              </label>
+              <input
+                id="grid-search"
+                type="search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="Code or name"
+                className="mt-1 w-36 rounded border border-slate-300 px-2.5 py-1.5 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Filter
+            </button>
+          </form>
+
+          {sortedYears.length > 0 && (
+            <div>
+              <label htmlFor="grid-year" className="block text-xs font-medium text-slate-600">
+                Fiscal year
+              </label>
+              <select
+                id="grid-year"
+                value={selectedYear === null ? '' : String(selectedYear)}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  const nextYear = raw === '' ? null : Number(raw);
+                  setSelectedYear(nextYear);
+                  if (nextYear === null) {
+                    setPeriod('');
+                  }
+                  setOffset(0);
+                  setSelectedCode(null);
+                  setDrill(null);
+                }}
+                className="mt-1 rounded border border-slate-300 px-2.5 py-1.5 text-sm"
+              >
+                <option value="">All active</option>
+                {sortedYears.map((yr) => (
+                  <option key={yr} value={String(yr)}>
+                    FY{String(yr)}
+                    {report.archivedFiscalYears.includes(yr) ? ' (Archived)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div>
             <label htmlFor="grid-period" className="block text-xs font-medium text-slate-600">
               Through period
@@ -267,13 +468,15 @@ export function ActualsGrid(props: {
               value={period}
               onChange={(event) => {
                 setPeriod(event.target.value);
+                setOffset(0);
                 setSelectedCode(null);
                 setDrill(null);
                 setLineage(null);
                 setLineageError(null);
               }}
-              className="mt-1 rounded border border-slate-300 px-3 py-1.5 text-sm"
+              className="mt-1 rounded border border-slate-300 px-2.5 py-1.5 text-sm"
             >
+              <option value="">All periods</option>
               {periodCodes(props.periodCount).map((code) => (
                 <option key={code} value={code}>
                   {code}
@@ -281,6 +484,39 @@ export function ActualsGrid(props: {
               ))}
             </select>
           </div>
+
+          <div>
+            <label htmlFor="grid-page-size" className="block text-xs font-medium text-slate-600">
+              Page size
+            </label>
+            <select
+              id="grid-page-size"
+              value={String(limit)}
+              onChange={(event) => {
+                setLimit(Number(event.target.value));
+                setOffset(0);
+              }}
+              className="mt-1 rounded border border-slate-300 px-2.5 py-1.5 text-sm"
+            >
+              <option value="25">25 rows</option>
+              <option value="50">50 rows</option>
+              <option value="100">100 rows</option>
+            </select>
+          </div>
+
+          <label className="inline-flex items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700">
+            <input
+              id="grid-include-archived"
+              type="checkbox"
+              checked={includeArchived}
+              onChange={(event) => {
+                setIncludeArchived(event.target.checked);
+                setOffset(0);
+              }}
+            />
+            Include archived years
+          </label>
+
           <button
             type="button"
             onClick={() => onNavigate('/statements')}
@@ -298,7 +534,25 @@ export function ActualsGrid(props: {
         </div>
       </div>
 
-      {report.rows.length === 0 && (
+      {report.excludedArchivedYears.length > 0 && (
+        <PartialBanner
+          detail={`Cold-archived fiscal year(s) ${report.excludedArchivedYears.map((y) => `FY${String(y)}`).join(', ')} are excluded from live recalculation and locked read-only. Enable "Include archived years" to recall historical balances or restore below.`}
+        />
+      )}
+
+      {report.includeArchived && report.archivedFiscalYears.length > 0 && (
+        <PartialBanner
+          detail={`Cold-archive recall active: read-only archived fiscal year(s) ${report.archivedFiscalYears.map((y) => `FY${String(y)}`).join(', ')} are included for inspection; commits, imports, and period unlocks remain blocked (409 PERIOD_LOCKED).`}
+        />
+      )}
+
+      {selectedYearArchived && (
+        <PartialBanner
+          detail={`FY${String(selectedYear)} is stored in Cold Archive (read-only). Edits and imports into archived fiscal years are forbidden until restored by an owner.`}
+        />
+      )}
+
+      {report.rows.length === 0 && report.search === '' && (
         <PartialBanner detail="This company has no active chart of accounts, so no grid rows can be rendered. Seed or map accounts before importing." />
       )}
 
@@ -311,7 +565,7 @@ export function ActualsGrid(props: {
       <div className="overflow-x-auto rounded border border-slate-200">
         <table className="min-w-full divide-y divide-slate-200 text-sm">
           <caption className="sr-only">
-            Trial balance through {report.throughPeriodCode ?? 'the full calendar'}, one row per active account
+            Trial balance through {report.throughPeriodCode ?? 'all periods'}, one row per active account
           </caption>
           <thead className="bg-slate-50 text-left font-medium text-slate-700">
             <tr>
@@ -325,27 +579,35 @@ export function ActualsGrid(props: {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
-            {report.rows.map((row) => (
-              <tr key={row.accountId} className={selectedCode === row.code ? 'bg-slate-50' : undefined}>
-                <td className="px-3 py-2 font-mono">{row.code}</td>
-                <td className="px-3 py-2">{row.name}</td>
-                <td className="px-3 py-2 text-slate-600">
-                  {row.type} · {row.normalSide}
-                </td>
-                <td className="px-3 py-2 text-right font-mono tabular-nums">{row.totalDebit}</td>
-                <td className="px-3 py-2 text-right font-mono tabular-nums">{row.totalCredit}</td>
-                <td className="px-3 py-2 text-right font-mono tabular-nums">{row.naturalActivity}</td>
-                <td className="px-3 py-2 text-right">
-                  <button
-                    type="button"
-                    onClick={() => void openDrilldown(row.code)}
-                    className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    Drill
-                  </button>
+            {report.rows.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-3 py-4 text-center text-xs text-slate-600">
+                  No active chart accounts matched filter &ldquo;{report.search}&rdquo;.
                 </td>
               </tr>
-            ))}
+            ) : (
+              report.rows.map((row) => (
+                <tr key={row.accountId} className={selectedCode === row.code ? 'bg-slate-50' : undefined}>
+                  <td className="px-3 py-2 font-mono">{row.code}</td>
+                  <td className="px-3 py-2">{row.name}</td>
+                  <td className="px-3 py-2 text-slate-600">
+                    {row.type} · {row.normalSide}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums">{row.totalDebit}</td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums">{row.totalCredit}</td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums">{row.naturalActivity}</td>
+                  <td className="px-3 py-2 text-right">
+                    <button
+                      type="button"
+                      onClick={() => void openDrilldown(row.code)}
+                      className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      Drill
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
           <tfoot className="bg-slate-50 font-semibold text-slate-900">
             <tr>
@@ -359,6 +621,30 @@ export function ActualsGrid(props: {
             </tr>
           </tfoot>
         </table>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+        <span className="font-mono tabular-nums">
+          Page offset {String(report.offset)} · limit {String(report.limit)}
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={!hasPrevPage}
+            onClick={() => setOffset(Math.max(0, report.offset - report.limit))}
+            className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            disabled={!hasNextPage}
+            onClick={() => setOffset(report.offset + report.limit)}
+            className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
       </div>
 
       {selectedRow !== null && (
@@ -496,6 +782,19 @@ export function ActualsGrid(props: {
           )}
         </aside>
       )}
+      <ColdArchivePanel
+        companyId={companyId}
+        authToken={authToken}
+        currency={currency}
+        overview={archivingOverview}
+        overviewError={archivingError}
+        onUpdated={(nextOverview) => {
+          setArchivingOverview(nextOverview);
+          setArchivingError(null);
+          void loadReport();
+        }}
+        onReloadOverview={() => void loadArchivingOverview()}
+      />
     </div>
   );
 }
@@ -847,7 +1146,7 @@ export function PlanningView(props: {
     );
   }
 
-  if (scenarioState === 'loading') {
+  if (scenarioState === 'loading' && scenarios === null) {
     return <LoadingState label="Loading planning scenarios and the current plan versions from the server..." />;
   }
 
@@ -1298,6 +1597,19 @@ export function PlanningView(props: {
     />
   );
 
+  const monteCarloPanel = (
+    <MonteCarloPanel
+      companyId={companyId}
+      authToken={authToken}
+      fiscalYear={props.fiscalYear}
+      periods={periods}
+      accounts={accounts}
+      scenarios={scenarios}
+      onOpenImport={() => onNavigate('/import')}
+      {...(forcedState !== undefined ? { forcedState } : {})}
+    />
+  );
+
   if (scenarios === null || scenarios.length === 0) {
     return (
       <div className="space-y-6">
@@ -1310,6 +1622,7 @@ export function PlanningView(props: {
         {workforcePanel}
         {salesPanel}
         {lrpPanel}
+        {monteCarloPanel}
         {workflowPanel}
       </div>
     );
@@ -1476,13 +1789,21 @@ export function PlanningView(props: {
 
       {lrpPanel}
 
+      {monteCarloPanel}
+
       {workflowPanel}
 
-      <SpreadsheetAddinsPanel
+      <SpreadsheetAddinPanel
         companyId={companyId}
         authToken={authToken}
         fiscalYear={props.fiscalYear}
-        currency={props.currency}
+        onSynced={() => {
+          setScenarioReload((key) => key + 1);
+          setForecastReload((key) => key + 1);
+          setComparisonReload((key) => key + 1);
+          setWorkflowReload((key) => key + 1);
+        }}
+        onOpenImport={() => onNavigate('/import')}
         {...(forcedState !== undefined ? { forcedState } : {})}
       />
     </div>
@@ -1584,6 +1905,7 @@ export default function ModelGridPage({
             authToken={authToken}
             currency={company?.currency ?? 'USD'}
             periodCount={company?.periodCount ?? 12}
+            fiscalYear={company?.fiscalYear ?? null}
             onNavigate={onNavigate}
             {...(forcedState !== undefined ? { forcedState } : {})}
           />

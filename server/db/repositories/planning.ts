@@ -174,6 +174,17 @@ export async function commitDriverPlan(
     });
   }
 
+  const archivedYearRes = await tx.query<{ id: string }>(
+    `SELECT id FROM fiscal_year_archive WHERE company_id = $1 AND fiscal_year = $2 AND status = 'archived' LIMIT 1`,
+    [companyId, input.fiscalYear],
+  );
+  if (archivedYearRes.rows[0] !== undefined) {
+    throw new AppError('PERIOD_LOCKED', {
+      userMessage: `Fiscal year FY${String(input.fiscalYear)} is in cold archive; restore it before committing driver plans.`,
+      details: { fiscalYear: input.fiscalYear, coldArchived: true },
+    });
+  }
+
   // Validate accounts & periods against this company's chart and calendar
   const accountsRes = await tx.query<AccountRow>(
     'SELECT id, code FROM account WHERE company_id = $1 AND active = true',

@@ -16,3 +16,5 @@ export * from './modules/treasury.js';
 export * from './modules/sales.js';
 export * from './modules/profitability.js';
 export * from './lineage/index.js';
+export * from './montecarlo/index.js';
+export * from './archiving/index.js';

@@ -3,6 +3,14 @@
 All notable changes to OneFP&A are recorded here under Semantic Versioning (`MASTER_PROMPT §12.15`).
 Every claim maps to a `VERIFIED` gate in `TASKBOARD.md` (`Q6`).
 
+## [0.3.4] - 2026-12-04 (M3 Wave 3 ERPs, Data Lineage, Spreadsheet Bridges & M3 Exit Audit)
+
+### Added & Verified
+- **NetSuite & Dynamics 365 ERP Connectors (`WI-0055A`, `WI-0055B`, `WI-0055C`, `DEC-034`)**: Class A SHA-256 fixtures (`netsuite_je.json`, `dynamics_365_gl.json`, `erp_m3_expected.json`), pure `normalizeConnectorPayload` into single `commitImport` (`CON1`), `0015_m3_erps.sql` widening `connector_config` while keeping `'sap_s4'`/`'oracle_fusion'` cut-lined (`M5`), and NetSuite/D365 UI cards inside existing `ConnectorsPanel.tsx` (`/import`, `DEC-015`).
+- **Stored Multi-Hop Data Lineage & Pre-Commit DQ (`WI-0056A`, `WI-0056B`, `WI-0056C`, `DEC-035`)**: Pure `/core/lineage` DAG builder (`statement_line -> gl_entry/plan_line -> coa_mapping -> import_batch/sync_run -> raw_row`) & pre-commit DQ rule evaluator (`DQ-BAL-001`, `DQ-COMP-001`, `DQ-RNG-001`, `DQ-REF-001`) emitting audited `EXC-*` findings into `exception_finding`, `0016_m3_lineage.sql` (`#49 lineage_node`, `#50 lineage_edge`, `50` schema tables total), `GET /api/companies/:companyId/lineage/:statementLineKey` (`403` tenant-scoped), and Drill-to-Source `Data lineage breadcrumbs` inside `/model-grid` (`DEC-015`).
+- **Excel Two-Way Add-in & Google Sheets Sidebar (`WI-0057A`, `WI-0057B`, `WI-0058A`, `WI-0058B`, `DEC-036`, `DEC-037`)**: Shared `/shared/spreadsheets.ts` (`Account::Period` canonical keys, `buildExcelOfficeManifestXml`, `buildGoogleAppsScriptAdapter`), `GET/POST /api/companies/:companyId/spreadsheets/{excel,sheets}/{pull,push}` enforcing `expectedVersion` (`409 MODEL_VERSION_LOCKED`), `hard_closed` periods (`409 PERIOD_LOCKED`), `Idempotency-Key` durable `job` replay (`CC2`), chained `audit_log`, and `SpreadsheetAddinPanel.tsx` mounted inside `/model-grid?tab=planning` (`DEC-015`).
+- **M3 xP&A + Intelligence Exit Gate Review (`WI-0059`, `DEC-038`)**: Compiled `/docs/m3-gate-review.md` across all M3 Waves `0–3` with zero open product code debt (`FD-001`–`FD-005`, `FD-008`–`FD-009` `CLOSED`) and live Chromium verification; M4 transition remains gated on Owner Sign-off (`WI-0059-OWN`).
+
 ## [0.3.3] - 2026-12-01 (M3 Wave 2 Commercial Modules & 3–5Yr Long-Range Plan)
 
 ### Added & Verified

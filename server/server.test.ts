@@ -29,6 +29,9 @@ import xeroFixture from '../fixtures/oracles/connectors/xero_manual_journals.jso
 import mismatchFixture from '../fixtures/oracles/connectors/reconciliation_mismatch_je.json' with { type: 'json' };
 import netsuiteFixture from '../fixtures/oracles/connectors/netsuite_je.json' with { type: 'json' };
 import dynamics365Fixture from '../fixtures/oracles/connectors/dynamics_365_gl.json' with { type: 'json' };
+import excelSyncOracle from '../fixtures/oracles/spreadsheets/excel_sync_oracle.json' with { type: 'json' };
+import sheetsSyncOracle from '../fixtures/oracles/spreadsheets/sheets_sync_oracle.json' with { type: 'json' };
+import mcOracle from '../fixtures/oracles/montecarlo/mc_oracle.json' with { type: 'json' };
 import { NormalizedJournalEntrySchema } from '../shared/integrations.js';
 import { buildSyntheticPartnerDataset } from '../core/onboarding/index.js';
 
@@ -7391,26 +7394,39 @@ describe('M1 Express spine API (/server/app.ts)', () => {
     expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
   }, 60_000);
 
-  it('WI-0057A & WI-0058A: Excel and Google Sheets two-way add-in APIs enforce optimistic concurrency (409 MODEL_VERSION_LOCKED), idempotency (CC2), and audit logging', async () => {
+  it('WI-0057A & WI-0058A: Excel and Google Sheets two-way add-in APIs pass oracles, optimistic concurrency (409 MODEL_VERSION_LOCKED), period lock (409 PERIOD_LOCKED), idempotency (CC2), RBAC, and audit logging', async () => {
     const owner = OWNER;
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:sheet-viewer@onefpa.test',
+      email: 'sheet-viewer@onefpa.test',
+      displayName: 'Sheet Viewer',
+    };
     const createRes = await fetch(`${baseUrl}/api/setup/company`, {
       method: 'POST',
       headers: bearer(owner),
       body: JSON.stringify({
-        companyName: 'Sheet Co',
-        baseCurrency: 'USD',
+        companyName: 'Sheet Oracle Co',
+        baseCurrency: excelSyncOracle.baseCurrency,
         calendarKind: '12month',
-        fiscalYear: 2026,
+        fiscalYear: excelSyncOracle.fiscalYear,
         entityCode: 'ENT-SHEET',
-        entityName: 'Sheet Co HQ',
+        entityName: 'Sheet Oracle Co HQ',
       }),
     });
     expect(createRes.status).toBe(201);
     const { companyId } = (await createRes.json()) as { companyId: string };
 
+    const addViewerRes = await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ email: viewer.email, displayName: viewer.displayName, role: 'viewer' }),
+    });
+    expect(addViewerRes.status).toBe(201);
+
     const chartCsv = [
       'code,name,type,normal_side,statement_line_key',
       '4000,Revenue,revenue,credit,pl.revenue.service',
+      '5000,Cost of Revenue,expense,debit,pl.cogs.direct',
     ].join('\n');
     const chartRes = await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
       method: 'POST',
@@ -7419,76 +7435,896 @@ describe('M1 Express spine API (/server/app.ts)', () => {
     });
     expect(chartRes.status).toBe(201);
 
-    const budgetCsv = [
-      'account_code,period,amount',
-      '4000,P01,5000.00',
-    ].join('\n');
-    const budgetRes = await fetch(`${baseUrl}/api/companies/${companyId}/budget/import`, {
-      method: 'POST',
-      headers: bearer(owner),
-      body: JSON.stringify({ fiscalYear: 2026, csvText: budgetCsv, sourceFilename: 'sheet-budget.csv' }),
-    });
-    expect(budgetRes.status).toBe(201);
+    // Seed both oracle scenarios (`Excel Plan 2026` v1 and `Sheets Plan 2026` v1)
+    for (const oracle of [excelSyncOracle, sheetsSyncOracle]) {
+      const revP01 = oracle.initialCells.find((c) => c.accountCode === '4000' && c.periodCode === 'P01')?.amount ?? '0.00';
+      const revP02 = oracle.initialCells.find((c) => c.accountCode === '4000' && c.periodCode === 'P02')?.amount ?? '0.00';
+      const cogsP01 = oracle.initialCells.find((c) => c.accountCode === '5000' && c.periodCode === 'P01')?.amount ?? '0.00';
+      const commitRes = await fetch(`${baseUrl}/api/companies/${companyId}/planning/drivers/commit`, {
+        method: 'POST',
+        headers: bearer(owner),
+        body: JSON.stringify({
+          fiscalYear: oracle.fiscalYear,
+          scenarioName: oracle.scenarioName,
+          scenarioKind: 'budget',
+          periods: ['P01', 'P02'],
+          drivers: [
+            {
+              kind: 'fixed',
+              driverKey: 'rev_base',
+              accountCode: '4000',
+              assumptionLabel: 'Revenue Plan',
+              amount: revP01,
+              periodOverrides: { P02: revP02 },
+            },
+            {
+              kind: 'fixed',
+              driverKey: 'cogs_base',
+              accountCode: '5000',
+              assumptionLabel: 'COGS Plan',
+              amount: cogsP01,
+              periodOverrides: { P02: '0.00' },
+            },
+          ],
+        }),
+      });
+      expect(commitRes.status).toBe(201);
+    }
 
-    const pullRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/pull`, {
-      method: 'POST',
-      headers: bearer(owner),
-      body: JSON.stringify({ fiscalYear: 2026 }),
+    // Security & negative boundary checks (401, 403 foreign tenant, 404 unknown source, 422 bad year)
+    const unauthPull = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/pull`);
+    expect(unauthPull.status).toBe(401);
+    const foreignPull = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/pull`, {
+      headers: bearer(INTRUDER),
     });
-    expect(pullRes.status).toBe(200);
-    const pullJson = (await pullRes.json()) as { modelversion: number; cells: unknown[] };
-    expect(pullJson.modelversion).toBeGreaterThanOrEqual(1);
+    expect(foreignPull.status).toBe(403);
+    const badSourcePull = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/numbers/pull`, {
+      headers: bearer(owner),
+    });
+    expect(badSourcePull.status).toBe(404);
+    const badYearPull = await fetch(
+      `${baseUrl}/api/companies/${companyId}/spreadsheets/excel/pull?year=badyear`,
+      { headers: bearer(owner) },
+    );
+    expect(badYearPull.status).toBe(422);
 
-    const stalePushRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/push`, {
+    // 1. Excel Oracle (WI-0057A)
+    const excelPullRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/spreadsheets/excel/pull?year=${String(excelSyncOracle.fiscalYear)}&scenario=${encodeURIComponent(excelSyncOracle.scenarioName)}`,
+      { headers: bearer(owner) },
+    );
+    expect(excelPullRes.status).toBe(200);
+    const excelPull = (await excelPullRes.json()) as {
+      source: string;
+      scenarioName: string;
+      versionNo: number;
+      baseCurrency: string;
+      isEditable: boolean;
+      cells: Array<{ canonicalKey: string; amount: string | null; readOnly: boolean }>;
+    };
+    expect(excelPull.source).toBe('excel');
+    expect(excelPull.scenarioName).toBe(excelSyncOracle.scenarioName);
+    expect(excelPull.versionNo).toBe(excelSyncOracle.initialVersionNo);
+    expect(excelPull.baseCurrency).toBe(excelSyncOracle.baseCurrency);
+    expect(excelPull.isEditable).toBe(true);
+    for (const expected of excelSyncOracle.initialCells) {
+      const match = excelPull.cells.find(
+        (c) => c.canonicalKey === `${expected.accountCode}::${expected.periodCode}`,
+      );
+      expect(match?.amount).toBe(expected.amount);
+      expect(match?.readOnly).toBe(false);
+    }
+
+    // Viewer RBAC block (403 TENANT_FORBIDDEN)
+    const viewerPushRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/push`, {
+      method: 'POST',
+      headers: { ...bearer(viewer), 'Idempotency-Key': 'viewer-denied-key' },
+      body: JSON.stringify({
+        fiscalYear: excelSyncOracle.fiscalYear,
+        scenarioName: excelSyncOracle.scenarioName,
+        expectedVersion: excelPull.versionNo,
+        edits: excelSyncOracle.validPush.edits,
+      }),
+    });
+    expect(viewerPushRes.status).toBe(403);
+
+    // Missing Idempotency-Key -> 422 VALIDATION_FAILED
+    const missingKeyRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/push`, {
       method: 'POST',
       headers: bearer(owner),
       body: JSON.stringify({
-        fiscalYear: 2026,
-        expectedVersion: 9999,
-        cells: [{ accountCode: '4000', periodCode: 'P01', amount: '5000.00' }],
+        fiscalYear: excelSyncOracle.fiscalYear,
+        scenarioName: excelSyncOracle.scenarioName,
+        expectedVersion: excelPull.versionNo,
+        edits: excelSyncOracle.validPush.edits,
       }),
     });
-    expect(stalePushRes.status).toBe(409);
-    const staleJson = (await stalePushRes.json()) as { error: { code: string } };
-    expect(staleJson.error.code).toBe('MODEL_VERSION_LOCKED');
+    expect(missingKeyRes.status).toBe(422);
 
-    const idempotencyKey = 'idem-key-excel-123';
-    const pushRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/push`, {
+    // Excess decimal precision -> 422 VALIDATION_FAILED
+    const excessDecRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/push`, {
       method: 'POST',
-      headers: { ...bearer(owner), 'Idempotency-Key': idempotencyKey },
+      headers: { ...bearer(owner), 'Idempotency-Key': 'excess-decimals-001' },
       body: JSON.stringify({
-        fiscalYear: 2026,
-        expectedVersion: pullJson.modelversion,
-        cells: [{ accountCode: '4000', periodCode: 'P01', amount: '12500.00' }],
+        fiscalYear: excelSyncOracle.fiscalYear,
+        scenarioName: excelSyncOracle.scenarioName,
+        expectedVersion: excelPull.versionNo,
+        edits: [{ accountCode: '4000', periodCode: 'P01', amount: '11250.555' }],
       }),
     });
-    expect(pushRes.status).toBe(200);
-    const pushJson = (await pushRes.json()) as { writtenCount: number; totalAmount: string };
-    expect(pushJson.writtenCount).toBe(1);
+    expect(excessDecRes.status).toBe(422);
 
-    // Replay idempotency-key returns original result cleanly (CC2)
-    const replayRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/push`, {
+    // Valid Excel push (v1 -> v2)
+    const excelPushRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/push`, {
       method: 'POST',
-      headers: { ...bearer(owner), 'Idempotency-Key': idempotencyKey },
+      headers: { ...bearer(owner), 'Idempotency-Key': excelSyncOracle.validPush.idempotencyKey },
       body: JSON.stringify({
-        fiscalYear: 2026,
-        expectedVersion: pullJson.modelversion,
-        cells: [{ accountCode: '4000', periodCode: 'P01', amount: '12500.00' }],
+        fiscalYear: excelSyncOracle.fiscalYear,
+        scenarioName: excelSyncOracle.scenarioName,
+        expectedVersion: excelSyncOracle.validPush.expectedVersion,
+        edits: excelSyncOracle.validPush.edits,
       }),
     });
-    expect(replayRes.status).toBe(200);
-    const replayJson = (await replayRes.json()) as { totalAmount: string };
-    expect(replayJson.totalAmount).toBe(pushJson.totalAmount);
+    expect(excelPushRes.status).toBe(200);
+    const excelPush = (await excelPushRes.json()) as {
+      source: string;
+      previousVersionNo: number;
+      versionNo: number;
+      appliedCount: number;
+      auditEntryId: string;
+      idempotencyKey: string;
+    };
+    expect(excelPush.source).toBe('excel');
+    expect(excelPush.previousVersionNo).toBe(1);
+    expect(excelPush.versionNo).toBe(excelSyncOracle.validPush.expectedNewVersionNo);
+    expect(excelPush.appliedCount).toBe(excelSyncOracle.validPush.edits.length);
+    expect(excelPush.idempotencyKey).toBe(excelSyncOracle.validPush.idempotencyKey);
 
-    // Google Sheets endpoint test
-    const sheetsPull = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/sheets/pull`, {
+    // Idempotent replay with same key & payload returns exact stored response without incrementing version
+    const excelReplayRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/push`, {
       method: 'POST',
-      headers: bearer(owner),
-      body: JSON.stringify({ fiscalYear: 2026 }),
+      headers: { ...bearer(owner), 'Idempotency-Key': excelSyncOracle.validPush.idempotencyKey },
+      body: JSON.stringify({
+        fiscalYear: excelSyncOracle.fiscalYear,
+        scenarioName: excelSyncOracle.scenarioName,
+        expectedVersion: excelSyncOracle.validPush.expectedVersion,
+        edits: excelSyncOracle.validPush.edits,
+      }),
     });
-    expect(sheetsPull.status).toBe(200);
+    expect(excelReplayRes.status).toBe(200);
+    const excelReplay = (await excelReplayRes.json()) as { versionNo: number; auditEntryId: string };
+    expect(excelReplay.versionNo).toBe(excelPush.versionNo);
+    expect(excelReplay.auditEntryId).toBe(excelPush.auditEntryId);
+
+    // Reusing same Idempotency-Key with a DIFFERENT payload -> 422 VALIDATION_FAILED
+    const conflictingKeyRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/push`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': excelSyncOracle.validPush.idempotencyKey },
+      body: JSON.stringify({
+        fiscalYear: excelSyncOracle.fiscalYear,
+        scenarioName: excelSyncOracle.scenarioName,
+        expectedVersion: excelPush.versionNo,
+        edits: [{ accountCode: '4000', periodCode: 'P02', amount: '12345.00' }],
+      }),
+    });
+    expect(conflictingKeyRes.status).toBe(422);
+
+    // Pull again to verify carried-over and updated cells match Excel oracle to the cent
+    const excelAfterPullRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/spreadsheets/excel/pull?year=${String(excelSyncOracle.fiscalYear)}&scenario=${encodeURIComponent(excelSyncOracle.scenarioName)}`,
+      { headers: bearer(owner) },
+    );
+    expect(excelAfterPullRes.status).toBe(200);
+    const excelAfterPull = (await excelAfterPullRes.json()) as {
+      versionNo: number;
+      cells: Array<{ canonicalKey: string; amount: string | null }>;
+    };
+    expect(excelAfterPull.versionNo).toBe(excelSyncOracle.validPush.expectedNewVersionNo);
+    for (const expected of excelSyncOracle.validPush.expectedCellsAfter) {
+      const match = excelAfterPull.cells.find(
+        (c) => c.canonicalKey === `${expected.accountCode}::${expected.periodCode}`,
+      );
+      expect(match?.amount).toBe(expected.amount);
+    }
+
+    // Stale expectedVersion conflict -> 409 MODEL_VERSION_LOCKED
+    const staleExcelRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/excel/push`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': excelSyncOracle.staleConflictPush.idempotencyKey },
+      body: JSON.stringify({
+        fiscalYear: excelSyncOracle.fiscalYear,
+        scenarioName: excelSyncOracle.scenarioName,
+        expectedVersion: excelSyncOracle.staleConflictPush.expectedVersion,
+        edits: excelSyncOracle.staleConflictPush.edits,
+      }),
+    });
+    expect(staleExcelRes.status).toBe(excelSyncOracle.staleConflictPush.expectedHttpStatus);
+    const staleExcelErr = (await staleExcelRes.json()) as {
+      error: { code: string; details: { currentVersion?: number; expectedVersion?: number } };
+    };
+    expect(staleExcelErr.error.code).toBe(excelSyncOracle.staleConflictPush.expectedErrorCode);
+    expect(staleExcelErr.error.details.currentVersion).toBe(excelSyncOracle.validPush.expectedNewVersionNo);
+
+    // 2. Google Sheets Oracle (WI-0058A)
+    const sheetsPullRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/spreadsheets/sheets/pull?year=${String(sheetsSyncOracle.fiscalYear)}&scenario=${encodeURIComponent(sheetsSyncOracle.scenarioName)}`,
+      { headers: bearer(owner) },
+    );
+    expect(sheetsPullRes.status).toBe(200);
+    const sheetsPull = (await sheetsPullRes.json()) as {
+      source: string;
+      versionNo: number;
+      cells: Array<{ canonicalKey: string; amount: string | null; readOnly: boolean; periodLockStatus: string }>;
+    };
+    expect(sheetsPull.source).toBe('sheets');
+    expect(sheetsPull.versionNo).toBe(sheetsSyncOracle.initialVersionNo);
+
+    const sheetsPushRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/sheets/push`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': sheetsSyncOracle.validPush.idempotencyKey },
+      body: JSON.stringify({
+        fiscalYear: sheetsSyncOracle.fiscalYear,
+        scenarioName: sheetsSyncOracle.scenarioName,
+        expectedVersion: sheetsSyncOracle.validPush.expectedVersion,
+        edits: sheetsSyncOracle.validPush.edits,
+      }),
+    });
+    expect(sheetsPushRes.status).toBe(200);
+    const sheetsPush = (await sheetsPushRes.json()) as { versionNo: number; source: string };
+    expect(sheetsPush.source).toBe('sheets');
+    expect(sheetsPush.versionNo).toBe(sheetsSyncOracle.validPush.expectedNewVersionNo);
+
+    const sheetsAfterRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/spreadsheets/sheets/pull?year=${String(sheetsSyncOracle.fiscalYear)}&scenario=${encodeURIComponent(sheetsSyncOracle.scenarioName)}`,
+      { headers: bearer(owner) },
+    );
+    expect(sheetsAfterRes.status).toBe(200);
+    const sheetsAfter = (await sheetsAfterRes.json()) as {
+      cells: Array<{ canonicalKey: string; amount: string | null }>;
+    };
+    for (const expected of sheetsSyncOracle.validPush.expectedCellsAfter) {
+      const match = sheetsAfter.cells.find(
+        (c) => c.canonicalKey === `${expected.accountCode}::${expected.periodCode}`,
+      );
+      expect(match?.amount).toBe(expected.amount);
+    }
+
+    // Hard-close period P02 -> pull shows readOnly: true for P02 and push returns 409 PERIOD_LOCKED
+    await db.query(
+      `UPDATE fiscal_period
+          SET lock_status = 'hard_closed'
+        WHERE company_id = $1 AND fiscal_year = $2 AND code = $3`,
+      [companyId, sheetsSyncOracle.fiscalYear, sheetsSyncOracle.hardClosedPeriodPush.lockedPeriodCode],
+    );
+    const lockedPeriodPullRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/spreadsheets/sheets/pull?year=${String(sheetsSyncOracle.fiscalYear)}&scenario=${encodeURIComponent(sheetsSyncOracle.scenarioName)}`,
+      { headers: bearer(owner) },
+    );
+    expect(lockedPeriodPullRes.status).toBe(200);
+    const lockedPeriodPull = (await lockedPeriodPullRes.json()) as {
+      cells: Array<{ periodCode: string; periodLockStatus: string; readOnly: boolean }>;
+    };
+    const p02Cells = lockedPeriodPull.cells.filter(
+      (c) => c.periodCode === sheetsSyncOracle.hardClosedPeriodPush.lockedPeriodCode,
+    );
+    expect(p02Cells.length).toBeGreaterThan(0);
+    expect(p02Cells.every((c) => c.periodLockStatus === 'hard_closed' && c.readOnly === true)).toBe(true);
+
+    const lockedPeriodPushRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/sheets/push`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': sheetsSyncOracle.hardClosedPeriodPush.idempotencyKey },
+      body: JSON.stringify({
+        fiscalYear: sheetsSyncOracle.fiscalYear,
+        scenarioName: sheetsSyncOracle.scenarioName,
+        expectedVersion: sheetsSyncOracle.hardClosedPeriodPush.expectedVersion,
+        edits: sheetsSyncOracle.hardClosedPeriodPush.edits,
+      }),
+    });
+    expect(lockedPeriodPushRes.status).toBe(sheetsSyncOracle.hardClosedPeriodPush.expectedHttpStatus);
+    const lockedPeriodErr = (await lockedPeriodPushRes.json()) as { error: { code: string } };
+    expect(lockedPeriodErr.error.code).toBe(sheetsSyncOracle.hardClosedPeriodPush.expectedErrorCode);
+
+    // Lock plan_version -> pull sets isEditable: false and push returns 409 MODEL_VERSION_LOCKED
+    await db.query(
+      `UPDATE plan_version pv
+          SET locked_at = now()
+         FROM scenario s
+        WHERE pv.company_id = $1
+          AND pv.scenario_id = s.id
+          AND s.company_id = $1
+          AND s.name = $2
+          AND pv.is_current = true`,
+      [companyId, sheetsSyncOracle.scenarioName],
+    );
+    const lockedVersionPullRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/spreadsheets/sheets/pull?year=${String(sheetsSyncOracle.fiscalYear)}&scenario=${encodeURIComponent(sheetsSyncOracle.scenarioName)}`,
+      { headers: bearer(owner) },
+    );
+    expect(lockedVersionPullRes.status).toBe(200);
+    const lockedVersionPull = (await lockedVersionPullRes.json()) as {
+      isEditable: boolean;
+      cells: Array<{ readOnly: boolean }>;
+    };
+    expect(lockedVersionPull.isEditable).toBe(false);
+    expect(lockedVersionPull.cells.every((c) => c.readOnly === true)).toBe(true);
+
+    const lockedVersionPushRes = await fetch(`${baseUrl}/api/companies/${companyId}/spreadsheets/sheets/push`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': sheetsSyncOracle.lockedPlanVersionPush.idempotencyKey },
+      body: JSON.stringify({
+        fiscalYear: sheetsSyncOracle.fiscalYear,
+        scenarioName: sheetsSyncOracle.scenarioName,
+        expectedVersion: sheetsSyncOracle.lockedPlanVersionPush.expectedVersion,
+        edits: sheetsSyncOracle.lockedPlanVersionPush.edits,
+      }),
+    });
+    expect(lockedVersionPushRes.status).toBe(sheetsSyncOracle.lockedPlanVersionPush.expectedHttpStatus);
+    const lockedVersionErr = (await lockedVersionPushRes.json()) as { error: { code: string } };
+    expect(lockedVersionErr.error.code).toBe(sheetsSyncOracle.lockedPlanVersionPush.expectedErrorCode);
 
     expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
-  }, 40_000);
+  }, 45_000);
+
+  it('WI-0060B: persists seeded Monte Carlo simulations via durable jobs, enforces Idempotency-Key replay & 422 payload guard, RBAC 401/403, and verifies mc_oracle tie-out & audit log', async () => {
+    const owner = OWNER;
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:mc-viewer@onefpa.test',
+      email: 'mc-viewer@onefpa.test',
+      displayName: 'MC Viewer',
+    };
+
+    const createRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'Monte Carlo Scale Co',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'ENT-MC',
+        entityName: 'MC HQ',
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const { companyId } = (await createRes.json()) as { companyId: string };
+
+    const addViewerRes = await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ email: viewer.email, displayName: viewer.displayName, role: 'viewer' }),
+    });
+    expect(addViewerRes.status).toBe(201);
+
+    const usdCase = mcOracle.usdUniformTornado;
+    const runBody = {
+      fiscalYear: 2026,
+      scenarioName: 'FY26 Base',
+      periods: usdCase.periods,
+      drivers: usdCase.drivers,
+      assumptions: usdCase.assumptions,
+      seed: usdCase.seed,
+      iterationCount: usdCase.iterationCount,
+      targetAccountCode: usdCase.targetAccountCode,
+    };
+
+    // Negative: unauth 401, foreign tenant 403, viewer POST 403, missing Idempotency-Key 422
+    expect((await fetch(`${baseUrl}/api/companies/${companyId}/simulations`)).status).toBe(401);
+    expect(
+      (await fetch(`${baseUrl}/api/companies/${companyId}/simulations`, { headers: bearer(INTRUDER) })).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/simulations/run`, {
+          method: 'POST',
+          headers: { ...bearer(viewer), 'Idempotency-Key': 'viewer-denied' },
+          body: JSON.stringify(runBody),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/simulations/run`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify(runBody),
+        })
+      ).status,
+    ).toBe(422);
+
+    // Negative: invalid bounds rejected 422 without inserting job or simulation_run
+    const badBoundsRes = await fetch(`${baseUrl}/api/companies/${companyId}/simulations/run`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': 'bad-bounds-key' },
+      body: JSON.stringify({
+        ...runBody,
+        assumptions: [
+          {
+            ...usdCase.assumptions[0]!,
+            minFactor: '1.300000',
+            modeFactor: '1.000000',
+            maxFactor: '0.800000',
+          },
+        ],
+      }),
+    });
+    expect(badBoundsRes.status).toBe(422);
+
+    // Happy run matching mc_oracle.json USD uniform case
+    const runKey = 'mc-usd-oracle-seed42-iter10';
+    const firstRes = await fetch(`${baseUrl}/api/companies/${companyId}/simulations/run`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': runKey },
+      body: JSON.stringify(runBody),
+    });
+    expect(firstRes.status).toBe(201);
+    const first = (await firstRes.json()) as {
+      runId: string;
+      jobId: string;
+      disclosure: string;
+      seed: number;
+      iterationCount: number;
+      currencyScale: number;
+      status: string;
+      progressPct: number;
+      replayed?: boolean;
+      baseOutcome: string;
+      percentiles: Record<string, string>;
+      tornadoRows: Array<Record<string, string>>;
+      resultChecksum: string;
+    };
+    expect(first.replayed).toBe(false);
+    expect(first.status).toBe('completed');
+    expect(first.progressPct).toBe(100);
+    expect(first.disclosure).toBe(usdCase.expected.disclosure);
+    expect(first.seed).toBe(usdCase.seed);
+    expect(first.iterationCount).toBe(usdCase.iterationCount);
+    expect(first.currencyScale).toBe(usdCase.currencyScale);
+    expect(first.baseOutcome).toBe(usdCase.expected.baseOutcome);
+    expect(first.percentiles).toEqual(usdCase.expected.percentiles);
+    expect(first.tornadoRows).toEqual(usdCase.expected.tornadoRows);
+    expect(first.resultChecksum).toMatch(/^[0-9a-f]{64}$/);
+
+    // Verify durable job recorded deterministic progress steps [0, 50, 100] & kind = 'simulation.run'
+    const jobRowRes = await db.query<{ kind: string; status: string; payload: { progressSteps?: number[] } }>(
+      `SELECT kind, status, payload FROM job WHERE company_id = $1 AND id = $2`,
+      [companyId, first.jobId],
+    );
+    expect(jobRowRes.rows[0]?.kind).toBe('simulation.run');
+    expect(jobRowRes.rows[0]?.status).toBe('completed');
+    expect(jobRowRes.rows[0]?.payload.progressSteps).toEqual([0, 50, 100]);
+
+    // Idempotent replay with same Idempotency-Key & payload returns stored run with identical checksum
+    const replayRes = await fetch(`${baseUrl}/api/companies/${companyId}/simulations/run`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': runKey },
+      body: JSON.stringify(runBody),
+    });
+    expect(replayRes.status).toBe(200);
+    const replay = (await replayRes.json()) as {
+      runId: string;
+      jobId: string;
+      resultChecksum: string;
+      replayed?: boolean;
+      percentiles: Record<string, string>;
+    };
+    expect(replay.replayed).toBe(true);
+    expect(replay.runId).toBe(first.runId);
+    expect(replay.jobId).toBe(first.jobId);
+    expect(replay.resultChecksum).toBe(first.resultChecksum);
+    expect(replay.percentiles).toEqual(first.percentiles);
+
+    // Ensure zero duplicate simulation_run rows inserted
+    const countRes = await db.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count FROM simulation_run WHERE company_id = $1`,
+      [companyId],
+    );
+    expect(Number(countRes.rows[0]?.count ?? '0')).toBe(1);
+
+    // Reuse same Idempotency-Key with differing payload -> 422 VALIDATION_FAILED
+    const mismatchRes = await fetch(`${baseUrl}/api/companies/${companyId}/simulations/run`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': runKey },
+      body: JSON.stringify({ ...runBody, seed: 99 }),
+    });
+    expect(mismatchRes.status).toBe(422);
+
+    // Viewer can list & inspect persisted simulation runs, 404 on unknown runId
+    const listRes = await fetch(`${baseUrl}/api/companies/${companyId}/simulations`, {
+      headers: bearer(viewer),
+    });
+    expect(listRes.status).toBe(200);
+    const listJson = (await listRes.json()) as { runs: Array<{ runId: string; resultChecksum: string }> };
+    expect(listJson.runs).toHaveLength(1);
+    expect(listJson.runs[0]?.runId).toBe(first.runId);
+    expect(listJson.runs[0]?.resultChecksum).toBe(first.resultChecksum);
+
+    const getRes = await fetch(`${baseUrl}/api/companies/${companyId}/simulations/${first.runId}`, {
+      headers: bearer(viewer),
+    });
+    expect(getRes.status).toBe(200);
+    expect(((await getRes.json()) as { resultChecksum: string }).resultChecksum).toBe(first.resultChecksum);
+
+    const unknownRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/simulations/00000000-0000-4000-8000-000000000099`,
+      { headers: bearer(viewer) },
+    );
+    expect(unknownRes.status).toBe(404);
+
+    // Foreign tenant cannot read company simulation run
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/simulations/${first.runId}`, {
+          headers: bearer(INTRUDER),
+        })
+      ).status,
+    ).toBe(403);
+
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+  }, 45_000);
+
+  it('WI-0061B: pages trial balance <300ms p95, enforces retention SLA & hard-close archive lifecycle, excludes/recalls cold FY via HTTP, blocks writes on archived FY (409), and enforces RBAC', async () => {
+    const owner = OWNER;
+    const editor: VerifiedIdentity = {
+      firebaseUid: 'sandbox:arch-editor@onefpa.test',
+      email: 'arch-editor@onefpa.test',
+      displayName: 'Arch Editor',
+    };
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:arch-viewer@onefpa.test',
+      email: 'arch-viewer@onefpa.test',
+      displayName: 'Arch Viewer',
+    };
+
+    const createRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'Scale Archive HTTP Co',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'ENT-SA',
+        entityName: 'SA HQ',
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const { companyId } = (await createRes.json()) as { companyId: string };
+
+    for (const member of [
+      { email: editor.email, displayName: editor.displayName, role: 'editor' },
+      { email: viewer.email, displayName: viewer.displayName, role: 'viewer' },
+    ]) {
+      const mRes = await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+        method: 'POST',
+        headers: bearer(owner),
+        body: JSON.stringify(member),
+      });
+      expect(mRes.status).toBe(201);
+    }
+
+    // Seed CoA (6 accounts so we can verify multi-page pagination cleanly)
+    const chartRes = await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        csvText: [
+          'code,name,type,normal_side,statement_line_key',
+          '1000,Operating Cash,asset,debit,bs.asset.cash',
+          '1200,Accounts Receivable,asset,debit,bs.asset.ar',
+          '2000,Accounts Payable,liability,credit,bs.liability.ap',
+          '3000,Common Equity,equity,credit,bs.equity.common_stock',
+          '4000,Subscription Revenue,revenue,credit,pl.revenue.product',
+          '5000,Cloud COGS,expense,debit,pl.cogs.direct',
+        ].join('\n'),
+      }),
+    });
+    expect(chartRes.status).toBe(201);
+
+    // Add FY2025 period on same calendar so FY2025 & FY2026 coexist cleanly
+    const calRes = await db.query<{ id: string }>(
+      `SELECT fiscal_calendar_id AS id FROM company WHERE id = $1`,
+      [companyId],
+    );
+    const calId = calRes.rows[0]!.id;
+    const p2025Res = await db.query<{ id: string }>(
+      `INSERT INTO fiscal_period (company_id, fiscal_calendar_id, fiscal_year, period_no, code, label, quarter, start_date, end_date, lock_status)
+       VALUES ($1, $2, 2025, 1, 'P01', 'P01 (Jan 2025)', 1, '2025-01-01', '2025-01-31', 'open')
+       RETURNING id`,
+      [companyId, calId],
+    );
+    const p2025Id = p2025Res.rows[0]!.id;
+
+    // Import balanced GL batches for FY2025 (5000.00) and FY2026 (3000.00)
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            kind: 'actuals',
+            sourceFilename: 'fy2025.csv',
+            csvText: [
+              'entry_ref,date,account_code,description,debit,credit',
+              'J25-1,2025-01-15,1000,2025 Receipt,5000.00,0.00',
+              'J25-1,2025-01-15,4000,2025 Revenue,0.00,5000.00',
+            ].join('\n'),
+          }),
+        })
+      ).status,
+    ).toBe(201);
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            kind: 'actuals',
+            sourceFilename: 'fy2026.csv',
+            csvText: [
+              'entry_ref,date,account_code,description,debit,credit',
+              'J26-1,2026-01-15,1000,2026 Receipt,3000.00,0.00',
+              'J26-1,2026-01-15,4000,2026 Revenue,0.00,3000.00',
+            ].join('\n'),
+          }),
+        })
+      ).status,
+    ).toBe(201);
+
+    // 1. Paged Trial Balance validation + slice latency benchmark (<300ms p95)
+    expect(
+      (await fetch(`${baseUrl}/api/companies/${companyId}/trial-balance/paged?offset=-1`, { headers: bearer(owner) }))
+        .status,
+    ).toBe(422);
+    expect(
+      (await fetch(`${baseUrl}/api/companies/${companyId}/trial-balance/paged?limit=0`, { headers: bearer(owner) }))
+        .status,
+    ).toBe(422);
+    expect(
+      (await fetch(`${baseUrl}/api/companies/${companyId}/trial-balance/paged?limit=501`, { headers: bearer(owner) }))
+        .status,
+    ).toBe(422);
+
+    const sliceLatencies: number[] = [];
+    for (const off of [0, 2, 4]) {
+      const t0 = performance.now();
+      const pageRes = await fetch(
+        `${baseUrl}/api/companies/${companyId}/trial-balance/paged?offset=${String(off)}&limit=2`,
+        { headers: bearer(owner) },
+      );
+      expect(pageRes.status).toBe(200);
+      const pageJson = (await pageRes.json()) as {
+        totalRows: number;
+        rows: Array<{ code: string }>;
+        totalDebit: string;
+        totalCredit: string;
+        queryDurationMs: number;
+      };
+      sliceLatencies.push(performance.now() - t0);
+      expect(pageJson.totalRows).toBe(6);
+      expect(pageJson.rows).toHaveLength(2);
+      expect(pageJson.totalDebit).toBe('8000.00');
+      expect(pageJson.totalCredit).toBe('8000.00');
+      expect(pageJson.queryDurationMs).toBeLessThan(300);
+    }
+    const sortedLatencies = [...sliceLatencies].sort((a, b) => a - b);
+    expect(sortedLatencies[sortedLatencies.length - 1]!).toBeLessThan(300);
+
+    const searchPageRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/trial-balance/paged?offset=0&limit=10&search=Operating`,
+      { headers: bearer(owner) },
+    );
+    expect(searchPageRes.status).toBe(200);
+    const searchPage = (await searchPageRes.json()) as { totalRows: number; rows: Array<{ code: string }> };
+    expect(searchPage.totalRows).toBe(1);
+    expect(searchPage.rows[0]?.code).toBe('1000');
+
+    // 2. RBAC & policy SLA checks (401 unauth, 403 viewer/intruder, 422 audit_trail < 7y)
+    expect((await fetch(`${baseUrl}/api/companies/${companyId}/archiving`)).status).toBe(401);
+    expect(
+      (await fetch(`${baseUrl}/api/companies/${companyId}/archiving`, { headers: bearer(INTRUDER) })).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/archiving/policies`, {
+          method: 'POST',
+          headers: bearer(viewer),
+          body: JSON.stringify({
+            dataClass: 'gl_actuals',
+            activeRetentionDays: 365,
+            archiveAfterDays: 730,
+            deleteAfterDays: 3650,
+            holdLegal: false,
+          }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/archiving/policies`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({
+            dataClass: 'audit_trail',
+            activeRetentionDays: 365,
+            archiveAfterDays: 1000,
+            deleteAfterDays: null,
+            holdLegal: false,
+          }),
+        })
+      ).status,
+    ).toBe(422);
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/archiving/policies`, {
+          method: 'POST',
+          headers: bearer(editor),
+          body: JSON.stringify({
+            dataClass: 'gl_actuals',
+            activeRetentionDays: 365,
+            archiveAfterDays: 1095,
+            deleteAfterDays: 3650,
+            holdLegal: true,
+          }),
+        })
+      ).status,
+    ).toBe(422);
+
+    const policyRes = await fetch(`${baseUrl}/api/companies/${companyId}/archiving/policies`, {
+      method: 'POST',
+      headers: bearer(editor),
+      body: JSON.stringify({
+        dataClass: 'gl_actuals',
+        activeRetentionDays: 365,
+        archiveAfterDays: 1095,
+        deleteAfterDays: null,
+        holdLegal: true,
+      }),
+    });
+    expect(policyRes.status).toBe(200);
+
+    // 3. Archiving refuses open FY2025 (409 PERIOD_LOCKED) & refuses editor/viewer (403)
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/archiving/archive`, {
+          method: 'POST',
+          headers: bearer(editor),
+          body: JSON.stringify({ fiscalYear: 2025, reason: 'Editor forbidden check' }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/archiving/archive`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({ fiscalYear: 2025, reason: 'Attempt archive open year' }),
+        })
+      ).status,
+    ).toBe(409);
+
+    // Hard-close FY2025 and archive cleanly (201)
+    await db.query(`UPDATE fiscal_period SET lock_status = 'hard_closed' WHERE company_id = $1 AND id = $2`, [
+      companyId,
+      p2025Id,
+    ]);
+    const archiveRes = await fetch(`${baseUrl}/api/companies/${companyId}/archiving/archive`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ fiscalYear: 2025, reason: 'Year-end cold archive FY2025' }),
+    });
+    expect(archiveRes.status).toBe(201);
+    const archivedBody = (await archiveRes.json()) as {
+      archive: { fiscalYear: number; status: string; totalDebit: string; revenueTotal: string };
+      overview: {
+        multiYearSummary: Array<{ fiscalYear: number; sourceTier: string; totalDebit: string }>;
+        summaryQueryDurationMs: number;
+      };
+    };
+    expect(archivedBody.archive.fiscalYear).toBe(2025);
+    expect(archivedBody.archive.status).toBe('archived');
+    expect(archivedBody.archive.totalDebit).toBe('5000.00');
+    expect(archivedBody.archive.revenueTotal).toBe('5000.00');
+    expect(archivedBody.overview.summaryQueryDurationMs).toBeLessThan(300);
+    expect(archivedBody.overview.multiYearSummary.find((r) => r.fiscalYear === 2025)?.sourceTier).toBe(
+      'cold_archive',
+    );
+    expect(archivedBody.overview.multiYearSummary.find((r) => r.fiscalYear === 2026)?.sourceTier).toBe(
+      'active_gl',
+    );
+
+    // Live TB, paged TB, and Statements exclude archived FY2025 by default (3000.00 only)
+    const livePagedRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/trial-balance/paged?offset=0&limit=10`,
+      { headers: bearer(viewer) },
+    );
+    expect(livePagedRes.status).toBe(200);
+    const livePaged = (await livePagedRes.json()) as {
+      totalDebit: string;
+      excludedArchivedYears: number[];
+      archivedFiscalYears: number[];
+    };
+    expect(livePaged.totalDebit).toBe('3000.00');
+    expect(livePaged.excludedArchivedYears).toEqual([2025]);
+    expect(livePaged.archivedFiscalYears).toEqual([2025]);
+
+    const liveStmtRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/statements?year=2025&period=P01`,
+      { headers: bearer(viewer) },
+    );
+    expect(liveStmtRes.status).toBe(200);
+    const liveStmt = (await liveStmtRes.json()) as { pnl: { revenue: string } };
+    expect(liveStmt.pnl.revenue).toBe('0.00');
+
+    // Historical recall (?includeArchived=true) restores full 8000.00 TB & 5000.00 FY2025 Statements
+    const recallPagedRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/trial-balance/paged?offset=0&limit=10&includeArchived=true`,
+      { headers: bearer(viewer) },
+    );
+    expect(recallPagedRes.status).toBe(200);
+    const recallPaged = (await recallPagedRes.json()) as {
+      totalDebit: string;
+      excludedArchivedYears: number[];
+    };
+    expect(recallPaged.totalDebit).toBe('8000.00');
+    expect(recallPaged.excludedArchivedYears).toEqual([]);
+
+    const recallStmtRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/statements?year=2025&period=P01&includeArchived=true`,
+      { headers: bearer(viewer) },
+    );
+    expect(recallStmtRes.status).toBe(200);
+    const recallStmt = (await recallStmtRes.json()) as { pnl: { revenue: string } };
+    expect(recallStmt.pnl.revenue).toBe('5000.00');
+
+    // Writes / unlocks into archived FY2025 are blocked with 409 PERIOD_LOCKED
+    const blockedImportRes = await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        kind: 'actuals',
+        sourceFilename: 'blocked-2025.csv',
+        csvText: [
+          'entry_ref,date,account_code,description,debit,credit',
+          'J25-2,2025-01-20,1000,Blocked write,100.00,0.00',
+          'J25-2,2025-01-20,4000,Blocked write,0.00,100.00',
+        ].join('\n'),
+      }),
+    });
+    expect(blockedImportRes.status).toBe(409);
+
+    // 4. Restore FY2025 (viewer/editor forbidden 403; owner 200 restores 8000.00 parity)
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/archiving/restore`, {
+          method: 'POST',
+          headers: bearer(editor),
+          body: JSON.stringify({ fiscalYear: 2025, reason: 'Editor restore denied' }),
+        })
+      ).status,
+    ).toBe(403);
+
+    const restoreRes = await fetch(`${baseUrl}/api/companies/${companyId}/archiving/restore`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ fiscalYear: 2025, reason: 'Audit inspection restore' }),
+    });
+    expect(restoreRes.status).toBe(200);
+
+    const restoredTbRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/trial-balance/paged?offset=0&limit=10`,
+      { headers: bearer(owner) },
+    );
+    expect(restoredTbRes.status).toBe(200);
+    const restoredTb = (await restoredTbRes.json()) as {
+      totalDebit: string;
+      excludedArchivedYears: number[];
+    };
+    expect(restoredTb.totalDebit).toBe('8000.00');
+    expect(restoredTb.excludedArchivedYears).toEqual([]);
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+  }, 45_000);
 });
+
 

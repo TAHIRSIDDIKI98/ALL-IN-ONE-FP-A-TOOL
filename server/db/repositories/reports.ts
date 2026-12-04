@@ -1,5 +1,5 @@
 import type Decimal from 'decimal.js';
-import { add, money, scaleForCurrency, serialize, sum } from '../../../core/money/index.js';
+import { add, eq, money, scaleForCurrency, serialize, sum } from '../../../core/money/index.js';
 import {
   buildArticulatingStatements,
   buildTrialBalance,
@@ -17,6 +17,7 @@ import type {
   AccountDrillRow,
   AccountDrilldown,
   FinancialStatements,
+  PagedTrialBalanceReport,
   TrialBalanceReport,
   TrialBalanceRow,
   TrialBalanceSource,
@@ -70,7 +71,14 @@ export interface TrialBalanceParams {
   readonly companyId: string;
   readonly throughPeriodCode?: string | null;
   readonly fiscalYear?: number | null;
+  readonly includeArchived?: boolean;
 }
+
+const EXCLUDE_COLD_ARCHIVED_SQL =
+  ` AND NOT EXISTS (` +
+  `SELECT 1 FROM fiscal_year_archive fya ` +
+  `WHERE fya.company_id = gl.company_id AND fya.fiscal_year = fp.fiscal_year AND fya.status = 'archived'` +
+  `)`;
 
 async function loadCompanyCurrency(db: SqlExecutor, companyId: string): Promise<string> {
   const res = await db.query<CompanyRow>(`SELECT base_currency FROM company WHERE id = $1`, [companyId]);
@@ -174,14 +182,23 @@ export async function getTrialBalance(
   }));
 
   const filter = periodFilter('fp', through === null ? null : through.key, 2);
-  const lineParams: unknown[] = [params.companyId, ...filter.params];
+  const yearOnlyClause =
+    through === null && params.fiscalYear !== undefined && params.fiscalYear !== null
+      ? ` AND fp.fiscal_year = $${String(2 + filter.params.length)}`
+      : '';
+  const yearOnlyParams =
+    through === null && params.fiscalYear !== undefined && params.fiscalYear !== null
+      ? [params.fiscalYear]
+      : [];
+  const archiveExclusionSql = params.includeArchived === true ? '' : EXCLUDE_COLD_ARCHIVED_SQL;
+  const lineParams: unknown[] = [params.companyId, ...filter.params, ...yearOnlyParams];
   const lineRes = await db.query<LineRow>(
     `SELECT gl.entry_id, gl.account_id, gl.period_id, gl.debit::text AS debit, gl.credit::text AS credit
        FROM gl_line gl
        JOIN gl_entry ge ON ge.id = gl.entry_id
        JOIN fiscal_period fp ON fp.id = gl.period_id
       WHERE gl.company_id = $1
-        AND ${activeBatchPredicate('ge')}${filter.sql}
+        AND ${activeBatchPredicate('ge')}${filter.sql}${yearOnlyClause}${archiveExclusionSql}
       ORDER BY gl.entry_id ASC, gl.id ASC`,
     lineParams,
   );
@@ -235,6 +252,202 @@ export async function getTrialBalance(
   };
 }
 
+export interface PagedTrialBalanceParams {
+  readonly companyId: string;
+  readonly offset?: number;
+  readonly limit?: number;
+  readonly search?: string;
+  readonly throughPeriodCode?: string | null;
+  readonly fiscalYear?: number | null;
+  readonly includeArchived?: boolean;
+}
+
+export async function getPagedTrialBalance(
+  db: SqlExecutor,
+  params: PagedTrialBalanceParams,
+): Promise<PagedTrialBalanceReport> {
+  const startedAt = performance.now();
+  const offset = params.offset ?? 0;
+  const limit = params.limit ?? 50;
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw new AppError('VALIDATION_FAILED', {
+      userMessage: 'offset must be a non-negative integer.',
+      details: { issues: ['offset: must be >= 0'] },
+    });
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+    throw new AppError('VALIDATION_FAILED', {
+      userMessage: 'limit must be an integer between 1 and 500.',
+      details: { issues: ['limit: must be 1..500'] },
+    });
+  }
+
+  const includeArchived = params.includeArchived === true;
+  const search = (params.search ?? '').trim();
+  const searchPattern = search === '' ? '' : `%${search.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
+
+  const currency = await loadCompanyCurrency(db, params.companyId);
+  const scale = scaleForCurrency(currency);
+  const through = await resolveThroughPeriod(
+    db,
+    params.companyId,
+    params.throughPeriodCode,
+    params.fiscalYear,
+  );
+
+  const archivedRes = await db.query<{ fiscal_year: number }>(
+    `SELECT fiscal_year
+       FROM fiscal_year_archive
+      WHERE company_id = $1 AND status = 'archived'
+      ORDER BY fiscal_year ASC`,
+    [params.companyId],
+  );
+  const archivedFiscalYears = archivedRes.rows.map((r) => Number(r.fiscal_year));
+  const excludedArchivedYears = includeArchived ? [] : archivedFiscalYears;
+
+  const accountWhere =
+    searchPattern === ''
+      ? 'company_id = $1 AND active = true'
+      : `company_id = $1 AND active = true AND (code ILIKE $2 ESCAPE '\\' OR name ILIKE $2 ESCAPE '\\')`;
+  const accountParams: unknown[] =
+    searchPattern === '' ? [params.companyId] : [params.companyId, searchPattern];
+
+  const [countRes, pageAccountsRes, sourceRes] = await Promise.all([
+    db.query<{ total_rows: number }>(
+      `SELECT COUNT(*)::int AS total_rows FROM account WHERE ${accountWhere}`,
+      accountParams,
+    ),
+    db.query<AccountRow>(
+      `SELECT id, code, name, type, normal_side, is_contra, statement_line_key
+         FROM account
+        WHERE ${accountWhere}
+        ORDER BY code ASC
+        LIMIT $${String(accountParams.length + 1)} OFFSET $${String(accountParams.length + 2)}`,
+      [...accountParams, limit, offset],
+    ),
+    db.query<TrialBalanceSource & Record<string, unknown>>(
+      `SELECT b.id AS "batchId", b.source_filename AS "sourceFilename", b.source_hash AS "sourceHash",
+              b.imported_at::text AS "importedAt"
+         FROM import_batch b
+        WHERE b.company_id = $1 AND b.status IN ('staged', 'committed')
+        ORDER BY b.imported_at ASC, b.id ASC`,
+      [params.companyId],
+    ),
+  ]);
+
+  const totalRows = Number(countRes.rows[0]?.total_rows ?? 0);
+  const filter = periodFilter('fp', through === null ? null : through.key, 2);
+  const yearOnlyClause =
+    through === null && params.fiscalYear !== undefined && params.fiscalYear !== null
+      ? ` AND fp.fiscal_year = $${String(2 + filter.params.length)}`
+      : '';
+  const yearOnlyParams =
+    through === null && params.fiscalYear !== undefined && params.fiscalYear !== null
+      ? [params.fiscalYear]
+      : [];
+  const archiveExclusionSql = includeArchived ? '' : EXCLUDE_COLD_ARCHIVED_SQL;
+  const scopeParams: unknown[] = [params.companyId, ...filter.params, ...yearOnlyParams];
+
+  const scopedScopeSql = `
+    FROM gl_line gl
+    JOIN gl_entry ge ON ge.id = gl.entry_id
+    JOIN fiscal_period fp ON fp.id = gl.period_id
+   WHERE gl.company_id = $1
+     AND ${activeBatchPredicate('ge')}${filter.sql}${yearOnlyClause}${archiveExclusionSql}
+  `;
+
+  const pagedIds = pageAccountsRes.rows.map((r) => r.id);
+
+  const [companyTotalsRes, unbalancedRes, pagedAggRes] = await Promise.all([
+    db.query<{ total_debit: string; total_credit: string }>(
+      `SELECT COALESCE(SUM(gl.debit), 0)::text AS total_debit,
+              COALESCE(SUM(gl.credit), 0)::text AS total_credit
+         ${scopedScopeSql}`,
+      scopeParams,
+    ),
+    db.query<{ entry_id: string }>(
+      `SELECT gl.entry_id
+         ${scopedScopeSql}
+        GROUP BY gl.entry_id
+       HAVING COALESCE(SUM(gl.debit), 0) <> COALESCE(SUM(gl.credit), 0)
+        ORDER BY gl.entry_id ASC`,
+      scopeParams,
+    ),
+    pagedIds.length === 0
+      ? Promise.resolve({
+          rows: [] as Array<{ account_id: string; total_debit: string; total_credit: string }>,
+        })
+      : db.query<{ account_id: string; total_debit: string; total_credit: string }>(
+          `SELECT gl.account_id,
+                  COALESCE(SUM(gl.debit), 0)::text AS total_debit,
+                  COALESCE(SUM(gl.credit), 0)::text AS total_credit
+             ${scopedScopeSql}
+              AND gl.account_id = ANY($${String(scopeParams.length + 1)}::uuid[])
+            GROUP BY gl.account_id`,
+          [...scopeParams, pagedIds],
+        ),
+  ]);
+
+  const aggByAccountId = new Map<string, { debit: Decimal; credit: Decimal }>();
+  for (const row of pagedAggRes.rows) {
+    aggByAccountId.set(row.account_id, {
+      debit: money(row.total_debit),
+      credit: money(row.total_credit),
+    });
+  }
+
+  const rows: TrialBalanceRow[] = pageAccountsRes.rows.map((acct) => {
+    const totals = aggByAccountId.get(acct.id);
+    const deb = totals?.debit ?? money('0');
+    const cred = totals?.credit ?? money('0');
+    const natural = computeNaturalActivity(acct.normal_side as NormalSide, deb, cred);
+    const sheet = computeSheetContribution(acct.type as AccountType, deb, cred);
+    return {
+      accountId: acct.id,
+      code: acct.code,
+      name: acct.name,
+      type: acct.type as AccountType,
+      normalSide: acct.normal_side as NormalSide,
+      statementLineKey: acct.statement_line_key as StatementLineKey,
+      totalDebit: serialize(deb, scale),
+      totalCredit: serialize(cred, scale),
+      naturalActivity: serialize(natural, scale),
+      sheetContribution: serialize(sheet, scale),
+    };
+  });
+
+  const totRow = companyTotalsRes.rows[0];
+  const totalDebitDec = money(totRow?.total_debit ?? '0');
+  const totalCreditDec = money(totRow?.total_credit ?? '0');
+  const unbalancedEntryIds = unbalancedRes.rows.map((r) => r.entry_id);
+  const queryDurationMs = Number((performance.now() - startedAt).toFixed(2));
+
+  return {
+    companyId: params.companyId,
+    throughPeriodCode: through === null ? null : through.code,
+    fiscalYear: params.fiscalYear ?? null,
+    offset,
+    limit,
+    search,
+    includeArchived,
+    totalRows,
+    rows,
+    totalDebit: serialize(totalDebitDec, scale),
+    totalCredit: serialize(totalCreditDec, scale),
+    isBalanced: eq(totalDebitDec, totalCreditDec) && unbalancedEntryIds.length === 0,
+    unbalancedEntryIds,
+    archivedFiscalYears,
+    excludedArchivedYears,
+    queryDurationMs,
+    sources: sourceRes.rows.map((row) => ({
+      batchId: String(row['batchId']),
+      sourceFilename: String(row['sourceFilename']),
+      sourceHash: String(row['sourceHash']),
+      importedAt: String(row['importedAt']),
+    })),
+  };
+}
+
 /**
  * Drill-to-source (G6): every posting of one account, with the file, batch and raw source row that
  * produced it, so a number on a screen can always be opened down to the row the client sent.
@@ -246,6 +459,7 @@ export async function getAccountDrilldown(
     readonly accountCode: string;
     readonly throughPeriodCode?: string | null;
     readonly fiscalYear?: number | null;
+    readonly includeArchived?: boolean;
   },
 ): Promise<AccountDrilldown> {
   const currency = await loadCompanyCurrency(db, params.companyId);
@@ -273,7 +487,16 @@ export async function getAccountDrilldown(
   }
 
   const filter = periodFilter('fp', through === null ? null : through.key, 3);
-  const params4: unknown[] = [params.companyId, account.id, ...filter.params];
+  const yearOnlyClause =
+    through === null && params.fiscalYear !== undefined && params.fiscalYear !== null
+      ? ` AND fp.fiscal_year = $${String(3 + filter.params.length)}`
+      : '';
+  const yearOnlyParams =
+    through === null && params.fiscalYear !== undefined && params.fiscalYear !== null
+      ? [params.fiscalYear]
+      : [];
+  const archiveExclusionSql = params.includeArchived === true ? '' : EXCLUDE_COLD_ARCHIVED_SQL;
+  const params4: unknown[] = [params.companyId, account.id, ...filter.params, ...yearOnlyParams];
   const lineRes = await db.query<Record<string, unknown>>(
     `SELECT gl.id, ge.id AS entry_id, ge.entry_date::text AS entry_date, ge.source_ref,
             fp.code AS period_code, gl.debit::text AS debit, gl.credit::text AS credit,
@@ -286,7 +509,7 @@ export async function getAccountDrilldown(
        JOIN import_row_raw raw ON raw.id = gl.source_row_id
       WHERE gl.company_id = $1
         AND gl.account_id = $2
-        AND ${activeBatchPredicate('ge')}${filter.sql}
+        AND ${activeBatchPredicate('ge')}${filter.sql}${yearOnlyClause}${archiveExclusionSql}
       ORDER BY ge.entry_date ASC, ge.source_ref ASC, raw.row_no ASC`,
     params4,
   );
@@ -332,6 +555,7 @@ export interface StatementsParams {
   readonly companyId: string;
   readonly throughPeriodCode: string;
   readonly fiscalYear?: number | null;
+  readonly includeArchived?: boolean;
 }
 
 /**
@@ -395,6 +619,7 @@ export async function getFinancialStatements(
   }));
   const accountsById = new Map(accounts.map((account) => [account.id, account]));
 
+  const stmtArchiveExclusion = params.includeArchived === true ? '' : EXCLUDE_COLD_ARCHIVED_SQL;
   const lineRes = await db.query<LineRow | (LineRow & { in_range: boolean })>(
     `SELECT gl.entry_id, gl.account_id, gl.period_id, gl.debit::text AS debit, gl.credit::text AS credit,
             (fp.fiscal_year > $2 OR (fp.fiscal_year = $2 AND fp.period_no >= $3)) AS in_range
@@ -402,7 +627,7 @@ export async function getFinancialStatements(
        JOIN gl_entry ge ON ge.id = gl.entry_id
        JOIN fiscal_period fp ON fp.id = gl.period_id
       WHERE gl.company_id = $1
-        AND ${activeBatchPredicate('ge')}
+        AND ${activeBatchPredicate('ge')}${stmtArchiveExclusion}
         AND (fp.fiscal_year < $4 OR (fp.fiscal_year = $4 AND fp.period_no <= $5))
       ORDER BY gl.entry_id ASC, gl.id ASC`,
     [params.companyId, fromKey.fiscalYear, fromKey.periodNo, throughKey.fiscalYear, throughKey.periodNo],

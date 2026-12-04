@@ -1497,4 +1497,320 @@ describe('WI-0007 M1 18-Table Schema Migrations on PGLite (D1–D7, D9)', () => 
     );
     expect(edgeCheck.rows.map((r) => r.edge_kind)).toEqual(['summarizes_to']);
   });
+
+  it('WI-0060B Monte Carlo (0017): enforces simulation.run job kind, percentile ordering, seed/iteration bounds, and cross-tenant composite FKs', async () => {
+    const s = await seedBaseTenants(db, 'mctest');
+    const validChecksum = 'c'.repeat(64);
+    const reqJson = JSON.stringify({ fiscalYear: 2026, seed: 42, iterationCount: 10 });
+
+    // Negative: unapproved job kind stays rejected
+    await expect(
+      db.query(
+        `INSERT INTO job (company_id, kind, idempotency_key, status, created_by)
+         VALUES ($1, 'unknown.kind', 'mc-bad-job', 'queued', $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Positive: simulation.run job kind accepted
+    const jobRes = await db.query<{ id: string }>(
+      `INSERT INTO job (company_id, kind, idempotency_key, status, created_by)
+       VALUES ($1, 'simulation.run', 'sim:k1', 'completed', $2)
+       RETURNING id`,
+      [s.companyA, s.userId],
+    );
+    const jobA = jobRes.rows[0]!.id;
+
+    // Negative: negative seed rejected
+    await expect(
+      db.query(
+        `INSERT INTO simulation_run (
+           company_id, job_id, created_by, idempotency_key, fiscal_year,
+           seed, iteration_count, currency_scale, status, progress_pct, disclosure,
+           base_outcome, min_outcome, p10, p50, p90, max_outcome, mean_outcome, spread_p90_p10,
+           result_checksum, request_payload
+         ) VALUES (
+           $1, $2, $3, 'k-bad-seed', 2026,
+           -1, 10, 2, 'completed', 100, 'Simulated Assumption Distribution',
+           '100.000000', '90.000000', '92.000000', '100.000000', '108.000000', '110.000000', '100.000000', '16.000000',
+           $4, $5::jsonb
+         )`,
+        [s.companyA, jobA, s.userId, validChecksum, reqJson],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: seed > 4294967295 rejected
+    await expect(
+      db.query(
+        `INSERT INTO simulation_run (
+           company_id, job_id, created_by, idempotency_key, fiscal_year,
+           seed, iteration_count, currency_scale, status, progress_pct, disclosure,
+           base_outcome, min_outcome, p10, p50, p90, max_outcome, mean_outcome, spread_p90_p10,
+           result_checksum, request_payload
+         ) VALUES (
+           $1, $2, $3, 'k-big-seed', 2026,
+           5000000000, 10, 2, 'completed', 100, 'Simulated Assumption Distribution',
+           '100.000000', '90.000000', '92.000000', '100.000000', '108.000000', '110.000000', '100.000000', '16.000000',
+           $4, $5::jsonb
+         )`,
+        [s.companyA, jobA, s.userId, validChecksum, reqJson],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: iteration_count = 0 rejected
+    await expect(
+      db.query(
+        `INSERT INTO simulation_run (
+           company_id, job_id, created_by, idempotency_key, fiscal_year,
+           seed, iteration_count, currency_scale, status, progress_pct, disclosure,
+           base_outcome, min_outcome, p10, p50, p90, max_outcome, mean_outcome, spread_p90_p10,
+           result_checksum, request_payload
+         ) VALUES (
+           $1, $2, $3, 'k-zero-iter', 2026,
+           42, 0, 2, 'completed', 100, 'Simulated Assumption Distribution',
+           '100.000000', '90.000000', '92.000000', '100.000000', '108.000000', '110.000000', '100.000000', '16.000000',
+           $4, $5::jsonb
+         )`,
+        [s.companyA, jobA, s.userId, validChecksum, reqJson],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: p10 > p50 ordering violation rejected
+    await expect(
+      db.query(
+        `INSERT INTO simulation_run (
+           company_id, job_id, created_by, idempotency_key, fiscal_year,
+           seed, iteration_count, currency_scale, status, progress_pct, disclosure,
+           base_outcome, min_outcome, p10, p50, p90, max_outcome, mean_outcome, spread_p90_p10,
+           result_checksum, request_payload
+         ) VALUES (
+           $1, $2, $3, 'k-bad-pct', 2026,
+           42, 10, 2, 'completed', 100, 'Simulated Assumption Distribution',
+           '100.000000', '90.000000', '105.000000', '100.000000', '108.000000', '110.000000', '100.000000', '3.000000',
+           $4, $5::jsonb
+         )`,
+        [s.companyA, jobA, s.userId, validChecksum, reqJson],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: short result_checksum rejected
+    await expect(
+      db.query(
+        `INSERT INTO simulation_run (
+           company_id, job_id, created_by, idempotency_key, fiscal_year,
+           seed, iteration_count, currency_scale, status, progress_pct, disclosure,
+           base_outcome, min_outcome, p10, p50, p90, max_outcome, mean_outcome, spread_p90_p10,
+           result_checksum, request_payload
+         ) VALUES (
+           $1, $2, $3, 'k-bad-hash', 2026,
+           42, 10, 2, 'completed', 100, 'Simulated Assumption Distribution',
+           '100.000000', '90.000000', '92.000000', '100.000000', '108.000000', '110.000000', '100.000000', '16.000000',
+           'short', $4::jsonb
+         )`,
+        [s.companyA, jobA, s.userId, reqJson],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: cross-tenant composite FK on job_id rejected
+    const jobBRes = await db.query<{ id: string }>(
+      `INSERT INTO job (company_id, kind, idempotency_key, status, created_by)
+       VALUES ($1, 'simulation.run', 'sim:kB', 'completed', $2)
+       RETURNING id`,
+      [s.companyB, s.userId],
+    );
+    const jobB = jobBRes.rows[0]!.id;
+    await expect(
+      db.query(
+        `INSERT INTO simulation_run (
+           company_id, job_id, created_by, idempotency_key, fiscal_year,
+           seed, iteration_count, currency_scale, status, progress_pct, disclosure,
+           base_outcome, min_outcome, p10, p50, p90, max_outcome, mean_outcome, spread_p90_p10,
+           result_checksum, request_payload
+         ) VALUES (
+           $1, $2, $3, 'k-foreign-job', 2026,
+           42, 10, 2, 'completed', 100, 'Simulated Assumption Distribution',
+           '100.000000', '90.000000', '92.000000', '100.000000', '108.000000', '110.000000', '100.000000', '16.000000',
+           $4, $5::jsonb
+         )`,
+        [s.companyA, jobB, s.userId, validChecksum, reqJson],
+      ),
+    ).rejects.toThrow();
+
+    // Positive: valid simulation_run inserts cleanly
+    await db.query(
+      `INSERT INTO simulation_run (
+         company_id, job_id, created_by, idempotency_key, fiscal_year,
+         seed, iteration_count, currency_scale, status, progress_pct, disclosure,
+         base_outcome, min_outcome, p10, p50, p90, max_outcome, mean_outcome, spread_p90_p10,
+         result_checksum, request_payload
+       ) VALUES (
+         $1, $2, $3, 'k-valid-mc', 2026,
+         42, 10, 2, 'completed', 100, 'Simulated Assumption Distribution',
+         '2400.000000', '2000.740000', '2127.860000', '2353.620000', '2690.700000', '2695.560000', '2376.140000', '562.840000',
+         $4, $5::jsonb
+       )`,
+      [s.companyA, jobA, s.userId, validChecksum, reqJson],
+    );
+
+    const saved = await db.query<{ seed: string | number; p50: string }>(
+      `SELECT seed, p50 FROM simulation_run WHERE company_id = $1`,
+      [s.companyA],
+    );
+    expect(saved.rows).toHaveLength(1);
+    expect(Number(saved.rows[0]!.seed)).toBe(42);
+    expect(saved.rows[0]!.p50).toBe('2353.620000');
+  });
+
+  it('0018 M4 Retention & Cold Archive: enforces audit_trail 7y CHECK, balanced archive CHECK, partial active unique index, and cross-tenant FK isolation', async () => {
+    const s = await seedBaseTenants(db, 'm4-archive');
+    expect(Object.keys(schemaSnapshot.tables).length).toBeGreaterThanOrEqual(53);
+
+    // Negative: audit_trail cannot configure delete_after_days
+    await expect(
+      db.query(
+        `INSERT INTO data_retention_policy (
+           company_id, data_class, active_retention_days, archive_after_days, delete_after_days, hold_legal, updated_by
+         ) VALUES ($1, 'audit_trail', 365, 2555, 3650, false, $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: audit_trail cannot archive earlier than 2555 days
+    await expect(
+      db.query(
+        `INSERT INTO data_retention_policy (
+           company_id, data_class, active_retention_days, archive_after_days, delete_after_days, hold_legal, updated_by
+         ) VALUES ($1, 'audit_trail', 365, 1800, NULL, false, $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: hold_legal = true forbids delete_after_days
+    await expect(
+      db.query(
+        `INSERT INTO data_retention_policy (
+           company_id, data_class, active_retention_days, archive_after_days, delete_after_days, hold_legal, updated_by
+         ) VALUES ($1, 'gl_actuals', 365, 730, 1460, true, $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Positive: valid audit_trail retention policy inserts cleanly
+    await db.query(
+      `INSERT INTO data_retention_policy (
+         company_id, data_class, active_retention_days, archive_after_days, delete_after_days, hold_legal, updated_by
+       ) VALUES ($1, 'audit_trail', 365, 2555, NULL, true, $2)`,
+      [s.companyA, s.userId],
+    );
+
+    const audit1 = await appendAuditLog(db, {
+      companyId: s.companyA,
+      actorId: s.userId,
+      action: 'archiving.test_archive',
+      targetTable: 'fiscal_year_archive',
+      targetId: s.companyA,
+      oldPayload: null,
+      newPayload: { fiscalYear: 2025 },
+      occurredAt: '2026-12-04T00:00:00.000Z',
+    });
+
+    const validChecksum = 'a'.repeat(64);
+
+    // Negative: unbalanced total_debit <> total_credit rejected
+    await expect(
+      db.query(
+        `INSERT INTO fiscal_year_archive (
+           company_id, fiscal_year, status, storage_tier, entry_count, row_count,
+           total_debit, total_credit, archive_checksum, reason, archived_by, archive_audit_entry_id
+         ) VALUES ($1, 2025, 'archived', 'cold_archive', 1, 2, '100.000000', '90.000000', $2, 'Unbalanced', $3, $4)`,
+        [s.companyA, validChecksum, s.userId, audit1.id],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: restored status without restored_by / restore_reason rejected
+    await expect(
+      db.query(
+        `INSERT INTO fiscal_year_archive (
+           company_id, fiscal_year, status, storage_tier, entry_count, row_count,
+           total_debit, total_credit, archive_checksum, reason, archived_by, archive_audit_entry_id
+         ) VALUES ($1, 2025, 'restored', 'warm_restored', 1, 2, '100.000000', '100.000000', $2, 'Incomplete restore', $3, $4)`,
+        [s.companyA, validChecksum, s.userId, audit1.id],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: cross-tenant membership composite FK rejected on archived_by
+    const outsiderRes = await db.query<{ id: string }>(
+      `INSERT INTO app_user (firebase_uid, email, display_name) VALUES ('uid-outsider-m4', 'outsider-m4@example.com', 'Outsider') RETURNING id`,
+    );
+    const outsiderId = outsiderRes.rows[0]!.id;
+    await expect(
+      db.query(
+        `INSERT INTO fiscal_year_archive (
+           company_id, fiscal_year, status, storage_tier, entry_count, row_count,
+           total_debit, total_credit, archive_checksum, reason, archived_by, archive_audit_entry_id
+         ) VALUES ($1, 2025, 'archived', 'cold_archive', 1, 2, '100.000000', '100.000000', $2, 'Foreign actor', $3, $4)`,
+        [s.companyA, validChecksum, outsiderId, audit1.id],
+      ),
+    ).rejects.toThrow();
+
+    // Positive: archive FY2025 -> duplicate active archive rejected -> restore -> re-archive succeeds
+    const inserted = await db.query<{ id: string }>(
+      `INSERT INTO fiscal_year_archive (
+         company_id, fiscal_year, status, storage_tier, entry_count, row_count,
+         total_debit, total_credit, archive_checksum, reason, archived_by, archive_audit_entry_id
+       ) VALUES ($1, 2025, 'archived', 'cold_archive', 2, 4, '500.000000', '500.000000', $2, 'FY25 statutory close', $3, $4)
+       RETURNING id`,
+      [s.companyA, validChecksum, s.userId, audit1.id],
+    );
+    const arcId = inserted.rows[0]!.id;
+
+    await expect(
+      db.query(
+        `INSERT INTO fiscal_year_archive (
+           company_id, fiscal_year, status, storage_tier, entry_count, row_count,
+           total_debit, total_credit, archive_checksum, reason, archived_by, archive_audit_entry_id
+         ) VALUES ($1, 2025, 'archived', 'cold_archive', 2, 4, '500.000000', '500.000000', $2, 'Duplicate active archive', $3, $4)`,
+        [s.companyA, validChecksum, s.userId, audit1.id],
+      ),
+    ).rejects.toThrow();
+
+    const auditRestore = await appendAuditLog(db, {
+      companyId: s.companyA,
+      actorId: s.userId,
+      action: 'archiving.test_restore',
+      targetTable: 'fiscal_year_archive',
+      targetId: arcId,
+      oldPayload: { status: 'archived' },
+      newPayload: { status: 'restored' },
+      occurredAt: '2026-12-04T00:05:00.000Z',
+    });
+
+    await db.query(
+      `UPDATE fiscal_year_archive
+          SET status = 'restored',
+              storage_tier = 'warm_restored',
+              restored_by = $2,
+              restored_at = '2026-12-04T00:05:00.000Z'::timestamptz,
+              restore_reason = 'Audit re-open check',
+              restore_audit_entry_id = $3
+        WHERE id = $1`,
+      [arcId, s.userId, auditRestore.id],
+    );
+
+    // Re-archiving FY2025 after restore succeeds while history row stays intact
+    await db.query(
+      `INSERT INTO fiscal_year_archive (
+         company_id, fiscal_year, status, storage_tier, entry_count, row_count,
+         total_debit, total_credit, archive_checksum, reason, archived_by, archive_audit_entry_id
+       ) VALUES ($1, 2025, 'archived', 'cold_archive', 2, 4, '500.000000', '500.000000', $2, 'Re-archived post review', $3, $4)`,
+      [s.companyA, validChecksum, s.userId, audit1.id],
+    );
+
+    const historyRows = await db.query<{ status: string }>(
+      `SELECT status FROM fiscal_year_archive WHERE company_id = $1 AND fiscal_year = 2025 ORDER BY archived_at ASC`,
+      [s.companyA],
+    );
+    expect(historyRows.rows).toHaveLength(2);
+    expect(await verifyCompanyAuditLog(db, s.companyA)).toMatchObject({ valid: true });
+  });
 });

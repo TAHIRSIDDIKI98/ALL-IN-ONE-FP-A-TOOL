@@ -227,14 +227,50 @@ import type {
   LineageUpstreamBatch,
   StatementLineLineageGraph,
 } from '../../shared/lineage.js';
-import type {
-  SpreadsheetMode,
-  SpreadsheetCellRef,
-  SpreadsheetPullRequest,
-  SpreadsheetPullResponse,
-  SpreadsheetPushRequest,
-  SpreadsheetPushResponse,
+import {
+  SpreadsheetPullResponseSchema,
+  SpreadsheetPushResponseSchema,
+  type SpreadsheetCellEdit,
+  type SpreadsheetCellRow,
+  type SpreadsheetPullResponse,
+  type SpreadsheetPushRequest,
+  type SpreadsheetPushResponse,
+  type SpreadsheetSource,
 } from '../../shared/spreadsheets.js';
+import {
+  PersistedSimulationRunSchema,
+  SimulationListResponseSchema,
+  type AssumptionParameter,
+  type AssumptionRangeInput,
+  type DistributionKind,
+  type HistogramBucket,
+  type MonteCarloRunRequest,
+  type MonteCarloSimulationResult,
+  type PersistedSimulationRun,
+  type SimulationListResponse,
+  type SimulationPercentiles,
+  type SimulationStatus,
+  type TornadoSensitivityRow,
+} from '../../shared/montecarlo.js';
+import {
+  PagedTrialBalanceReportSchema,
+  type PagedTrialBalanceReport,
+} from '../../shared/reports.js';
+import {
+  ArchivingMutationResponseSchema,
+  ArchivingOverviewResponseSchema,
+  RetentionPolicyRecordSchema,
+  type ArchiveFiscalYearRequest,
+  type ArchivingMutationResponse,
+  type ArchivingOverviewResponse,
+  type FiscalYearArchiveRecord,
+  type FiscalYearSummaryStatus,
+  type MultiYearFiscalSummaryRow,
+  type RestoreFiscalYearRequest,
+  type RetentionDataClass,
+  type RetentionPolicyInput,
+  type RetentionPolicyRecord,
+} from '../../shared/archiving.js';
 export type {
   BoardPackExportFormat,
   ConsolidationEntitySummary,
@@ -248,12 +284,12 @@ export type {
   LineageNode,
   LineageUpstreamBatch,
   StatementLineLineageGraph,
-  SpreadsheetMode,
-  SpreadsheetCellRef,
-  SpreadsheetPullRequest,
+  SpreadsheetCellEdit,
+  SpreadsheetCellRow,
   SpreadsheetPullResponse,
   SpreadsheetPushRequest,
   SpreadsheetPushResponse,
+  SpreadsheetSource,
   EntityOwnershipSummary,
   FxRateSummary,
   IntercompanyRuleSummary,
@@ -425,7 +461,11 @@ export interface ApiClient {
   getCompanyWorkspace(companyId: string): Promise<CompanyWorkspace>;
   getStatements(
     companyId: string,
-    query: { readonly period: string; readonly fiscalYear?: number | null },
+    query: {
+      readonly period: string;
+      readonly fiscalYear?: number | null;
+      readonly includeArchived?: boolean;
+    },
   ): Promise<FinancialStatementsPayload>;
   previewImport(companyId: string, request: ImportPreviewRequest): Promise<ImportPreviewPayload>;
   getChart(companyId: string): Promise<ChartOfAccountsPayload>;
@@ -469,12 +509,31 @@ export interface ApiClient {
   commitImport(companyId: string, request: ImportCommitRequest): Promise<ImportCommitPayload>;
   getTrialBalance(
     companyId: string,
-    query?: { readonly period?: string | null },
+    query?: {
+      readonly period?: string | null;
+      readonly fiscalYear?: number | null;
+      readonly includeArchived?: boolean;
+    },
   ): Promise<TrialBalancePayload>;
+  getPagedTrialBalance(
+    companyId: string,
+    query?: {
+      readonly offset?: number;
+      readonly limit?: number;
+      readonly search?: string;
+      readonly period?: string | null;
+      readonly fiscalYear?: number | null;
+      readonly includeArchived?: boolean;
+    },
+  ): Promise<PagedTrialBalanceReport>;
   getAccountDrilldown(
     companyId: string,
     accountCode: string,
-    query?: { readonly period?: string | null },
+    query?: {
+      readonly period?: string | null;
+      readonly fiscalYear?: number | null;
+      readonly includeArchived?: boolean;
+    },
   ): Promise<AccountDrilldownPayload>;
   getStatementLineLineage(
     companyId: string,
@@ -745,20 +804,72 @@ export interface ApiClient {
     planId: string,
     request: ApproveLrpRequest,
   ): Promise<LrpStoredPlanSummary>;
-  pullSpreadsheet(
+  pullExcelWorkbook(
     companyId: string,
-    mode: SpreadsheetMode,
-    request: SpreadsheetPullRequest,
+    query?: { readonly year?: number | null; readonly scenario?: string | null },
   ): Promise<SpreadsheetPullResponse>;
-  pushSpreadsheet(
+  pullSheetsWorkbook(
     companyId: string,
-    mode: SpreadsheetMode,
+    query?: { readonly year?: number | null; readonly scenario?: string | null },
+  ): Promise<SpreadsheetPullResponse>;
+  pushExcelWorkbook(
+    companyId: string,
     request: SpreadsheetPushRequest,
-    headers?: { readonly [key: string]: string },
+    idempotencyKey?: string,
   ): Promise<SpreadsheetPushResponse>;
+  pushSheetsWorkbook(
+    companyId: string,
+    request: SpreadsheetPushRequest,
+    idempotencyKey?: string,
+  ): Promise<SpreadsheetPushResponse>;
+  runMonteCarloSimulation(
+    companyId: string,
+    idempotencyKey: string,
+    request: MonteCarloRunRequest,
+  ): Promise<PersistedSimulationRun>;
+  listMonteCarloRuns(
+    companyId: string,
+    query?: { readonly limit?: number | null },
+  ): Promise<SimulationListResponse>;
+  getMonteCarloRun(companyId: string, runId: string): Promise<PersistedSimulationRun>;
+  getArchivingOverview(companyId: string): Promise<ArchivingOverviewResponse>;
+  upsertRetentionPolicy(
+    companyId: string,
+    request: RetentionPolicyInput,
+  ): Promise<RetentionPolicyRecord>;
+  archiveFiscalYear(
+    companyId: string,
+    request: ArchiveFiscalYearRequest,
+  ): Promise<ArchivingMutationResponse>;
+  restoreFiscalYear(
+    companyId: string,
+    request: RestoreFiscalYearRequest,
+  ): Promise<ArchivingMutationResponse>;
 }
 
 export type {
+  ArchiveFiscalYearRequest,
+  ArchivingMutationResponse,
+  ArchivingOverviewResponse,
+  FiscalYearArchiveRecord,
+  FiscalYearSummaryStatus,
+  MultiYearFiscalSummaryRow,
+  PagedTrialBalanceReport,
+  RestoreFiscalYearRequest,
+  RetentionDataClass,
+  RetentionPolicyInput,
+  RetentionPolicyRecord,
+  AssumptionParameter,
+  AssumptionRangeInput,
+  DistributionKind,
+  HistogramBucket,
+  MonteCarloRunRequest,
+  MonteCarloSimulationResult,
+  PersistedSimulationRun,
+  SimulationListResponse,
+  SimulationPercentiles,
+  SimulationStatus,
+  TornadoSensitivityRow,
   AllocationMethod,
   ApproveLrpRequest,
   CommissionTierInput,
@@ -827,9 +938,15 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     path: string,
     body?: unknown,
     requireAuth = true,
+    extraHeaders?: Readonly<Record<string, string>>,
   ): Promise<T> {
     const headers: Record<string, string> = { accept: 'application/json' };
     if (body !== undefined) headers['content-type'] = 'application/json';
+    if (extraHeaders !== undefined) {
+      for (const [k, v] of Object.entries(extraHeaders)) {
+        headers[k] = v;
+      }
+    }
     if (requireAuth) {
       const token = options.getToken();
       if (token === null || token.length === 0) {
@@ -883,6 +1000,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       const params = new URLSearchParams({ period: query.period });
       if (query.fiscalYear !== undefined && query.fiscalYear !== null) {
         params.set('year', String(query.fiscalYear));
+      }
+      if (query.includeArchived === true) {
+        params.set('includeArchived', 'true');
       }
       return request<FinancialStatementsPayload>(
         'GET',
@@ -1001,15 +1121,51 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     getTrialBalance: (companyId, query) => {
       const params = new URLSearchParams();
       if (query?.period !== undefined && query.period !== null) params.set('period', query.period);
+      if (query?.fiscalYear !== undefined && query.fiscalYear !== null) {
+        params.set('year', String(query.fiscalYear));
+      }
+      if (query?.includeArchived === true) {
+        params.set('includeArchived', 'true');
+      }
       const suffix = params.toString();
       return request<TrialBalancePayload>(
         'GET',
         `/api/companies/${encodeURIComponent(companyId)}/trial-balance${suffix.length > 0 ? `?${suffix}` : ''}`,
       );
     },
+    getPagedTrialBalance: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.offset !== undefined) params.set('offset', String(query.offset));
+      if (query?.limit !== undefined) params.set('limit', String(query.limit));
+      if (query?.search !== undefined && query.search.trim().length > 0) {
+        params.set('search', query.search.trim());
+      }
+      if (query?.period !== undefined && query.period !== null && query.period.length > 0) {
+        params.set('period', query.period);
+      }
+      if (query?.fiscalYear !== undefined && query.fiscalYear !== null) {
+        params.set('year', String(query.fiscalYear));
+      }
+      if (query?.includeArchived === true) {
+        params.set('includeArchived', 'true');
+      }
+      const suffix = params.toString();
+      return PagedTrialBalanceReportSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/trial-balance/paged${suffix.length > 0 ? `?${suffix}` : ''}`,
+        ),
+      );
+    },
     getAccountDrilldown: (companyId, accountCode, query) => {
       const params = new URLSearchParams();
       if (query?.period !== undefined && query.period !== null) params.set('period', query.period);
+      if (query?.fiscalYear !== undefined && query.fiscalYear !== null) {
+        params.set('year', String(query.fiscalYear));
+      }
+      if (query?.includeArchived === true) {
+        params.set('includeArchived', 'true');
+      }
       const suffix = params.toString();
       return request<AccountDrilldownPayload>(
         'GET',
@@ -1581,52 +1737,125 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
           body,
         ),
       ),
-    pullSpreadsheet: (companyId, mode, reqBody) =>
-      request<SpreadsheetPullResponse>(
-        'POST',
-        `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/${mode}/pull`,
-        reqBody,
-      ),
-    pushSpreadsheet: (companyId, mode, reqBody, customHeaders) => {
-      const token = options.getToken();
-      if (token === null || token.length === 0) {
-        throw new ApiClientError({
-          code: 'SESSION_REQUIRED',
-          userMessage: 'Sign in before pushing spreadsheet edits.',
-          httpStatus: 401,
-          details: {},
-        });
+    pullExcelWorkbook: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.year !== undefined && query.year !== null) params.set('year', String(query.year));
+      if (query?.scenario !== undefined && query.scenario !== null && query.scenario.trim().length > 0) {
+        params.set('scenario', query.scenario.trim());
       }
-      return (async () => {
-        const fetchHeaders: Record<string, string> = {
-          accept: 'application/json',
-          'content-type': 'application/json',
-          authorization: `Bearer ${token}`,
-          ...(customHeaders ?? {}),
-        };
-        const response = await (options.fetchImpl ?? globalThis.fetch.bind(globalThis))(
-          `${options.baseUrl ?? ''}/api/companies/${encodeURIComponent(companyId)}/spreadsheets/${mode}/push`,
-          {
-            method: 'POST',
-            headers: fetchHeaders,
-            body: JSON.stringify(reqBody),
-          },
-        );
-        const text = await response.text();
-        let parsed: unknown = null;
-        if (text.length > 0) {
-          try {
-            parsed = JSON.parse(text);
-          } catch {
-            parsed = null;
-          }
-        }
-        if (!response.ok) {
-          throw toApiError(response.status, parsed);
-        }
-        return parsed as SpreadsheetPushResponse;
-      })();
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return SpreadsheetPullResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/excel/pull${suffix}`,
+        ),
+      );
     },
+    pullSheetsWorkbook: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.year !== undefined && query.year !== null) params.set('year', String(query.year));
+      if (query?.scenario !== undefined && query.scenario !== null && query.scenario.trim().length > 0) {
+        params.set('scenario', query.scenario.trim());
+      }
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return SpreadsheetPullResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/sheets/pull${suffix}`,
+        ),
+      );
+    },
+    pushExcelWorkbook: async (companyId, body, idempotencyKey) => {
+      const headers =
+        idempotencyKey !== undefined && idempotencyKey.length > 0
+          ? { 'Idempotency-Key': idempotencyKey }
+          : undefined;
+      return SpreadsheetPushResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/excel/push`,
+          body,
+          true,
+          headers,
+        ),
+      );
+    },
+    pushSheetsWorkbook: async (companyId, body, idempotencyKey) => {
+      const headers =
+        idempotencyKey !== undefined && idempotencyKey.length > 0
+          ? { 'Idempotency-Key': idempotencyKey }
+          : undefined;
+      return SpreadsheetPushResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/sheets/push`,
+          body,
+          true,
+          headers,
+        ),
+      );
+    },
+    runMonteCarloSimulation: async (companyId, idempotencyKey, body) =>
+      PersistedSimulationRunSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/simulations/run`,
+          body,
+          true,
+          { 'Idempotency-Key': idempotencyKey },
+        ),
+      ),
+    listMonteCarloRuns: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.limit !== undefined && query.limit !== null) {
+        params.set('limit', String(query.limit));
+      }
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return SimulationListResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/simulations${suffix}`,
+        ),
+      );
+    },
+    getMonteCarloRun: async (companyId, runId) =>
+      PersistedSimulationRunSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/simulations/${encodeURIComponent(runId)}`,
+        ),
+      ),
+    getArchivingOverview: async (companyId) =>
+      ArchivingOverviewResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/archiving`,
+        ),
+      ),
+    upsertRetentionPolicy: async (companyId, body) =>
+      RetentionPolicyRecordSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/archiving/policies`,
+          body,
+        ),
+      ),
+    archiveFiscalYear: async (companyId, body) =>
+      ArchivingMutationResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/archiving/archive`,
+          body,
+        ),
+      ),
+    restoreFiscalYear: async (companyId, body) =>
+      ArchivingMutationResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/archiving/restore`,
+          body,
+        ),
+      ),
   };
 }
 
