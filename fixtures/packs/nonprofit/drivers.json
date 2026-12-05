@@ -1,0 +1,7 @@
+{
+  "drivers": [
+    { "key": "donor_count", "name": "Active Donor Count", "type": "volume", "unit": "donors", "bounds": { "low": "0", "high": "1000000" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "avg_gift", "name": "Average Gift Size", "type": "rate", "unit": "money", "bounds": { "low": "0", "high": "100000" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "program_ratio_target", "name": "Program Expense Target %", "type": "ratio", "unit": "%", "bounds": { "low": "0", "high": "100" }, "default_method": "manual", "links": ["cogs"] }
+  ]
+}

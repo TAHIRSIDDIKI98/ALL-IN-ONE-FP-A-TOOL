@@ -1,0 +1,7 @@
+{
+  "drivers": [
+    { "key": "gmv", "name": "Gross Merchandise Value", "type": "volume_x_rate", "unit": "currency", "bounds": { "low": "0", "high": "10000000000" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "aov", "name": "Average Order Value", "type": "manual", "unit": "currency", "bounds": { "low": "0", "high": "10000" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "cac", "name": "Customer Acquisition Cost", "type": "manual", "unit": "currency", "bounds": { "low": "0", "high": "1000" }, "default_method": "manual", "links": ["opex"] }
+  ]
+}

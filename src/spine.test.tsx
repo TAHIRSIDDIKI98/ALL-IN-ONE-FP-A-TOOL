@@ -26,6 +26,7 @@ import type {
 import { ConnectorsPanel } from './components/ConnectorsPanel.js';
 import { HelpGuidanceDrawer } from './components/HelpGuidanceDrawer.js';
 import { OnboardingPipelinePanel } from './components/OnboardingPipelinePanel.js';
+import { DistributionsDrawer } from './components/DistributionsDrawer.js';
 import CoaMapperPage, { CoaMappingEditor, IndustryPackCatalogPanel } from './pages/CoaMapperPage.js';
 import ImportWizardPage, { ImportWizardContent } from './pages/ImportWizardPage.js';
 import ModelGridPage, { ActualsGrid } from './pages/ModelGridPage.js';
@@ -295,6 +296,7 @@ describe('7-Screen Spine Inventory, Landmarks & Five-State Honesty (U1–U3, §9
         partial: true,
         onPeriodChange: () => {},
         onExport: () => {},
+        onOpenDistributions: () => {},
       }),
     );
 
@@ -384,13 +386,16 @@ describe('7-Screen Spine Inventory, Landmarks & Five-State Honesty (U1–U3, §9
       }),
     );
 
-    expect(populatedHtml).toContain('Data-only industry pack templates (M2)');
+    expect(populatedHtml).toContain('Data-only industry pack templates (1 verified)');
     expect(populatedHtml).toContain('SaaS / Tech');
     expect(populatedHtml).toContain('DATA-ONLY');
     expect(populatedHtml).toContain('Apply SaaS / Tech chart');
     expect(populatedHtml).toContain('Applied saas v2.1.1: 7 created, 0 updated.');
     expect(populatedHtml).toContain('pl.revenue.product');
     expect(populatedHtml).toContain('Net Revenue Retention %');
+    expect(populatedHtml).toContain('Search industry packs');
+    expect(populatedHtml).toContain('Filter by calendar');
+    expect(populatedHtml).toContain('Showing 1 of 1 verified packs');
 
     const emptyHtml = renderToStaticMarkup(
       createElement(IndustryPackCatalogPanel, {
@@ -989,6 +994,25 @@ describe('7-Screen Spine Inventory, Landmarks & Five-State Honesty (U1–U3, §9
     expect(html).toContain('Archive FY2026');
     expect(html).toContain('Multi-year summary: 1.9ms');
     expect(html).not.toContain('<h1>');
+    expect(html).not.toContain('rounded-full');
+  });
+
+  it('renders DistributionsDrawer correctly without prohibited rounded-full pills', () => {
+    const mockClient = {
+      listReportSchedules: async () => [],
+      listAlertRules: async () => [],
+    } as unknown as any; // mock client for static render test
+
+    const html = renderToStaticMarkup(
+      createElement(DistributionsDrawer, {
+        companyId: '00000000-0000-4000-8000-000000000001',
+        client: mockClient,
+        onClose: () => {},
+      }),
+    );
+    expect(html).toContain('Distributions &amp; Alerts');
+    expect(html).toContain('Report Schedules');
+    expect(html).toContain('Threshold Alerts');
     expect(html).not.toContain('rounded-full');
   });
 });

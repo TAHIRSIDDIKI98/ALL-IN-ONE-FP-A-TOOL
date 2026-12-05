@@ -1,0 +1,40 @@
+{
+  "kpis": [
+    {
+      "key": "bed_occupancy",
+      "name": "Occupancy Rate %",
+      "unit": "pct",
+      "formula": "occupancy_rate * 100",
+      "target": { "value": 85, "direction": "gte" },
+      "definition": "Bed occupancy percentage across facilities.",
+      "bands": { "good": 80, "watch": 70 }
+    },
+    {
+      "key": "rev_per_patient",
+      "name": "RevPPD",
+      "unit": "currency",
+      "formula": "revenue / patient_days",
+      "target": { "value": 1500, "direction": "gte" },
+      "definition": "Average revenue per patient day.",
+      "bands": { "good": 1400, "watch": 1200 }
+    },
+    {
+      "key": "operating_margin",
+      "name": "Operating Margin %",
+      "unit": "pct",
+      "formula": "ebitda / revenue * 100",
+      "target": { "value": 15, "direction": "gte" },
+      "definition": "Operating margin percentage.",
+      "bands": { "good": 12, "watch": 8 }
+    },
+    {
+      "key": "labor_ratio",
+      "name": "Labor Cost Ratio %",
+      "unit": "pct",
+      "formula": "opex / revenue * 100",
+      "target": { "value": 50, "direction": "lte" },
+      "definition": "Labor costs as percentage of revenue.",
+      "bands": { "good": 55, "watch": 65 }
+    }
+  ]
+}

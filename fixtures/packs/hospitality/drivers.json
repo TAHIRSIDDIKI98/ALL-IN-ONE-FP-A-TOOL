@@ -1,0 +1,7 @@
+{
+  "drivers": [
+    { "key": "available_rooms", "name": "Available Room Nights", "type": "volume", "unit": "rooms", "bounds": { "low": "0", "high": "1000000" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "adr", "name": "Average Daily Rate", "type": "rate", "unit": "money", "bounds": { "low": "0", "high": "5000" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "occupancy", "name": "Occupancy Rate %", "type": "ratio", "unit": "%", "bounds": { "low": "0", "high": "100" }, "default_method": "manual", "links": ["revenue"] }
+  ]
+}

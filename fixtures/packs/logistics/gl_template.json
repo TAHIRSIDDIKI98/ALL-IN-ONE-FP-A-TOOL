@@ -1,0 +1,4 @@
+{
+  "columns": { "period": "YYYY-MM", "account_code": "code", "amount": "signed", "business_unit": "bu", "currency": "ISO" },
+  "note": "Map source dump."
+}

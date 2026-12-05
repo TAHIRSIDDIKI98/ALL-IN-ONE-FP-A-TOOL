@@ -311,6 +311,38 @@ export function IndustryPackCatalogPanel(props: {
   readonly onApply: (key: IndustryPackKey) => void;
 }): ReactElement {
   const { packs, selectedKey, appliedResult, onSelect, onApply } = props;
+  const [searchQuery, setSearchQuery] = useState('');
+  const [calendarFilter, setCalendarFilter] = useState('all');
+  const [previewedKeys, setPreviewedKeys] = useState<ReadonlySet<string>>(new Set());
+
+  const filteredPacks = packs.filter((pack) => {
+    const q = searchQuery.toLowerCase().trim();
+    const matchSearch =
+      q.length === 0 ||
+      pack.name.toLowerCase().includes(q) ||
+      pack.key.toLowerCase().includes(q) ||
+      pack.description.toLowerCase().includes(q);
+    const matchCalendar = calendarFilter === 'all' || pack.defaultCalendar === calendarFilter;
+    return matchSearch && matchCalendar;
+  });
+
+  const togglePreview = (key: string): void => {
+    setPreviewedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
+  const clearFilters = (): void => {
+    setSearchQuery('');
+    setCalendarFilter('all');
+  };
+
   const activePack = packs.find((p) => p.key === selectedKey) ?? packs[0] ?? null;
 
   return (
@@ -318,7 +350,7 @@ export function IndustryPackCatalogPanel(props: {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold text-slate-900">
-            Data-only industry pack templates (M2)
+            Data-only industry pack templates ({packs.length} verified)
           </h2>
           <p className="text-xs text-slate-600">
             Schema-validated metadata bundles (CoA, KPI benchmarks, driver templates). Zero executable scripts.
@@ -335,13 +367,55 @@ export function IndustryPackCatalogPanel(props: {
         ) : null}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="text"
+          aria-label="Search industry packs"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search packs by name, key or description..."
+          className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 w-full sm:w-64"
+        />
+        <select
+          aria-label="Filter by calendar"
+          value={calendarFilter}
+          onChange={(e) => setCalendarFilter(e.target.value)}
+          className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700"
+        >
+          <option value="all">All calendars</option>
+          <option value="12month">12month</option>
+          <option value="445">445</option>
+          <option value="454">454</option>
+          <option value="544">544</option>
+          <option value="3334">3334</option>
+        </select>
+        <p className="text-xs text-slate-600">
+          Showing {filteredPacks.length} of {packs.length} verified packs
+        </p>
+      </div>
+
       {packs.length === 0 ? (
         <p className="text-xs text-slate-600">No verified industry packs were loaded for this workspace.</p>
+      ) : filteredPacks.length === 0 ? (
+        <div className="rounded border border-slate-200 bg-white p-6 text-center space-y-2">
+          <p className="text-sm font-medium text-slate-800">No packs match your filter</p>
+          <p className="text-xs text-slate-500">Try adjusting your search query or calendar filter.</p>
+          <div>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+            >
+              Clear filters
+            </button>
+          </div>
+        </div>
       ) : (
         <>
           <div className="grid gap-3 md:grid-cols-3">
-            {packs.map((pack) => {
+            {filteredPacks.map((pack) => {
               const selected = activePack?.key === pack.key;
+              const isPreviewed = previewedKeys.has(pack.key);
               return (
                 <div
                   key={pack.key}
@@ -376,12 +450,55 @@ export function IndustryPackCatalogPanel(props: {
                     </button>
                     <button
                       type="button"
+                      onClick={() => togglePreview(pack.key)}
+                      className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      {isPreviewed ? 'Hide preview' : 'Preview template'}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => onApply(pack.key)}
                       className="rounded bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-800"
                     >
                       Apply {pack.name} chart
                     </button>
                   </div>
+
+                  {isPreviewed && (
+                    <div className="rounded border border-slate-200 bg-slate-50 p-2 space-y-2 mt-2 text-xs">
+                      <p className="font-semibold text-slate-800">Compiled Template Preview</p>
+                      <div>
+                        <p className="font-medium text-slate-700 mb-1">Accounts ({pack.accounts.length}):</p>
+                        <div className="max-h-32 overflow-y-auto space-y-0.5 font-mono text-[11px]">
+                          {pack.accounts.map((a) => (
+                            <div key={a.code} className="text-slate-600">
+                              {a.code} — {a.name} ({a.statementLineKey})
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="font-medium text-slate-700 mb-1">Drivers ({pack.drivers.length}):</p>
+                        <div className="space-y-0.5 text-[11px]">
+                          {pack.drivers.map((d) => (
+                            <div key={d.key} className="text-slate-600">
+                              {d.name} ({d.unit}) · low-high <span className="tabular-nums">{d.low}–{d.high}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="font-medium text-slate-700 mb-1">KPIs ({pack.kpis.length}):</p>
+                        <div className="space-y-0.5 text-[11px]">
+                          {pack.kpis.map((k) => (
+                            <div key={k.key} className="text-slate-600">
+                              {k.name} · target <span className="font-mono">{k.targetValue}</span> · <span className="font-mono">{k.formula}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -390,7 +507,7 @@ export function IndustryPackCatalogPanel(props: {
           {activePack !== null ? (
             <div className="rounded border border-slate-200 bg-white p-3 space-y-2">
               <p className="text-xs font-semibold text-slate-900">
-                {activePack.name} preview ({activePack.accounts.length} compiled chart accounts &amp;{' '}
+                {activePack.name} inspector ({activePack.accounts.length} compiled chart accounts &amp;{' '}
                 {activePack.kpis.length} KPIs)
               </p>
               <div className="grid gap-3 md:grid-cols-2">

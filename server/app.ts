@@ -50,6 +50,9 @@ import { importChart, listChartAccounts } from './db/repositories/chart.js';
 import { commitCoaMappings, getCoaMappingReport } from './db/repositories/coaMapping.js';
 import { getBudget, importBudget } from './db/repositories/budget.js';
 import { getBvaReport } from './db/repositories/bva.js';
+import { getSsoConfig, upsertSsoConfig } from './db/repositories/sso.js';
+import { UpsertSsoConfigRequestSchema, VerifySsoAssertionRequestSchema } from '../shared/sso.js';
+import { validateSsoConfigInput, verifySyntheticSsoAssertion } from '../core/auth/sso.js';
 import { BvaReportSchema } from '../shared/bva.js';
 import {
   CoaMappingCommitRequestSchema,
@@ -121,6 +124,33 @@ import {
   restoreFiscalYear,
   upsertRetentionPolicy,
 } from './db/repositories/archiving.js';
+import {
+  CreateReportScheduleRequestSchema,
+  ReportScheduleRecordSchema,
+  CreateAlertRuleRequestSchema,
+  AlertRuleRecordSchema,
+  EvaluateAlertsRequestSchema,
+} from '../shared/distributions.js';
+import {
+  DimensionAccessPolicySchema,
+  CreateDimensionPolicyRequestSchema,
+} from '../shared/dimRbac.js';
+import {
+  listReportSchedules,
+  createReportSchedule,
+  updateScheduleStatus,
+  dispatchSchedule,
+  listAlertRules,
+  createAlertRule,
+  updateAlertRuleStatus,
+  evaluateCompanyAlerts,
+} from './db/repositories/distributions.js';
+import {
+  listDimensionPolicies,
+  listDimensionPoliciesForUser,
+  createDimensionPolicy,
+  deleteDimensionPolicy,
+} from './db/repositories/dimRbac.js';
 import {
   AddCompanyMemberRequestSchema,
   ApprovalTaskSummarySchema,
@@ -3316,7 +3346,346 @@ export function createSpineApp(context: SpineContext) {
     },
   );
 
+  app.get(
+    '/api/companies/:companyId/distributions/schedules',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const schedules = await listReportSchedules(db, companyId);
+        res.status(200).json(z.array(ReportScheduleRecordSchema).parse(schedules));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/distributions/schedules',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(CreateReportScheduleRequestSchema, req.body);
+        const created = await db.transaction((tx) =>
+          createReportSchedule(tx, companyId, userId, body, new Date().toISOString()),
+        );
+        res.status(201).json(ReportScheduleRecordSchema.parse(created));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.patch(
+    '/api/companies/:companyId/distributions/schedules/:scheduleId/status',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const scheduleId = readEntityUuidParam(req.params['scheduleId'], 'scheduleId');
+        const statusSchema = z.object({ status: z.enum(['active', 'paused']) });
+        const body = parseBody(statusSchema, req.body);
+        const updated = await db.transaction((tx) =>
+          updateScheduleStatus(tx, companyId, userId, scheduleId, body.status, new Date().toISOString()),
+        );
+        res.status(200).json(ReportScheduleRecordSchema.parse(updated));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/distributions/schedules/:scheduleId/dispatch',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const scheduleId = readEntityUuidParam(req.params['scheduleId'], 'scheduleId');
+        const idempotencyKey = req.header('Idempotency-Key') ?? '';
+        const result = await db.transaction((tx) =>
+          dispatchSchedule(tx, companyId, userId, scheduleId, idempotencyKey, new Date().toISOString()),
+        );
+        res.status(200).json({
+          schedule: ReportScheduleRecordSchema.parse(result.schedule),
+          dispatched: result.dispatched,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/distributions/alerts',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const rules = await listAlertRules(db, companyId);
+        res.status(200).json(z.array(AlertRuleRecordSchema).parse(rules));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/distributions/alerts',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(CreateAlertRuleRequestSchema, req.body);
+        const created = await db.transaction((tx) =>
+          createAlertRule(tx, companyId, userId, body, new Date().toISOString()),
+        );
+        res.status(201).json(AlertRuleRecordSchema.parse(created));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.patch(
+    '/api/companies/:companyId/distributions/alerts/:ruleId/status',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const ruleId = readEntityUuidParam(req.params['ruleId'], 'ruleId');
+        const statusSchema = z.object({ status: z.enum(['active', 'paused']) });
+        const body = parseBody(statusSchema, req.body);
+        const updated = await db.transaction((tx) =>
+          updateAlertRuleStatus(tx, companyId, userId, ruleId, body.status, new Date().toISOString()),
+        );
+        res.status(200).json(AlertRuleRecordSchema.parse(updated));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/distributions/alerts/evaluate',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(EvaluateAlertsRequestSchema, req.body);
+        const result = await db.transaction((tx) =>
+          evaluateCompanyAlerts(tx, companyId, userId, body, new Date().toISOString()),
+        );
+        res.status(200).json(result);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/dimension-policies',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: 'owner' | 'editor' | 'reviewer' | 'viewer' }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        const policies =
+          role === 'owner'
+            ? await listDimensionPolicies(db, companyId)
+            : await listDimensionPoliciesForUser(db, companyId, userId);
+        res.status(200).json(z.array(DimensionAccessPolicySchema).parse(policies));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/dimension-policies',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: 'owner' | 'editor' | 'reviewer' | 'viewer' }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can manage dimension access policies.' });
+        }
+        const body = parseBody(CreateDimensionPolicyRequestSchema, req.body);
+        const created = await db.transaction(async (tx) => {
+          return createDimensionPolicy(tx, {
+            companyId,
+            userId: body.userId,
+            dimensionKind: body.dimensionKind,
+            dimensionCode: body.dimensionCode,
+            effect: body.effect,
+            createdBy: userId,
+            occurredAt: new Date().toISOString(),
+          });
+        });
+        res.status(201).json(DimensionAccessPolicySchema.parse(created));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.delete(
+    '/api/companies/:companyId/dimension-policies/:policyId',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: 'owner' | 'editor' | 'reviewer' | 'viewer' }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can manage dimension access policies.' });
+        }
+        const policyId = readEntityUuidParam(req.params['policyId'], 'policyId');
+        const success = await db.transaction(async (tx) => {
+          return deleteDimensionPolicy(tx, companyId, policyId, userId, new Date().toISOString());
+        });
+        if (!success) {
+          throw new AppError('NOT_FOUND', { userMessage: 'Dimension access policy not found.' });
+        }
+        res.status(200).json({ success: true });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Get SSO configuration for company
+  app.get(
+    '/api/companies/:companyId/sso',
+    createSessionMiddleware(tokenVerifier),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const companyId = readEntityUuidParam(req.params['companyId'], 'companyId');
+        const { userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        if (memRes.rows.length === 0) {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'You are not a member of this company.' });
+        }
+        const config = await getSsoConfig(db, companyId);
+        if (!config) {
+          res.status(200).json(null);
+          return;
+        }
+        res.status(200).json(config);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Upsert SSO configuration (owner only)
+  app.put(
+    '/api/companies/:companyId/sso',
+    createSessionMiddleware(tokenVerifier),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const companyId = readEntityUuidParam(req.params['companyId'], 'companyId');
+        const { userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can configure Enterprise SSO.' });
+        }
+
+        const parsed = UpsertSsoConfigRequestSchema.parse(req.body);
+        const validation = validateSsoConfigInput(parsed);
+        if (!validation.valid) {
+          throw new AppError('VALIDATION_FAILED', { userMessage: validation.error ?? 'Invalid SSO configuration.' });
+        }
+
+        const updated = await db.transaction(async (tx) => {
+          const resConfig = await upsertSsoConfig(tx, companyId, userId, parsed);
+          await appendAuditLog(tx, {
+            companyId,
+            actorId: userId,
+            action: 'sso.config_upsert',
+            entityType: 'sso_provider_config',
+            entityId: resConfig.id,
+            metadata: { protocol: parsed.protocol, issuerUrl: parsed.issuerUrl, enforced: parsed.enforced },
+          });
+          return resConfig;
+        });
+
+        res.status(200).json(updated);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Verify SSO assertion
+  app.post(
+    '/api/auth/sso/verify',
+    createSessionMiddleware(tokenVerifier),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const parsed = VerifySsoAssertionRequestSchema.parse(req.body);
+        const { userId } = await requireCompanyActor(req);
+
+        const config = await getSsoConfig(db, parsed.companyId);
+        if (!config) {
+          throw new AppError('NOT_FOUND', { userMessage: 'Enterprise SSO is not configured for this company.' });
+        }
+
+        const verification = verifySyntheticSsoAssertion(config, parsed.assertion);
+        if (!verification.success) {
+          const httpStatus = verification.errorCode === 'SSO_SIGNATURE_INVALID' ? 401 : 403;
+          throw new AppError(verification.errorCode ?? 'UNAUTHORIZED', {
+            httpStatus,
+            userMessage: verification.message ?? 'SSO authentication failed.',
+          });
+        }
+
+        await db.transaction(async (tx) => {
+          await appendAuditLog(tx, {
+            companyId: parsed.companyId,
+            actorId: userId,
+            action: 'sso.login_verified',
+            entityType: 'sso_provider_config',
+            entityId: config.id,
+            metadata: { email: parsed.assertion.email, issuer: parsed.assertion.issuer },
+          });
+        });
+
+        res.status(200).json({ success: true, verifiedEmail: parsed.assertion.email });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
   app.use('/api', (_req: Request, _res: Response, next: NextFunction) => {
+
     next(new AppError('NOT_FOUND'));
   });
 

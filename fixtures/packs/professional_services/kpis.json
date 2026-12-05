@@ -1,0 +1,8 @@
+{
+  "kpis": [
+    { "key": "utilization_pct", "name": "Utilization %", "unit": "pct", "formula": "utilization_rate * 100", "target": { "value": 75, "direction": "gte" }, "definition": "Billable utilization rate.", "bands": { "good": 70, "watch": 60 } },
+    { "key": "revenue_per_fte", "name": "Revenue Per FTE", "unit": "currency", "formula": "revenue / headcount", "target": { "value": 200000, "direction": "gte" }, "definition": "Annualized revenue per full-time employee.", "bands": { "good": 180000, "watch": 140000 } },
+    { "key": "gross_margin", "name": "Gross Margin %", "unit": "pct", "formula": "gross_profit / revenue * 100", "target": { "value": 65, "direction": "gte" }, "definition": "Gross margin percentage.", "bands": { "good": 60, "watch": 50 } },
+    { "key": "ebitda_margin", "name": "EBITDA Margin %", "unit": "pct", "formula": "ebitda / revenue * 100", "target": { "value": 20, "direction": "gte" }, "definition": "EBITDA margin.", "bands": { "good": 15, "watch": 8 } }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "kpis": [
+    { "key": "repeat_rate", "name": "Repeat Customer Rate %", "unit": "pct", "formula": "repeat_customers / total_customers * 100", "target": { "value": 30, "direction": "gte" }, "definition": "Percentage of repeat buyers.", "bands": { "good": 35, "watch": 20 } },
+    { "key": "roas", "name": "ROAS", "unit": "x", "formula": "revenue / opex", "target": { "value": 3.5, "direction": "gte" }, "definition": "Return on ad spend.", "bands": { "good": 4, "watch": 2.5 } },
+    { "key": "gross_margin", "name": "Gross Margin %", "unit": "pct", "formula": "gross_profit / revenue * 100", "target": { "value": 60, "direction": "gte" }, "definition": "Gross profit margin.", "bands": { "good": 55, "watch": 45 } },
+    { "key": "ebitda_margin", "name": "EBITDA Margin %", "unit": "pct", "formula": "ebitda / revenue * 100", "target": { "value": 12, "direction": "gte" }, "definition": "EBITDA margin.", "bands": { "good": 10, "watch": 5 } }
+  ]
+}

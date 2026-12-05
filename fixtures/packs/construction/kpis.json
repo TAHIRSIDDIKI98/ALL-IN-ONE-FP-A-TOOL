@@ -1,0 +1,8 @@
+{
+  "kpis": [
+    { "key": "backlog_burn", "name": "Backlog Coverage Ratio", "unit": "x", "formula": "backlog / revenue", "target": { "value": 2.5, "direction": "gte" }, "definition": "Backlog coverage relative to annual revenue.", "bands": { "good": 2, "watch": 1.2 } },
+    { "key": "job_margin", "name": "Job Gross Margin %", "unit": "pct", "formula": "gross_profit / revenue * 100", "target": { "value": 18, "direction": "gte" }, "definition": "Construction gross margin percentage.", "bands": { "good": 15, "watch": 10 } },
+    { "key": "ebitda_margin", "name": "EBITDA Margin %", "unit": "pct", "formula": "ebitda / revenue * 100", "target": { "value": 8, "direction": "gte" }, "definition": "EBITDA margin.", "bands": { "good": 6, "watch": 3 } },
+    { "key": "labor_efficiency", "name": "Revenue Per Labor Hour", "unit": "currency", "formula": "revenue / labor_hours", "target": { "value": 120, "direction": "gte" }, "definition": "Revenue generated per direct labor hour.", "bands": { "good": 100, "watch": 80 } }
+  ]
+}

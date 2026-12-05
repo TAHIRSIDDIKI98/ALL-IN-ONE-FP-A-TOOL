@@ -1,0 +1,12 @@
+{
+  "accounts": [
+    { "code": "4000", "name": "Grants & Donation Revenue", "type": "revenue", "section": "Revenue", "dimensions": [], "is_control": true },
+    { "code": "4100", "name": "Program Delivery Direct Costs", "type": "cogs", "section": "COGS", "dimensions": [], "is_control": true },
+    { "code": "5000", "name": "Staff Payroll & Benefits", "type": "opex", "section": "OpEx", "dimensions": [], "is_control": true },
+    { "code": "5100", "name": "Fundraising & Administrative Opex", "type": "opex", "section": "OpEx", "dimensions": [], "is_control": true },
+    { "code": "1000", "name": "Operating Cash", "type": "asset", "section": "Current Assets", "dimensions": [], "is_control": false },
+    { "code": "1200", "name": "Pledges & Grants Receivable", "type": "asset", "section": "Current Assets", "dimensions": [], "is_control": false },
+    { "code": "2000", "name": "Accounts Payable", "type": "liability", "section": "Current Liabilities", "dimensions": [], "is_control": false },
+    { "code": "3000", "name": "Net Assets", "type": "equity", "section": "Equity", "dimensions": [], "is_control": false }
+  ]
+}

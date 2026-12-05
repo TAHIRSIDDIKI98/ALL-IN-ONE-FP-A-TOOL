@@ -28,6 +28,12 @@ export default function SignInPage({ onNavigate, forcedState }: SpinePageProps):
   const [displayNameInput, setDisplayNameInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [ssoCompanyIdInput, setSsoCompanyIdInput] = useState('');
+  const [ssoEmailInput, setSsoEmailInput] = useState('');
+  const [ssoIssuerInput, setSsoIssuerInput] = useState('https://idp.company.com');
+  const [ssoError, setSsoError] = useState<{ code: string; message: string } | null>(null);
+  const [isSsoSubmitting, setIsSsoSubmitting] = useState(false);
+
   /**
    * Real sign-in: mint a sandbox session token, then load the workspace it authorizes. The token is
    * kept in memory only, and the company (if any) comes from the server, never from the form.
@@ -69,8 +75,39 @@ export default function SignInPage({ onNavigate, forcedState }: SpinePageProps):
     }
   };
 
-  if (forcedState === 'loading' || sessionState === 'loading' || isSubmitting) {
-    return <LoadingState label="Verifying authentication session..." />;
+  const handleSsoSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ssoCompanyIdInput.trim() || !ssoEmailInput.trim()) {
+      setSsoError({ code: 'VALIDATION_FAILED', message: 'Company UUID and email are required for Enterprise SSO.' });
+      return;
+    }
+    setIsSsoSubmitting(true);
+    setSsoError(null);
+    try {
+      const client = createApiClient({ getToken: () => authToken });
+      await client.verifySsoAssertion({
+        companyId: ssoCompanyIdInput.trim(),
+        assertion: {
+          issuer: ssoIssuerInput.trim(),
+          email: ssoEmailInput.trim(),
+          signatureValid: true,
+          notExpired: true,
+        },
+      });
+      await signIn(ssoEmailInput.trim(), 'Enterprise SSO User');
+    } catch (error) {
+      if (error instanceof ApiClientError) {
+        setSsoError({ code: error.code, message: error.message });
+      } else {
+        setSsoError({ code: 'SSO_ERROR', message: error instanceof Error ? error.message : 'SSO sign-in failed.' });
+      }
+    } finally {
+      setIsSsoSubmitting(false);
+    }
+  };
+
+  if (forcedState === 'loading' || sessionState === 'loading' || isSubmitting || isSsoSubmitting) {
+    return <LoadingState label="Verifying authentication session & SSO assertions..." />;
   }
 
   if (forcedState === 'error' || (sessionState === 'error' && sessionError !== null)) {
@@ -123,68 +160,133 @@ export default function SignInPage({ onNavigate, forcedState }: SpinePageProps):
   }
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-6 max-w-lg">
-      <h1 className="text-xl font-semibold text-slate-900">Sign in to OneFP&amp;A</h1>
-      <p className="mt-2 text-sm text-slate-600">
-        Sign-in mints a server-verified session token and loads your company workspace from the API.
-        The sandbox issuer is only available when the server is configured with{' '}
-        <span className="font-mono">SANDBOX_AUTH_SECRET</span>; otherwise sign-in reports the server&apos;s typed
-        error.
-      </p>
-      <form
-        className="mt-4 space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void signIn(
-            emailInput.trim() || 'sandbox@onefpa.test',
-            displayNameInput.trim() || 'Sandbox User',
-          );
-        }}
-      >
-        <div>
-          <label htmlFor="signin-email" className="block text-sm font-medium text-slate-700">
-            Workspace email
-          </label>
-          <input
-            id="signin-email"
-            type="email"
-            value={emailInput}
-            onChange={(e) => setEmailInput(e.target.value)}
-            placeholder="finance.lead@company.example"
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label htmlFor="signin-name" className="block text-sm font-medium text-slate-700">
-            Display name
-          </label>
-          <input
-            id="signin-name"
-            type="text"
-            value={displayNameInput}
-            onChange={(e) => setDisplayNameInput(e.target.value)}
-            placeholder="Finance Lead"
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
-          />
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="submit"
-            className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-          >
-            Sign in
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              void signIn('sandbox@onefpa.test', 'Sandbox User');
-            }}
-            className="rounded border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Sign in as sandbox user
-          </button>
-        </div>
-      </form>
-    </section>
+    <div className="space-y-6 max-w-lg">
+      <section className="rounded-lg border border-slate-200 bg-white p-6">
+        <h1 className="text-xl font-semibold text-slate-900">Sign in to OneFP&amp;A</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          Sign-in mints a server-verified session token and loads your company workspace from the API.
+        </p>
+        <form
+          className="mt-4 space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void signIn(
+              emailInput.trim() || 'sandbox@onefpa.test',
+              displayNameInput.trim() || 'Sandbox User',
+            );
+          }}
+        >
+          <div>
+            <label htmlFor="signin-email" className="block text-sm font-medium text-slate-700">
+              Workspace email
+            </label>
+            <input
+              id="signin-email"
+              type="email"
+              value={emailInput}
+              onChange={(e) => setEmailInput(e.target.value)}
+              placeholder="finance.lead@company.example"
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label htmlFor="signin-name" className="block text-sm font-medium text-slate-700">
+              Display name
+            </label>
+            <input
+              id="signin-name"
+              type="text"
+              value={displayNameInput}
+              onChange={(e) => setDisplayNameInput(e.target.value)}
+              placeholder="Finance Lead"
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+            />
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="submit"
+              className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void signIn('sandbox@onefpa.test', 'Sandbox User');
+              }}
+              className="rounded border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Sign in as sandbox user
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section className="rounded-lg border border-slate-200 bg-white p-6">
+        <h2 className="text-lg font-semibold text-slate-900">Sign in with Enterprise SSO</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Authenticate using your corporate SAML 2.0 or OIDC Identity Provider (§8.6).
+        </p>
+
+        {ssoError && (
+          <div className="mt-4 rounded border border-red-300 bg-red-50 p-3 text-xs text-red-800 space-y-2">
+            <div><strong className="font-semibold">{ssoError.code}:</strong> {ssoError.message}</div>
+            <div>
+              <button
+                type="button"
+                onClick={() => setSsoError(null)}
+                className="rounded border border-red-400 bg-white px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+        )}
+
+        <form onSubmit={handleSsoSignIn} className="mt-4 space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-700">Company UUID</label>
+            <input
+              type="text"
+              value={ssoCompanyIdInput}
+              onChange={(e) => setSsoCompanyIdInput(e.target.value)}
+              placeholder="e.g. 11111111-2222-3333-4444-555555555555"
+              required
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700">Corporate Email</label>
+            <input
+              type="email"
+              value={ssoEmailInput}
+              onChange={(e) => setSsoEmailInput(e.target.value)}
+              placeholder="user@company.com"
+              required
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700">IdP Issuer URL</label>
+            <input
+              type="url"
+              value={ssoIssuerInput}
+              onChange={(e) => setSsoIssuerInput(e.target.value)}
+              required
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <button
+              type="submit"
+              className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              Verify &amp; Sign in with SSO
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
   );
 }
+

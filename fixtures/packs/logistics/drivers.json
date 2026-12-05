@@ -1,0 +1,7 @@
+{
+  "drivers": [
+    { "key": "ton_miles", "name": "Freight Ton-Miles", "type": "volume_x_rate", "unit": "tons", "bounds": { "low": "0", "high": "1000000000" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "fleet_utilization", "name": "Fleet Utilization %", "type": "ratio", "unit": "%", "bounds": { "low": "0", "high": "100" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "cost_per_mile", "name": "Cost Per Mile", "type": "rate", "unit": "money", "bounds": { "low": "0", "high": "10" }, "default_method": "manual", "links": ["cogs"] }
+  ]
+}

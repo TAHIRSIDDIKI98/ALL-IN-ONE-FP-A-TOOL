@@ -1,0 +1,8 @@
+{
+  "kpis": [
+    { "key": "utilization", "name": "Fleet Utilization %", "unit": "pct", "formula": "fleet_utilization * 100", "target": { "value": 90, "direction": "gte" }, "definition": "Fleet asset utilization rate.", "bands": { "good": 85, "watch": 75 } },
+    { "key": "cost_per_mile_kpi", "name": "Cost Per Mile", "unit": "currency", "formula": "cogs / ton_miles", "target": { "value": 2.1, "direction": "lte" }, "definition": "Operating cost per ton-mile.", "bands": { "good": 2, "watch": 2.5 } },
+    { "key": "gross_margin", "name": "Gross Margin %", "unit": "pct", "formula": "gross_profit / revenue * 100", "target": { "value": 25, "direction": "gte" }, "definition": "Gross margin percentage.", "bands": { "good": 20, "watch": 15 } },
+    { "key": "ebitda_margin", "name": "EBITDA Margin %", "unit": "pct", "formula": "ebitda / revenue * 100", "target": { "value": 10, "direction": "gte" }, "definition": "EBITDA margin.", "bands": { "good": 8, "watch": 4 } }
+  ]
+}

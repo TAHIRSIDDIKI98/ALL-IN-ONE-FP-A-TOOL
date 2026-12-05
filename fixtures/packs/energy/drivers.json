@@ -1,0 +1,7 @@
+{
+  "drivers": [
+    { "key": "mwh_generated", "name": "MWh Generated", "type": "volume_x_rate", "unit": "mwh", "bounds": { "low": "0", "high": "100000000" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "capacity_factor", "name": "Capacity Factor %", "type": "ratio", "unit": "%", "bounds": { "low": "0", "high": "100" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "tariff_rate", "name": "Tariff Rate per MWh", "type": "rate", "unit": "money", "bounds": { "low": "0", "high": "1000" }, "default_method": "manual", "links": ["revenue"] }
+  ]
+}

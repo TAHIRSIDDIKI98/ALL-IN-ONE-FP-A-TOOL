@@ -1,0 +1,7 @@
+{
+  "drivers": [
+    { "key": "backlog", "name": "Project Backlog", "type": "manual", "unit": "currency", "bounds": { "low": "0", "high": "1000000000" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "wip_billed", "name": "WIP Billed to Date", "type": "manual", "unit": "currency", "bounds": { "low": "0", "high": "1000000000" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "labor_hours", "name": "Direct Labor Hours", "type": "volume", "unit": "hours", "bounds": { "low": "0", "high": "10000000" }, "default_method": "manual", "links": ["opex"] }
+  ]
+}

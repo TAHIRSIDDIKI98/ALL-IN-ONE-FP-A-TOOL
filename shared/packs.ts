@@ -4,7 +4,19 @@ import { ChartAccountRowSchema } from './chart.js';
 import { StatementLineKeySchema } from './spine.js';
 
 export const M2_INDUSTRY_PACK_KEYS = ['saas', 'retail', 'manufacturing'] as const;
-export const IndustryPackKeySchema = z.enum(M2_INDUSTRY_PACK_KEYS);
+export const M4_INDUSTRY_PACK_KEYS = [
+  ...M2_INDUSTRY_PACK_KEYS,
+  'healthcare',
+  'fintech',
+  'ecommerce',
+  'logistics',
+  'hospitality',
+  'construction',
+  'professional_services',
+  'energy',
+  'nonprofit',
+] as const;
+export const IndustryPackKeySchema = z.enum(M4_INDUSTRY_PACK_KEYS);
 export type IndustryPackKey = z.infer<typeof IndustryPackKeySchema>;
 
 export const PackCalendarKindSchema = z.enum(['12month', '454', '445', '544', '3334']);

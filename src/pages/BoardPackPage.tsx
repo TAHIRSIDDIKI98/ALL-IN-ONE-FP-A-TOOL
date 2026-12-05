@@ -7,6 +7,7 @@ import {
   type BoardPackRowPayload,
 } from '../api/client.js';
 import { EmptyState, ErrorState, LoadingState, PartialBanner } from '../components/StateFrame.js';
+import { DistributionsDrawer } from '../components/DistributionsDrawer.js';
 import { useWorkspaceStore } from '../state/workspaceStore.js';
 import type { SpinePageProps } from './SignInPage.js';
 
@@ -165,15 +166,27 @@ export default function BoardPackPage({ onNavigate, forcedState }: SpinePageProp
   const unplannedActuals = pack.bva.rows.some((row) => row.plan === null);
   const partial = !pack.articulation.valid || unplannedActuals;
 
+  const [showDistributionsDrawer, setShowDistributionsDrawer] = useState(false);
+
   return (
-    <BoardPackPreview
-      pack={pack}
-      periods={periods}
-      period={period}
-      partial={partial}
-      onPeriodChange={setPeriod}
-      onExport={exportPack}
-    />
+    <>
+      <BoardPackPreview
+        pack={pack}
+        periods={periods}
+        period={period}
+        partial={partial}
+        onPeriodChange={setPeriod}
+        onExport={exportPack}
+        onOpenDistributions={() => setShowDistributionsDrawer(true)}
+      />
+      {showDistributionsDrawer && companyId !== null && authToken !== null && (
+        <DistributionsDrawer
+          companyId={companyId}
+          client={createApiClient({ getToken: () => authToken })}
+          onClose={() => setShowDistributionsDrawer(false)}
+        />
+      )}
+    </>
   );
 }
 
@@ -184,11 +197,12 @@ export interface BoardPackPreviewProps {
   readonly partial: boolean;
   readonly onPeriodChange: (period: string) => void;
   readonly onExport: (format: ExportFormat) => void;
+  readonly onOpenDistributions: () => void;
 }
 
 /** Pure preview of the server-issued rows; exported so the populated state can be tested without a DOM. */
 export function BoardPackPreview(props: BoardPackPreviewProps): ReactElement {
-  const { pack, periods, period, partial, onPeriodChange, onExport } = props;
+  const { pack, periods, period, partial, onPeriodChange, onExport, onOpenDistributions } = props;
   return (
     <section className="space-y-4">
       <h1 className="text-xl font-semibold text-slate-900">Board Pack Export</h1>
@@ -247,6 +261,13 @@ export function BoardPackPreview(props: BoardPackPreviewProps): ReactElement {
           onClick={() => onExport('pptx')}
         >
           Export PPTX
+        </button>
+        <button
+          type="button"
+          className="rounded bg-slate-100 px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-200 border border-slate-300"
+          onClick={onOpenDistributions}
+        >
+          Schedules & Alerts
         </button>
       </div>
 

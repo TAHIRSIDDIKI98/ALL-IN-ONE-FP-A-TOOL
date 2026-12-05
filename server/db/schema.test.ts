@@ -1813,4 +1813,105 @@ describe('WI-0007 M1 18-Table Schema Migrations on PGLite (D1–D7, D9)', () => 
     expect(historyRows.rows).toHaveLength(2);
     expect(await verifyCompanyAuditLog(db, s.companyA)).toMatchObject({ valid: true });
   });
+
+  it('0019 M4 Distributions & Alerts schema: enforces table constraints, channel/operator checks, and tenant isolation', async () => {
+    const s = await seedBaseTenants(db, 'm4-dist');
+    expect(Object.keys(schemaSnapshot.tables).length).toBeGreaterThanOrEqual(55);
+
+    // Negative: invalid report_kind rejected
+    await expect(
+      db.query(
+        `INSERT INTO report_schedule (id, company_id, name, report_kind, cron_expression, channel, target, created_by)
+         VALUES (gen_random_uuid(), $1, 'Bad Report', 'invalid_kind', '0 8 * * 1', 'email', 'test@example.com', $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: invalid channel rejected
+    await expect(
+      db.query(
+        `INSERT INTO report_schedule (id, company_id, name, report_kind, cron_expression, channel, target, created_by)
+         VALUES (gen_random_uuid(), $1, 'Bad Channel', 'board_pack', '0 8 * * 1', 'carrier_pigeon', 'test@example.com', $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Positive: valid report_schedule inserts cleanly
+    const schedId = crypto.randomUUID();
+    await db.query(
+      `INSERT INTO report_schedule (id, company_id, name, report_kind, cron_expression, channel, target, created_by)
+       VALUES ($1, $2, 'Weekly Board Pack', 'board_pack', '0 8 * * 1', 'email', 'board@example.com', $3)`,
+      [schedId, s.companyA, s.userId],
+    );
+
+    const schedRes = await db.query<{ name: string }>(
+      `SELECT name FROM report_schedule WHERE company_id = $1 AND id = $2`,
+      [s.companyA, schedId],
+    );
+    expect(schedRes.rows).toHaveLength(1);
+    expect(schedRes.rows[0]!.name).toBe('Weekly Board Pack');
+
+    // Negative: invalid operator rejected on alert_rule
+    await expect(
+      db.query(
+        `INSERT INTO alert_rule (id, company_id, rule_key, metric_key, operator, threshold_value, channel, target, created_by)
+         VALUES (gen_random_uuid(), $1, 'bad_op', 'ending_cash', 'approx', '100.00', 'slack', 'https://hooks.slack.com/test', $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Positive: valid alert_rule inserts cleanly
+    const ruleId = crypto.randomUUID();
+    await db.query(
+      `INSERT INTO alert_rule (id, company_id, rule_key, metric_key, operator, threshold_value, channel, target, created_by)
+       VALUES ($1, $2, 'cash_floor', 'ending_cash', 'lt', '50000.00', 'slack', 'https://hooks.slack.com/test', $3)`,
+      [ruleId, s.companyA, s.userId],
+    );
+
+    const ruleRes = await db.query<{ rule_key: string }>(
+      `SELECT rule_key FROM alert_rule WHERE company_id = $1 AND id = $2`,
+      [s.companyA, ruleId],
+    );
+    expect(ruleRes.rows).toHaveLength(1);
+    expect(ruleRes.rows[0]!.rule_key).toBe('cash_floor');
+  });
+
+  it('0020 M4 Dimension RBAC schema: enforces table constraints, allow/deny checks, and tenant isolation', async () => {
+    const s = await seedBaseTenants(db, 'm4-dim-rbac');
+    expect(Object.keys(schemaSnapshot.tables).length).toBeGreaterThanOrEqual(56);
+
+    // Negative: invalid dimension_kind rejected
+    await expect(
+      db.query(
+        `INSERT INTO dimension_access_policy (id, company_id, user_id, dimension_kind, dimension_code, effect, created_by)
+         VALUES (gen_random_uuid(), $1, $2, 'invalid_kind', 'Engineering', 'allow', $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: invalid effect rejected
+    await expect(
+      db.query(
+        `INSERT INTO dimension_access_policy (id, company_id, user_id, dimension_kind, dimension_code, effect, created_by)
+         VALUES (gen_random_uuid(), $1, $2, 'department', 'Engineering', 'maybe', $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Positive: valid dimension_access_policy inserts cleanly
+    const policyId = crypto.randomUUID();
+    await db.query(
+      `INSERT INTO dimension_access_policy (id, company_id, user_id, dimension_kind, dimension_code, effect, created_by)
+       VALUES ($1, $2, $3, 'department', 'Engineering', 'allow', $3)`,
+      [policyId, s.companyA, s.userId],
+    );
+
+    const polRes = await db.query<{ dimension_code: string }>(
+      `SELECT dimension_code FROM dimension_access_policy WHERE company_id = $1 AND id = $2`,
+      [s.companyA, policyId],
+    );
+    expect(polRes.rows).toHaveLength(1);
+    expect(polRes.rows[0]!.dimension_code).toBe('Engineering');
+  });
 });
+

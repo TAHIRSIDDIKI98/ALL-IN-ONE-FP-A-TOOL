@@ -2987,7 +2987,20 @@ describe('M1 Express spine API (/server/app.ts)', () => {
       }[];
     };
     expect(catalog.companyId).toBe(companyId);
-    expect(catalog.packs.map((p) => p.key)).toEqual(['saas', 'retail', 'manufacturing']);
+    expect(catalog.packs.map((p) => p.key)).toEqual([
+      'saas',
+      'retail',
+      'manufacturing',
+      'healthcare',
+      'fintech',
+      'ecommerce',
+      'logistics',
+      'hospitality',
+      'construction',
+      'professional_services',
+      'energy',
+      'nonprofit',
+    ]);
     expect(catalog.packs.every((p) => p.dataOnly)).toBe(true);
     expect(catalog.packs[0]?.accounts.length).toBe(7);
     expect(catalog.packs[1]?.accounts.length).toBe(7);
@@ -3081,7 +3094,7 @@ describe('M1 Express spine API (/server/app.ts)', () => {
     ).toBe(403);
     expect(
       (
-        await fetch(`${baseUrl}/api/companies/${companyId}/packs/ecommerce/apply`, {
+        await fetch(`${baseUrl}/api/companies/${companyId}/packs/bogus_pack/apply`, {
           method: 'POST',
           headers: bearer(owner),
         })
@@ -8323,6 +8336,182 @@ describe('M1 Express spine API (/server/app.ts)', () => {
     };
     expect(restoredTb.totalDebit).toBe('8000.00');
     expect(restoredTb.excludedArchivedYears).toEqual([]);
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+  }, 45_000);
+
+  it('M4 Distributions & Alerts API: report schedules, cron/target validation, SEC10 alert evaluation & idempotent dispatch (WI-0063A)', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:m4-dist-owner@onefpa.test',
+      email: 'm4-dist-owner@onefpa.test',
+      displayName: 'Dist Owner',
+    };
+
+    const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        companyName: 'Distributions Corp',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'HQ',
+        entityName: 'HQ',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const { companyId } = (await setupRes.json()) as { companyId: string };
+
+    // 1. Create schedule - negative: bad cron
+    const badCronRes = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/schedules`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Board Pack Weekly',
+        reportKind: 'board_pack',
+        cronExpression: 'bad cron',
+        channel: 'email',
+        target: 'board@example.com',
+      }),
+    });
+    expect(badCronRes.status).toBe(422);
+
+    // 2. Create schedule - negative: bad email target
+    const badEmailRes = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/schedules`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Board Pack Weekly',
+        reportKind: 'board_pack',
+        cronExpression: '0 8 * * 1',
+        channel: 'email',
+        target: 'not-an-email',
+      }),
+    });
+    expect(badEmailRes.status).toBe(422);
+
+    // 3. Create schedule - positive
+    const createSchedRes = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/schedules`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Board Pack Weekly',
+        reportKind: 'board_pack',
+        cronExpression: '0 8 * * 1',
+        channel: 'email',
+        target: 'board@example.com',
+      }),
+    });
+    expect(createSchedRes.status).toBe(201);
+    const sched = (await createSchedRes.json()) as { id: string };
+
+    // 4. List schedules
+    const listSchedRes = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/schedules`, {
+      headers: bearer(owner),
+    });
+    expect(listSchedRes.status).toBe(200);
+    const scheds = (await listSchedRes.json()) as any[];
+    expect(scheds.length).toBe(1);
+
+    // 5. Pause schedule status
+    const pauseRes = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/schedules/${sched.id}/status`, {
+      method: 'PATCH',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'paused' }),
+    });
+    expect(pauseRes.status).toBe(200);
+    expect((await pauseRes.json()).status).toBe('paused');
+
+    // Resume schedule status
+    const resumeRes = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/schedules/${sched.id}/status`, {
+      method: 'PATCH',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'active' }),
+    });
+    expect(resumeRes.status).toBe(200);
+
+    // 6. Dispatch schedule idempotently
+    const dispatch1 = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/schedules/${sched.id}/dispatch`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': 'key-abc-123' },
+    });
+    expect(dispatch1.status).toBe(200);
+    const d1Json = await dispatch1.json();
+    expect(d1Json.dispatched).toBe(true);
+
+    // Replay with same idempotency key -> not dispatched (deduplicated)
+    const dispatch2 = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/schedules/${sched.id}/dispatch`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': 'key-abc-123' },
+    });
+    expect(dispatch2.status).toBe(200);
+    expect((await dispatch2.json()).dispatched).toBe(false);
+
+    // 7. Create alert rule - positive
+    const createAlertRes = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/alerts`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        ruleKey: 'net_burn_high',
+        metricKey: 'net_burn',
+        operator: 'gt',
+        thresholdValue: '50000.00',
+        channel: 'slack',
+        target: 'https://hooks.slack.com/services/test',
+      }),
+    });
+    expect(createAlertRes.status).toBe(201);
+
+    // 8. Evaluate alerts with observed metrics
+    const evalRes = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/alerts/evaluate`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        periodCode: '2026-P03',
+        observedMetrics: {
+          net_burn: '60000.00',
+        },
+      }),
+    });
+    expect(evalRes.status).toBe(200);
+    const evalJson = await evalRes.json();
+    expect(evalJson.evaluatedCount).toBe(1);
+    expect(evalJson.triggered).toHaveLength(1);
+    expect(evalJson.triggered[0].ruleKey).toBe('net_burn_high');
+    expect(evalJson.triggered[0].redactedPayload.deepLink).toContain('/board-pack?period=2026-P03&alert=net_burn_high');
+
+    const userRes = await db.query<{ id: string }>(
+      `SELECT id FROM app_user WHERE firebase_uid = $1`,
+      [owner.firebaseUid],
+    );
+    const userId = userRes.rows[0]!.id;
+
+    // WI-0064A: Dimension RBAC API tests
+    const dimPolicyRes = await fetch(`${baseUrl}/api/companies/${companyId}/dimension-policies`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        userId,
+        dimensionKind: 'department',
+        dimensionCode: 'Engineering',
+        effect: 'allow',
+      }),
+    });
+    expect(dimPolicyRes.status).toBe(201);
+    const policyJson = (await dimPolicyRes.json()) as { id: string };
+
+    const listPoliciesRes = await fetch(`${baseUrl}/api/companies/${companyId}/dimension-policies`, {
+      headers: bearer(owner),
+    });
+    expect(listPoliciesRes.status).toBe(200);
+    const policies = (await listPoliciesRes.json()) as any[];
+    expect(policies.length).toBe(1);
+
+    const deletePolicyRes = await fetch(`${baseUrl}/api/companies/${companyId}/dimension-policies/${policyJson.id}`, {
+      method: 'DELETE',
+      headers: bearer(owner),
+    });
+    expect(deletePolicyRes.status).toBe(200);
+
     expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
   }, 45_000);
 });

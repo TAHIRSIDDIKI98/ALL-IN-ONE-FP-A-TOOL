@@ -1,0 +1,7 @@
+{
+  "drivers": [
+    { "key": "tpv", "name": "Total Payment Volume", "type": "volume_x_rate", "unit": "currency", "bounds": { "low": "0", "high": "1000000000000" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "take_rate", "name": "Take Rate %", "type": "ratio", "unit": "%", "bounds": { "low": "0", "high": "10" }, "default_method": "manual", "links": ["revenue"] },
+    { "key": "active_users", "name": "Active Users", "type": "volume", "unit": "users", "bounds": { "low": "0", "high": "100000000" }, "default_method": "manual", "links": ["revenue"] }
+  ]
+}

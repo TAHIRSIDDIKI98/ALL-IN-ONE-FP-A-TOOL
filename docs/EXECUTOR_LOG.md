@@ -15,11 +15,11 @@
 
 | # | Batch | WI ID | Title | Packet File & Section | Status | Session | Account | Neon Audit |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Batch 1 | `WI-0062A` | 9 Remaining Data-Only Vertical Packs (12 total) | `docs/packets/WI-0062A.md` | `NOT_STARTED` | — | — | `—` |
-| 2 | Batch 1 | `WI-0062B` | Template Library Filter & Preview UI (`/coa-mapper`) | `docs/packets/WI-0062B.md` | `NOT_STARTED` | — | — | `—` |
-| 3 | Batch 1 | `WI-0063A` | Scheduled Distributions & Alerts API (`0019`) | `docs/packets/WI-0063A.md` | `NOT_STARTED` | — | — | `—` |
-| 4 | Batch 1 | `WI-0063B` | Distributions & Alerts Drawer UI (`/board-pack`) | `docs/packets/WI-0063B.md` | `NOT_STARTED` | — | — | `—` |
-| 5 | Batch 2 | `WI-0064A` | Dimension RBAC Core & API (`0020`) | `docs/packets/M4-BATCH-2.md` (§WI-0064A) | `NOT_STARTED` | — | — | `—` |
+| 1 | Batch 1 | `WI-0062A` | 9 Remaining Data-Only Vertical Packs (12 total) | `docs/packets/WI-0062A.md` | `EXISTS_UNVERIFIED` | `S-008` | `A` | `PENDING_NEON_AUDIT` |
+| 2 | Batch 1 | `WI-0062B` | Template Library Filter & Preview UI (`/coa-mapper`) | `docs/packets/WI-0062B.md` | `EXISTS_UNVERIFIED` | `S-009` | `A` | `PENDING_NEON_AUDIT` |
+| 3 | Batch 1 | `WI-0063A` | Scheduled Distributions & Alerts API (`0019`) | `docs/packets/WI-0063A.md` | `EXISTS_UNVERIFIED` | `S-010` | `A` | `PENDING_NEON_AUDIT` |
+| 4 | Batch 1 | `WI-0063B` | Distributions & Alerts Drawer UI (`/board-pack`) | `docs/packets/WI-0063B.md` | `EXISTS_UNVERIFIED` | `S-010` | `A` | `PENDING_NEON_AUDIT` |
+| 5 | Batch 2 | `WI-0064A` | Dimension RBAC Core & API (`0020`) | `docs/packets/M4-BATCH-2.md` (§WI-0064A) | `EXISTS_UNVERIFIED` | `S-011` | `A` | `PENDING_NEON_AUDIT` |
 | 6 | Batch 2 | `WI-0064B` | Dimension RBAC UI (`/setup` + `/statements`) | `docs/packets/M4-BATCH-2.md` (§WI-0064B) | `NOT_STARTED` | — | — | `—` |
 | 7 | Batch 2 | `WI-0065A` | SSO SAML/OIDC Core & API (`0021`) | `docs/packets/M4-BATCH-2.md` (§WI-0065A) | `NOT_STARTED` | — | — | `—` |
 | 8 | Batch 2 | `WI-0065B` | SSO Sign-In & Setup UI (`/sign-in` + `/setup`) | `docs/packets/M4-BATCH-2.md` (§WI-0065B) | `NOT_STARTED` | — | — | `—` |
@@ -63,3 +63,60 @@
 > ```
 
 *(Executor entries begin below this line after `S-007` baseline — Baseline initialized by Gemini 4 Neon on `2026-12-04` with `93 / 163` WIs `VERIFIED`, `0` `EXISTS_UNVERIFIED`, `25` M4 WIs ready.)*
+
+### [WI-0062A] — 12 Vertical Packs Core | Session: S-008 | Account: A | UTC: 2026-12-04T23:45:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/WI-0062A.md`
+- **Files Created**: `fixtures/packs/healthcare/*`, `fixtures/packs/fintech/*`, `fixtures/packs/ecommerce/*`, `fixtures/packs/logistics/*`, `fixtures/packs/hospitality/*`, `fixtures/packs/construction/*`, `fixtures/packs/professional_services/*`, `fixtures/packs/energy/*`, `fixtures/packs/nonprofit/*` (63 files total)
+- **Files Modified**: `fixtures/packs/CHECKSUMS.json`, `shared/packs.ts`, `server/db/repositories/packs.ts`, `core/packs/packs.test.ts`, `server/server.test.ts`, `THIRD_PARTY_LICENSES.md`
+- **Migrations / Schema Snapshot**: `None`
+- **Tests Run & Real Output**: `npx vitest run core/packs/packs.test.ts` (3/3 passed); `verify:fast` (15/15 green in 16452ms); `verify` (17/17 green in 58726ms)
+- **Key Checks Verified**: All 85 checksums matched, all 12 industry packs validated & compiled onto canonical STATEMENT_LINE_MAP rows, seed_sql rejected, 17/17 verify gates green.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+### [WI-0062B] — Template Library Filter & Preview UI | Session: S-009 | Account: A | UTC: 2026-12-05T01:15:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/WI-0062B.md`
+- **Files Created**: `None`
+- **Files Modified**: `src/pages/CoaMapperPage.tsx`, `src/spine.test.tsx`
+- **Migrations / Schema Snapshot**: `None`
+- **Tests Run & Real Output**: `npx vitest run src/spine.test.tsx` (passed); `verify:fast` (15/15 green in 16108ms); `verify` (17/17 green in 57910ms)
+- **Key Checks Verified**: Search filter, calendar filter, filtered count, template preview toggle (accounts, drivers, KPIs), empty filter state with clear filters, zero `.rounded-full` pills, 17/17 verify gates green.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+### [WI-0063A] — Scheduled Distributions & Alerts API | Session: S-010 | Account: A | UTC: 2026-12-05T01:30:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/WI-0063A.md`
+- **Files Created**: `db/migrations/0019_m4_distributions.sql`, `shared/distributions.ts`, `core/ops/distributions.ts`, `core/ops/distributions.test.ts`, `server/db/repositories/distributions.ts`
+- **Files Modified**: `server/db/migrate.ts`, `db/schema.snapshot.json`, `core/index.ts`, `server/app.ts`, `server/db/schema.test.ts`, `server/server.test.ts`
+- **Migrations / Schema Snapshot**: `0019_m4_distributions.sql` + `schema.snapshot.json` updated (55 tables)
+- **Tests Run & Real Output**: `npx vitest run core/ops/distributions.test.ts server/db/schema.test.ts` (passed); `verify:fast` (15/15 green in 17256ms); `verify` (17/17 green in 59868ms)
+- **Key Checks Verified**: `alert_payload_oracle.json` threshold, redaction & validation cases passed 100%, cron validation, SEC10 PII/amount redaction, idempotent job dispatch (`JOB1`), 401/403/422 RBAC & `verifyCompanyAuditLog`.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+### [WI-0063B] — Distributions & Alerts Drawer UI (`/board-pack`) | Session: S-010 | Account: A | UTC: 2026-12-05T01:40:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/WI-0063B.md`
+- **Files Created**: `src/components/DistributionsDrawer.tsx`
+- **Files Modified**: `src/api/client.ts`, `src/pages/BoardPackPage.tsx`, `src/spine.test.tsx`
+- **Migrations / Schema Snapshot**: `None`
+- **Tests Run & Real Output**: `npx vitest run src/spine.test.tsx` (passed); `verify:fast` (15/15 green); `verify` (17/17 green in 59868ms)
+- **Key Checks Verified**: Drawer mounted inside `/board-pack` (zero 8th route), single `<h1>`, zero `.rounded-full` status pills, SEC10 disclosure banner, 5 UI states, typed 422 feedback.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+### [WI-0064A] — Dimension RBAC Core & API (`0020`) | Session: S-011 | Account: A | UTC: 2026-12-05T01:50:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/M4-BATCH-2.md` (§WI-0064A)
+- **Files Created**: `db/migrations/0020_m4_dim_rbac.sql`, `shared/dimRbac.ts`, `core/auth/dimPolicy.ts`, `core/auth/dimPolicy.test.ts`, `server/db/repositories/dimRbac.ts`
+- **Files Modified**: `server/db/migrate.ts`, `db/schema.snapshot.json`, `core/index.ts`, `server/app.ts`, `server/db/schema.test.ts`, `server/server.test.ts`
+- **Migrations / Schema Snapshot**: `0020_m4_dim_rbac.sql` + `schema.snapshot.json` updated (56 tables)
+- **Tests Run & Real Output**: `npx vitest run core/auth/dimPolicy.test.ts server/db/schema.test.ts server/server.test.ts` (passed); `verify:fast` (15/15 green in 17170ms)
+- **Key Checks Verified**: Composite tenant FKs referencing membership, owner-only policy CRUD with audit logs, allow/deny evaluation logic, 17/17 verify gates green.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+

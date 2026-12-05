@@ -1,0 +1,8 @@
+{
+  "kpis": [
+    { "key": "cap_factor_pct", "name": "Capacity Factor %", "unit": "pct", "formula": "capacity_factor * 100", "target": { "value": 85, "direction": "gte" }, "definition": "Plant capacity factor percentage.", "bands": { "good": 80, "watch": 65 } },
+    { "key": "generation_cost", "name": "Cost Per MWh", "unit": "currency", "formula": "cogs / mwh_generated", "target": { "value": 45, "direction": "lte" }, "definition": "Generation cost per megawatt-hour.", "bands": { "good": 40, "watch": 55 } },
+    { "key": "gross_margin", "name": "Gross Margin %", "unit": "pct", "formula": "gross_profit / revenue * 100", "target": { "value": 55, "direction": "gte" }, "definition": "Gross margin percentage.", "bands": { "good": 50, "watch": 40 } },
+    { "key": "ebitda_margin", "name": "EBITDA Margin %", "unit": "pct", "formula": "ebitda / revenue * 100", "target": { "value": 35, "direction": "gte" }, "definition": "EBITDA margin.", "bands": { "good": 30, "watch": 20 } }
+  ]
+}

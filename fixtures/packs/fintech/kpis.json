@@ -1,0 +1,8 @@
+{
+  "kpis": [
+    { "key": "take_rate_pct", "name": "Effective Take Rate", "unit": "pct", "formula": "take_rate * 100", "target": { "value": 2.5, "direction": "gte" }, "definition": "Effective take rate on TPV.", "bands": { "good": 2, "watch": 1.5 } },
+    { "key": "arpu", "name": "ARPU", "unit": "currency", "formula": "revenue / active_users", "target": { "value": 50, "direction": "gte" }, "definition": "Average revenue per user.", "bands": { "good": 40, "watch": 25 } },
+    { "key": "gross_margin", "name": "Gross Margin %", "unit": "pct", "formula": "gross_profit / revenue * 100", "target": { "value": 75, "direction": "gte" }, "definition": "Gross profit margin.", "bands": { "good": 70, "watch": 60 } },
+    { "key": "ebitda_margin", "name": "EBITDA Margin %", "unit": "pct", "formula": "ebitda / revenue * 100", "target": { "value": 20, "direction": "gte" }, "definition": "EBITDA margin.", "bands": { "good": 15, "watch": 5 } }
+  ]
+}

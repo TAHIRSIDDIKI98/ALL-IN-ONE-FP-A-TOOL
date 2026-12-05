@@ -1,0 +1,31 @@
+{
+  "drivers": [
+    {
+      "key": "patient_days",
+      "name": "Patient Days",
+      "type": "volume_x_rate",
+      "unit": "days",
+      "bounds": { "low": "0", "high": "1000000" },
+      "default_method": "manual",
+      "links": ["revenue"]
+    },
+    {
+      "key": "occupancy_rate",
+      "name": "Bed Occupancy Rate",
+      "type": "ratio",
+      "unit": "%",
+      "bounds": { "low": "0", "high": "100" },
+      "default_method": "manual",
+      "links": ["revenue"]
+    },
+    {
+      "key": "rev_per_patient_day",
+      "name": "Revenue Per Patient Day",
+      "type": "rate",
+      "unit": "money",
+      "bounds": { "low": "0", "high": "10000" },
+      "default_method": "manual",
+      "links": ["revenue"]
+    }
+  ]
+}

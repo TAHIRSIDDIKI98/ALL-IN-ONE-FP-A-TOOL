@@ -8,6 +8,7 @@
  * - Every non-2xx response becomes an `ApiClientError` carrying the server's typed envelope, so a
  *   screen can render the real error code instead of inventing one.
  */
+import { z } from 'zod';
 import type {
   DriverPlanCommitRequest,
   DriverPlanCommitResponse,
@@ -36,6 +37,28 @@ import type {
   WorkforceSavePositionsRequest,
   WorkforceWorkspaceResponse,
 } from '../../shared/workforce.js';
+import {
+  ReportScheduleRecordSchema,
+  AlertRuleRecordSchema,
+  EvaluateAlertsResponseSchema,
+  type CreateReportScheduleRequest,
+  type ReportScheduleRecord,
+  type CreateAlertRuleRequest,
+  type AlertRuleRecord,
+  type EvaluateAlertsRequest,
+  type EvaluateAlertsResponse,
+} from '../../shared/distributions.js';
+import {
+  DimensionAccessPolicySchema,
+  type DimensionAccessPolicy,
+  type CreateDimensionPolicyRequest,
+} from '../../shared/dimRbac.js';
+import {
+  SsoProviderRecordSchema,
+  type SsoProviderRecord,
+  type UpsertSsoConfigRequest,
+  type VerifySsoAssertionRequest,
+} from '../../shared/sso.js';
 import {
   CapexAssetSchema,
   CapexAssetScheduleSummarySchema,
@@ -498,6 +521,17 @@ export interface ApiClient {
       readonly format: BoardPackExportFormat;
     },
   ): Promise<Blob>;
+  listReportSchedules(companyId: string): Promise<readonly ReportScheduleRecord[]>;
+  createReportSchedule(companyId: string, request: CreateReportScheduleRequest): Promise<ReportScheduleRecord>;
+  setReportScheduleStatus(companyId: string, scheduleId: string, status: 'active' | 'paused'): Promise<ReportScheduleRecord>;
+  dispatchReportSchedule(companyId: string, scheduleId: string, idempotencyKey: string): Promise<{ schedule: ReportScheduleRecord; dispatched: boolean }>;
+  listAlertRules(companyId: string): Promise<readonly AlertRuleRecord[]>;
+  createAlertRule(companyId: string, request: CreateAlertRuleRequest): Promise<AlertRuleRecord>;
+  setAlertRuleStatus(companyId: string, ruleId: string, status: 'active' | 'paused'): Promise<AlertRuleRecord>;
+  evaluateAlertRules(companyId: string, request: EvaluateAlertsRequest): Promise<EvaluateAlertsResponse>;
+  listDimensionPolicies(companyId: string): Promise<readonly DimensionAccessPolicy[]>;
+  createDimensionPolicy(companyId: string, request: CreateDimensionPolicyRequest): Promise<DimensionAccessPolicy>;
+  deleteDimensionPolicy(companyId: string, policyId: string): Promise<{ success: boolean }>;
   importBudget(
     companyId: string,
     request: {
@@ -934,7 +968,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   const doFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
 
   async function request<T>(
-    method: 'GET' | 'POST' | 'PUT',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     body?: unknown,
     requireAuth = true,
@@ -1856,8 +1890,136 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
           body,
         ),
       ),
+    listReportSchedules: async (companyId) =>
+      z.array(ReportScheduleRecordSchema).parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/distributions/schedules`,
+        ),
+      ),
+    createReportSchedule: async (companyId, body) =>
+      ReportScheduleRecordSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/distributions/schedules`,
+          body,
+        ),
+      ),
+    setReportScheduleStatus: async (companyId, scheduleId, status) =>
+      ReportScheduleRecordSchema.parse(
+        await request<unknown>(
+          'PATCH',
+          `/api/companies/${encodeURIComponent(companyId)}/distributions/schedules/${encodeURIComponent(scheduleId)}/status`,
+          { status },
+        ),
+      ),
+    dispatchReportSchedule: async (companyId, scheduleId, idempotencyKey) => {
+      const res = await fetch(
+        `${options.baseUrl ?? ''}/api/companies/${encodeURIComponent(companyId)}/distributions/schedules/${encodeURIComponent(scheduleId)}/dispatch`,
+        {
+          method: 'POST',
+          headers: {
+            ...(options.getToken() ? { authorization: `Bearer ${options.getToken()}` } : {}),
+            'Idempotency-Key': idempotencyKey,
+          },
+        },
+      );
+      if (!res.ok) {
+        let envelope: { readonly error?: { readonly code?: string; readonly userMessage?: string; readonly details?: Record<string, unknown> } };
+        try {
+          envelope = (await res.json()) as typeof envelope;
+        } catch {
+          envelope = {};
+        }
+        throw new ApiClientError({
+          code: envelope.error?.code ?? 'HTTP_ERROR',
+          userMessage: envelope.error?.userMessage ?? res.statusText,
+          httpStatus: res.status,
+          details: envelope.error?.details ?? {},
+        });
+      }
+      const data = (await res.json()) as { readonly schedule: unknown; readonly dispatched: unknown };
+      return {
+        schedule: ReportScheduleRecordSchema.parse(data.schedule),
+        dispatched: Boolean(data.dispatched),
+      };
+    },
+    listAlertRules: async (companyId) =>
+      z.array(AlertRuleRecordSchema).parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/distributions/alerts`,
+        ),
+      ),
+    createAlertRule: async (companyId, body) =>
+      AlertRuleRecordSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/distributions/alerts`,
+          body,
+        ),
+      ),
+    setAlertRuleStatus: async (companyId, ruleId, status) =>
+      AlertRuleRecordSchema.parse(
+        await request<unknown>(
+          'PATCH',
+          `/api/companies/${encodeURIComponent(companyId)}/distributions/alerts/${encodeURIComponent(ruleId)}/status`,
+          { status },
+        ),
+      ),
+    evaluateAlertRules: async (companyId, body) =>
+      EvaluateAlertsResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/distributions/alerts/evaluate`,
+          body,
+        ),
+      ),
+    listDimensionPolicies: async (companyId) =>
+      z.array(DimensionAccessPolicySchema).parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/dimension-policies`,
+        ),
+      ),
+    createDimensionPolicy: async (companyId, body) =>
+      DimensionAccessPolicySchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/dimension-policies`,
+          body,
+        ),
+      ),
+    deleteDimensionPolicy: async (companyId, policyId) =>
+      await request<{ readonly success: boolean }>(
+        'DELETE',
+        `/api/companies/${encodeURIComponent(companyId)}/dimension-policies/${encodeURIComponent(policyId)}`,
+      ),
+    getSsoConfig: async (companyId) => {
+      const res = await request<unknown>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/sso`,
+      );
+      if (res === null) return null;
+      return SsoProviderRecordSchema.parse(res);
+    },
+    upsertSsoConfig: async (companyId, body) =>
+      SsoProviderRecordSchema.parse(
+        await request<unknown>(
+          'PUT',
+          `/api/companies/${encodeURIComponent(companyId)}/sso`,
+          body,
+        ),
+      ),
+    verifySsoAssertion: async (body) =>
+      request<{ readonly success: boolean; readonly verifiedEmail: string }>(
+        'POST',
+        '/api/auth/sso/verify',
+        body,
+      ),
   };
 }
+
 
 export interface FinancialStatementsPayload {
   readonly companyId: string;

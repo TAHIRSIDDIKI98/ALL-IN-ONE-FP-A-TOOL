@@ -1,0 +1,12 @@
+{
+  "accounts": [
+    { "code": "4000", "name": "Power Generation Revenue", "type": "revenue", "section": "Revenue", "dimensions": [], "is_control": true },
+    { "code": "4100", "name": "Fuel & Feedstock COGS", "type": "cogs", "section": "COGS", "dimensions": [], "is_control": true },
+    { "code": "5000", "name": "Plant Operations Payroll", "type": "opex", "section": "OpEx", "dimensions": [], "is_control": true },
+    { "code": "5100", "name": "Transmission & Grid Opex", "type": "opex", "section": "OpEx", "dimensions": [], "is_control": true },
+    { "code": "1000", "name": "Cash", "type": "asset", "section": "Current Assets", "dimensions": [], "is_control": false },
+    { "code": "1200", "name": "Accounts Receivable", "type": "asset", "section": "Current Assets", "dimensions": [], "is_control": false },
+    { "code": "2000", "name": "Accounts Payable", "type": "liability", "section": "Current Liabilities", "dimensions": [], "is_control": false },
+    { "code": "3000", "name": "Equity", "type": "equity", "section": "Equity", "dimensions": [], "is_control": false }
+  ]
+}

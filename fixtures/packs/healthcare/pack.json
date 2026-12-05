@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0.0",
+  "pack": {
+    "key": "healthcare",
+    "name": "Healthcare & Life Sciences",
+    "version": "1.0.0",
+    "description": "Patient volume, bed occupancy, revenue per patient day -- healthcare financial operations.",
+    "default_calendar": "12month",
+    "default_currency_hint": "USD",
+    "locale_hint": "en-US"
+  },
+  "coa_template": "coa.json",
+  "kpi_definitions": "kpis.json",
+  "driver_templates": "drivers.json",
+  "report_layouts": "layouts.json",
+  "gl_template": "gl_template.json",
+  "group_rollup_maps": "rollup.json"
+}

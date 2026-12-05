@@ -1,0 +1,8 @@
+{
+  "kpis": [
+    { "key": "revpar", "name": "RevPAR", "unit": "currency", "formula": "adr * occupancy", "target": { "value": 120, "direction": "gte" }, "definition": "Revenue per available room.", "bands": { "good": 110, "watch": 80 } },
+    { "key": "occupancy_pct", "name": "Occupancy %", "unit": "pct", "formula": "occupancy * 100", "target": { "value": 75, "direction": "gte" }, "definition": "Hotel occupancy rate.", "bands": { "good": 70, "watch": 55 } },
+    { "key": "gross_margin", "name": "Gross Margin %", "unit": "pct", "formula": "gross_profit / revenue * 100", "target": { "value": 70, "direction": "gte" }, "definition": "Gross profit margin.", "bands": { "good": 65, "watch": 55 } },
+    { "key": "ebitda_margin", "name": "EBITDA Margin %", "unit": "pct", "formula": "ebitda / revenue * 100", "target": { "value": 25, "direction": "gte" }, "definition": "EBITDA margin.", "bands": { "good": 20, "watch": 12 } }
+  ]
+}

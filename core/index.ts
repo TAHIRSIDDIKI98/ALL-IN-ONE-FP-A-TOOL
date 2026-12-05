@@ -18,3 +18,7 @@ export * from './modules/profitability.js';
 export * from './lineage/index.js';
 export * from './montecarlo/index.js';
 export * from './archiving/index.js';
+export * from './ops/distributions.js';
+export * from './auth/dimPolicy.js';
+export * from './auth/sso.js';
+

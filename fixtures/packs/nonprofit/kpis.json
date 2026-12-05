@@ -1,0 +1,8 @@
+{
+  "kpis": [
+    { "key": "program_expense_ratio", "name": "Program Expense Ratio %", "unit": "pct", "formula": "cogs / (cogs + opex) * 100", "target": { "value": 80, "direction": "gte" }, "definition": "Percentage of expenses spent directly on programs.", "bands": { "good": 85, "watch": 75 } },
+    { "key": "donor_retention", "name": "Donor Retention Rate %", "unit": "pct", "formula": "repeat_donors / total_donors * 100", "target": { "value": 60, "direction": "gte" }, "definition": "Donor retention percentage.", "bands": { "good": 65, "watch": 45 } },
+    { "key": "operating_surplus", "name": "Operating Surplus %", "unit": "pct", "formula": "ebitda / revenue * 100", "target": { "value": 5, "direction": "gte" }, "definition": "Operating surplus margin.", "bands": { "good": 10, "watch": 0 } },
+    { "key": "fundraising_efficiency", "name": "Fundraising ROI", "unit": "x", "formula": "revenue / opex", "target": { "value": 4, "direction": "gte" }, "definition": "Dollars raised per dollar spent on fundraising.", "bands": { "good": 5, "watch": 3 } }
+  ]
+}

@@ -10,7 +10,7 @@ import { canActorCreateTask } from '../../../core/workflow/index.js';
 import type { ChartAccountRow } from '../../../shared/chart.js';
 import { AppError } from '../../../shared/errors.js';
 import {
-  M2_INDUSTRY_PACK_KEYS,
+  M4_INDUSTRY_PACK_KEYS,
   type ApplyIndustryPackResponse,
   type IndustryPackDetail,
   type IndustryPackKey,
@@ -30,7 +30,7 @@ interface VerifiedPackEntry {
   readonly compiledAccounts: ReturnType<typeof compilePackToChartAccounts>;
 }
 
-let cachedM2Packs: readonly VerifiedPackEntry[] | null = null;
+let cachedIndustryPacks: readonly VerifiedPackEntry[] | null = null;
 
 function readVerifiedJsonFile(
   packsRoot: string,
@@ -56,9 +56,9 @@ function readVerifiedJsonFile(
   };
 }
 
-function loadVerifiedM2Packs(): readonly VerifiedPackEntry[] {
-  if (cachedM2Packs !== null) {
-    return cachedM2Packs;
+function loadVerifiedIndustryPacks(): readonly VerifiedPackEntry[] {
+  if (cachedIndustryPacks !== null) {
+    return cachedIndustryPacks;
   }
   const packsRoot = join(process.cwd(), 'fixtures', 'packs');
   const checksumManifest = JSON.parse(
@@ -66,7 +66,7 @@ function loadVerifiedM2Packs(): readonly VerifiedPackEntry[] {
   ) as PackChecksumsManifest;
 
   const entries: VerifiedPackEntry[] = [];
-  for (const packKey of M2_INDUSTRY_PACK_KEYS) {
+  for (const packKey of M4_INDUSTRY_PACK_KEYS) {
     const manifestFile = readVerifiedJsonFile(
       packsRoot,
       `${packKey}/pack.json`,
@@ -177,12 +177,12 @@ function loadVerifiedM2Packs(): readonly VerifiedPackEntry[] {
     entries.push({ detail, compiledAccounts });
   }
 
-  cachedM2Packs = entries;
+  cachedIndustryPacks = entries;
   return entries;
 }
 
 export function listIndustryPacks(): readonly IndustryPackDetail[] {
-  return loadVerifiedM2Packs().map((entry) => entry.detail);
+  return loadVerifiedIndustryPacks().map((entry) => entry.detail);
 }
 
 export interface ApplyIndustryPackParams {
@@ -203,7 +203,7 @@ export async function applyIndustryPackToCompany(
     });
   }
 
-  const packEntry = loadVerifiedM2Packs().find((entry) => entry.detail.key === params.packKey);
+  const packEntry = loadVerifiedIndustryPacks().find((entry) => entry.detail.key === params.packKey);
   if (packEntry === undefined) {
     throw new AppError('NOT_FOUND', {
       userMessage: `Industry pack "${params.packKey}" is not available in this milestone.`,

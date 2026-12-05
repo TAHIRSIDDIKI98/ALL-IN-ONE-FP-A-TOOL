@@ -1,11 +1,12 @@
 {
-  "schemaVersion": "0018_m4_archiving",
-  "migration": "db/migrations/0018_m4_archiving.sql",
-  "tableCount": 53,
+  "schemaVersion": "0020_m4_dim_rbac",
+  "migration": "db/migrations/0020_m4_dim_rbac.sql",
+  "tableCount": 56,
   "tables": [
     "account",
     "ai_egress_audit",
     "ai_policy_config",
+    "alert_rule",
     "app_user",
     "approval_task",
     "audit_log",
@@ -23,6 +24,7 @@
     "credit_facility",
     "data_retention_policy",
     "department",
+    "dimension_access_policy",
     "dimension_allocation_rule",
     "entity",
     "entity_ownership",
@@ -48,6 +50,7 @@
     "plan_line",
     "plan_version",
     "rectification_journal",
+    "report_schedule",
     "saas_cohort_fact",
     "sales_quota",
     "scenario",
@@ -58,6 +61,11 @@
     "workforce_position"
   ],
   "moneyColumns": [
+    {
+      "table": "alert_rule",
+      "column": "threshold_value",
+      "type": "NUMERIC(28,6)"
+    },
     {
       "table": "capex_asset",
       "column": "cost_gross",
@@ -590,6 +598,90 @@
     },
     {
       "table": "ai_policy_config",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "alert_rule",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "alert_rule",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "alert_rule",
+      "column": "rule_key",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "alert_rule",
+      "column": "metric_key",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "alert_rule",
+      "column": "operator",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "alert_rule",
+      "column": "threshold_value",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "alert_rule",
+      "column": "channel",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "alert_rule",
+      "column": "target",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "alert_rule",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": "'active'::text"
+    },
+    {
+      "table": "alert_rule",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "alert_rule",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "alert_rule",
       "column": "updated_at",
       "type": "timestamp with time zone",
       "nullable": false,
@@ -1906,6 +1998,62 @@
     },
     {
       "table": "department",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "dimension_access_policy",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dimension_access_policy",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dimension_access_policy",
+      "column": "user_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dimension_access_policy",
+      "column": "dimension_kind",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dimension_access_policy",
+      "column": "dimension_code",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dimension_access_policy",
+      "column": "effect",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dimension_access_policy",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dimension_access_policy",
       "column": "created_at",
       "type": "timestamp with time zone",
       "nullable": false,
@@ -3921,6 +4069,90 @@
       "default": "now()"
     },
     {
+      "table": "report_schedule",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "report_schedule",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "report_schedule",
+      "column": "name",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "report_schedule",
+      "column": "report_kind",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "report_schedule",
+      "column": "cron_expression",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "report_schedule",
+      "column": "channel",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "report_schedule",
+      "column": "target",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "report_schedule",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": "'active'::text"
+    },
+    {
+      "table": "report_schedule",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "report_schedule",
+      "column": "last_dispatched_at",
+      "type": "timestamp with time zone",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "report_schedule",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "report_schedule",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "saas_cohort_fact",
       "column": "id",
       "type": "uuid",
@@ -5204,6 +5436,158 @@
         "company_id"
       ],
       "references": "ai_policy_config.company_id"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_channel_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.channel"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_channel_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.channel"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.company_id"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.created_at"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_created_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.created_by"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.id"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_metric_key_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.metric_key"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_operator_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.operator"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_operator_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.operator"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_rule_key_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.rule_key"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.status"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.status"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_target_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.target"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_threshold_value_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.threshold_value"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "alert_rule.updated_at"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "created_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "alert_rule.id"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "alert_rule.id"
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_company_id_rule_key_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "rule_key"
+      ],
+      "references": "alert_rule.company_id"
     },
     {
       "table": "app_user",
@@ -7631,6 +8015,136 @@
         "id"
       ],
       "references": "department.id"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_access_policy.company_id"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_access_policy.created_at"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_created_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_access_policy.created_by"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_dimension_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_access_policy.dimension_code"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_dimension_kind_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_access_policy.dimension_kind"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_dimension_kind_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_access_policy.dimension_kind"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_effect_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_access_policy.effect"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_effect_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_access_policy.effect"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_access_policy.id"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_user_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dimension_access_policy.user_id"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_company_id_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "created_by"
+      ],
+      "references": "membership.company_id"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_company_id_user_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "user_id"
+      ],
+      "references": "membership.company_id"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "dimension_access_policy.id"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "dimension_access_policy.id"
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_company_id_user_id_dimension_kind_d_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "user_id",
+        "dimension_kind",
+        "dimension_code"
+      ],
+      "references": "dimension_access_policy.company_id"
     },
     {
       "table": "dimension_allocation_rule",
@@ -11549,6 +12063,141 @@
       "references": "rectification_journal.id"
     },
     {
+      "table": "report_schedule",
+      "name": "report_schedule_channel_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.channel"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_channel_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.channel"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.company_id"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.created_at"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_created_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.created_by"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_cron_expression_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.cron_expression"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.id"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_name_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.name"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_report_kind_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.report_kind"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_report_kind_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.report_kind"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.status"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.status"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_target_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.target"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "report_schedule.updated_at"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "created_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "report_schedule.id"
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "report_schedule.id"
+    },
+    {
       "table": "saas_cohort_fact",
       "name": "saas_cohort_fact_check",
       "type": "CHECK",
@@ -13220,6 +13869,41 @@
       ]
     },
     {
+      "table": "alert_rule",
+      "name": "alert_rule_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_company_id_rule_key_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "rule_key"
+      ]
+    },
+    {
+      "table": "alert_rule",
+      "name": "alert_rule_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "alert_rule",
+      "name": "idx_alert_rule_company_status",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "status"
+      ]
+    },
+    {
       "table": "app_user",
       "name": "app_user_firebase_uid_key",
       "unique": true,
@@ -13705,6 +14389,43 @@
       "unique": true,
       "columns": [
         "id"
+      ]
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_company_id_user_id_dimension_kind_d_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "user_id",
+        "dimension_kind",
+        "dimension_code"
+      ]
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "dimension_access_policy_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "dimension_access_policy",
+      "name": "idx_dimension_access_policy_company_user",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "user_id"
       ]
     },
     {
@@ -14552,6 +15273,32 @@
     {
       "table": "rectification_journal",
       "name": "rectification_journal_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "report_schedule",
+      "name": "idx_report_schedule_company_status",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "status"
+      ]
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "report_schedule",
+      "name": "report_schedule_pkey",
       "unique": true,
       "columns": [
         "id"

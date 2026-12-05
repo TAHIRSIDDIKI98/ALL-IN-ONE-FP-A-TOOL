@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0.0",
+  "pack": {
+    "key": "hospitality",
+    "name": "Hospitality & Tourism",
+    "version": "1.0.0",
+    "description": "RevPAR, ADR, occupancy rate, food and beverage margin -- hotel and resort financial management.",
+    "default_calendar": "445",
+    "default_currency_hint": "USD",
+    "locale_hint": "en-US"
+  },
+  "coa_template": "coa.json",
+  "kpi_definitions": "kpis.json",
+  "driver_templates": "drivers.json",
+  "report_layouts": "layouts.json",
+  "gl_template": "gl_template.json",
+  "group_rollup_maps": "rollup.json"
+}
