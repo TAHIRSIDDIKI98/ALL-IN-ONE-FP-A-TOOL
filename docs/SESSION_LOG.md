@@ -1,0 +1,15 @@
+# OneFP&A — Append-Only Session Log (`docs/SESSION_LOG.md`)
+
+> Authority: `DEC-041` · Enforced mechanically by `scripts/session-contract.mjs` (`SC2`, `SC3`, `SC6`, `SC7`, `SC8`).
+> Append-only: one row per session across rotating AI Studio Pro accounts (`A`, `B`, `C`). Never delete or rewrite prior rows.
+
+| session_id | account_label | model | start_utc | end_utc | WI claimed | commits (shas) | verify result | status transition | handover path | state_hash acked |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S-001 | A | Gemini 4 Neon | 2026-12-04T20:55:00Z | 2026-12-04T21:21:00Z | DEC-041 (Continuity & D1-D8 stage) | local-sandbox (no .git) | PASS (verify 17/17 47338ms; verify:fast 15/15 11878ms) | Continuity system active; WI-0061A/B -> EXISTS_UNVERIFIED; D1-D8 staged | docs/handover/H-001.md | 25209e97576e3076308be91da60dc6cb968f536cc8033f03bbf6028cd57c0312 |
+| S-002 | A | Gemini 3.5 Flash Lite | 2026-12-04T21:38:00Z | 2026-12-04T21:42:00Z | WI-D1 | local-sandbox (no .git) | PASS (verify 17/17 gates green; vitest 37/37 passed) | WI-D1 audit complete; retro-trace written; WI-0061A/B EXISTS_UNVERIFIED | docs/handover/H-002.md | 25209e97576e3076308be91da60dc6cb968f536cc8033f03bbf6028cd57c0312 |
+| S-003 | A | Gemini 3.5 Flash Lite | 2026-12-04T21:49:00Z | 2026-12-04T21:52:00Z | WI-D2 | local-sandbox (no .git) | PASS (verify 17/17 gates green) | WI-D2 audit complete; DEC-042 drafted; babel versions pinned | docs/handover/H-003.md | 25209e97576e3076308be91da60dc6cb968f536cc8033f03bbf6028cd57c0312 |
+| S-004 | A | Gemini 3.5 Flash Lite | 2026-12-04T21:52:00Z | 2026-12-04T21:55:00Z | WI-D3 | local-sandbox (no .git) | PASS (verify 17/17 gates green; 101 tests passed) | WI-D3 lineage audit complete; canonical paths verified | docs/handover/H-004.md | 25209e97576e3076308be91da60dc6cb968f536cc8033f03bbf6028cd57c0312 |
+| S-005 | A | Gemini 3.5 Flash Lite | 2026-12-04T21:56:00Z | 2026-12-04T22:01:00Z | WI-D4, WI-D5, WI-D6, WI-D7 | local-sandbox (no .git) | PASS (verify:fast 15/15; verify 17/17 gates green) | WI-D4-D7 executed successfully; reports written; gates green | docs/handover/H-005.md | 25209e97576e3076308be91da60dc6cb968f536cc8033f03bbf6028cd57c0312 |
+| S-006 | A | Gemini 4 Neon | 2026-12-04T22:04:00Z | 2026-12-04T22:12:00Z | WI-D1, WI-D2, WI-D3, WI-D4, WI-D5, WI-D6, WI-D7, WI-D8 | local-sandbox (no .git) | PASS (verify:fast 15/15; verify 17/17 <60s) | WI-D1..WI-D8 audited & promoted -> VERIFIED; DEC-042 recorded; FD-010 closed; M4 sealed pending WI-0059-OWN | docs/handover/H-006.md | fc6aeeda91a4834a108ae21c6f2d03195ad8f192b5574ca48df7f8badda4e6f7 |
+| S-007 | A | Gemini 4 Neon | 2026-12-04T22:15:00Z | 2026-12-04T22:34:00Z | WI-0061A, WI-0061B, DEC-039..DEC-044 | local-sandbox (no .git) | PASS (verify:fast 15/15; verify 17/17 <60s) | DEC-039..044 ratified; WI-0061A/B audited (98/98) -> VERIFIED; all 25 M4 WIs (WI-0062A..WI-0074), 13 tables, 3 oracles & EXECUTOR_LOG unlocked | docs/handover/H-007.md | 49df0bf9dc220f3ace3bf36a039e5ab46c0fd8aeba2d8e53245f5a4b890d567e |
+

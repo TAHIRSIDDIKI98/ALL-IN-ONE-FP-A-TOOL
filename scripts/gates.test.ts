@@ -5,6 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkOrWriteUserGuide } from './generate-docs.mjs';
 import { checkOrWriteWorkPlan } from './generate-work-plan.mjs';
+import { checkSessionContract, computeSessionStartHash } from './session-contract.mjs';
 import { runWorkIntegrityCheck } from './work-integrity.mjs';
 
 const tempDirs: string[] = [];
@@ -682,6 +683,190 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
       expect(redPlan.stderr).toContain('WORK-PLAN SYNC GATE FAILED');
     });
   });
+
+  it('DEC-041 session-contract gate passes on repo and fires exit 1 on every planted SC1-SC8 violation', () => {
+    // Helper builds a clean minimal continuity workspace with optional git history
+    const buildCleanContinuityWs = (opts?: { withGit?: boolean }) => {
+      const ws = makeTempWorkspace();
+      mkdirSync(join(ws, 'docs', 'handover'), { recursive: true });
+      const contract =
+        '# Contract\nRead SESSION_START.md first. ACK STATE-HASH=<sha256>. docs/CLAIMS.json docs/SESSION_LOG.md MASTER_PROMPT.md\n';
+      for (const f of ['AGENTS.md', 'GEMINI.md', 'CLAUDE.md']) {
+        writeFileSync(join(ws, f), contract);
+      }
+      writeFileSync(join(ws, 'TASKBOARD.md'), '# TASKBOARD\n\n## §Work Items\n');
+      const body = [
+        '# SESSION_START',
+        '## STATE',
+        'M4 conditional',
+        '## VERIFY',
+        'green',
+        '## RATCHET',
+        '45/365/4007/0/0',
+        '## CLAIMS',
+        'none',
+        '## OPEN DECISIONS',
+        'DEC-041',
+        '## UNMET OWNER/EXTERNAL GATES',
+        'WI-0059-OWN',
+        '## FORBIDDEN THIS WAVE',
+        'scripts/*',
+        '## NEXT PACKET',
+        'docs/packets/D1.md',
+        '',
+      ].join('\n');
+      const hash = computeSessionStartHash(body);
+      writeFileSync(join(ws, 'SESSION_START.md'), `${body}STATE-HASH: ${hash}\n`);
+      writeFileSync(join(ws, 'docs', 'CLAIMS.json'), '{}\n');
+      writeFileSync(
+        join(ws, 'docs', 'handover', 'H-001.md'),
+        '# Handover H-001\n\n## DID\nBootstrapped continuity.\n\n## EVIDENCE\nverify green.\n\n## UNFINISHED\nD1-D8 pending.\n\n## EXACT NEXT STEP\nRun docs/packets/D1.md.\n',
+      );
+      writeFileSync(
+        join(ws, 'docs', 'SESSION_LOG.md'),
+        [
+          '# Session Log',
+          '| session_id | account_label | model | start_utc | end_utc | WI claimed | commits | verify result | status transition | handover path | state_hash acked |',
+          '|---|---|---|---|---|---|---|---|---|---|---|',
+          `| S-001 | A | Gemini 4 Neon | 2026-12-04T20:00:00Z | 2026-12-04T21:00:00Z | DEC-041 | — | PASS | continuity active | docs/handover/H-001.md | ${hash} |`,
+          '',
+        ].join('\n'),
+      );
+
+      if (opts?.withGit) {
+        const git = (args: string[]) => {
+          const res = spawnSync('git', args, { cwd: ws, encoding: 'utf8' });
+          expect(res.status).toBe(0);
+          return res.stdout.trim();
+        };
+        git(['init', '-q']);
+        git(['add', '.']);
+        git(['-c', 'user.email=neon@test.local', '-c', 'user.name=Neon', 'commit', '-q', '-m', 'docs(continuity): add SESSION_START', '-m', 'WI-D8 bootstrap']);
+      }
+      return { ws, hash };
+    };
+
+    // Baseline: clean temp workspace and real repo both exit 0
+    const clean = buildCleanContinuityWs({ withGit: true });
+    expect(runGate('scripts/session-contract.mjs', clean.ws).status).toBe(0);
+    expect(runGate('scripts/session-contract.mjs', process.cwd()).status).toBe(0);
+
+    // SC1: Hard size limits (>4KB SESSION_START, >80KB TASKBOARD, >2KB handover, >1KB AGENTS)
+    const sizeWs = buildCleanContinuityWs();
+    const bigBody = `${readFileSync(join(sizeWs.ws, 'SESSION_START.md'), 'utf8').split('STATE-HASH:')[0]}\n${'x'.repeat(4200)}\n`;
+    writeFileSync(join(sizeWs.ws, 'SESSION_START.md'), `${bigBody}STATE-HASH: ${computeSessionStartHash(bigBody)}\n`);
+    writeFileSync(join(sizeWs.ws, 'TASKBOARD.md'), 't'.repeat(82000));
+    writeFileSync(join(sizeWs.ws, 'docs', 'handover', 'H-001.md'), `## UNFINISHED\nx\n## EXACT NEXT STEP\ny\n${'z'.repeat(2100)}`);
+    writeFileSync(join(sizeWs.ws, 'AGENTS.md'), 'a'.repeat(1100));
+    const sc1 = runGate('scripts/session-contract.mjs', sizeWs.ws);
+    expect(sc1.status).toBe(1);
+    expect(sc1.stderr).toContain('SC1_SIZE_BUDGET: SESSION_START.md');
+    expect(sc1.stderr).toContain('SC1_SIZE_BUDGET: TASKBOARD.md');
+    expect(sc1.stderr).toContain('SC1_SIZE_BUDGET: docs/handover/H-001.md');
+    expect(sc1.stderr).toContain('SC1_SIZE_BUDGET: AGENTS.md');
+
+    // SC2: Bogus / mismatched acked STATE-HASH in SESSION_LOG.md
+    const hashWs = buildCleanContinuityWs();
+    writeFileSync(
+      join(hashWs.ws, 'docs', 'SESSION_LOG.md'),
+      readFileSync(join(hashWs.ws, 'docs', 'SESSION_LOG.md'), 'utf8').replace(hashWs.hash, '0'.repeat(64)),
+    );
+    const sc2 = runGate('scripts/session-contract.mjs', hashWs.ws);
+    expect(sc2.status).toBe(1);
+    expect(sc2.stderr).toContain('SC2_STATE_HASH');
+
+    // SC3: Missing handover file OR handover lacking UNFINISHED + EXACT NEXT STEP
+    const hoMissingWs = buildCleanContinuityWs();
+    rmSync(join(hoMissingWs.ws, 'docs', 'handover', 'H-001.md'));
+    const sc3Missing = runGate('scripts/session-contract.mjs', hoMissingWs.ws);
+    expect(sc3Missing.status).toBe(1);
+    expect(sc3Missing.stderr).toContain('SC3_HANDOVER');
+
+    const hoIncompleteWs = buildCleanContinuityWs();
+    writeFileSync(join(hoIncompleteWs.ws, 'docs', 'handover', 'H-001.md'), '# H-001\n\n## DID\nStuff.\n');
+    const sc3Incomplete = runGate('scripts/session-contract.mjs', hoIncompleteWs.ws);
+    expect(sc3Incomplete.status).toBe(1);
+    expect(sc3Incomplete.stderr).toContain('missing non-empty UNFINISHED');
+    expect(sc3Incomplete.stderr).toContain('missing non-empty EXACT NEXT STEP');
+
+    // SC4: WI worked without active claim & overlapping unexpired claims on one WI
+    const claimWs = buildCleanContinuityWs();
+    const now = Date.now();
+    const t0 = new Date(now - 60_000).toISOString();
+    const t1 = new Date(now + 3_600_000).toISOString();
+    const noClaimRes = checkSessionContract(claimWs.ws, { activeWi: 'WI-D1', nowMs: now });
+    expect(noClaimRes.violations.join('\n')).toContain('SC4_CLAIMS: WI WI-D1 worked without an active unexpired claim');
+
+    writeFileSync(
+      join(claimWs.ws, 'docs', 'CLAIMS.json'),
+      JSON.stringify({
+        'WI-D1': [
+          { session_id: 'S-002', account: 'A', model: 'Flash-Lite', claimed_at: t0, expires_at: t1 },
+          { session_id: 'S-003', account: 'B', model: 'Flash-Lite', claimed_at: t0, expires_at: t1 },
+        ],
+      }),
+    );
+    const overlapRes = runGate('scripts/session-contract.mjs', claimWs.ws);
+    expect(overlapRes.status).toBe(1);
+    expect(overlapRes.stderr).toContain('SC4_CLAIMS: Overlapping unexpired leases on WI-D1');
+
+    // SC5 & SC6: Feature commit missing WI id and missing SESSION_LOG row
+    const gitWs = buildCleanContinuityWs({ withGit: true });
+    mkdirSync(join(gitWs.ws, 'core'), { recursive: true });
+    writeFileSync(join(gitWs.ws, 'core', 'feature.ts'), 'export const x = 1;\n');
+    spawnSync('git', ['add', 'core/feature.ts'], { cwd: gitWs.ws });
+    spawnSync(
+      'git',
+      ['-c', 'user.email=exec@test.local', '-c', 'user.name=Exec', 'commit', '-q', '-m', 'feat(core): stray edit without id'],
+      { cwd: gitWs.ws },
+    );
+    const sc56 = runGate('scripts/session-contract.mjs', gitWs.ws);
+    expect(sc56.status).toBe(1);
+    expect(sc56.stderr).toContain('SC5_COMMIT_WI');
+    expect(sc56.stderr).toContain('SC6_COMMIT_SESSION_LOG');
+
+    // SC7: Executor diff touching a FORBIDDEN file (CLI flag + git commit check)
+    const forbWs = buildCleanContinuityWs({ withGit: true });
+    const sc7Flag = checkSessionContract(forbWs.ws, {
+      role: 'executor',
+      changedFiles: ['scripts/verify.mjs', 'SESSION_START.md'],
+    });
+    expect(sc7Flag.violations.join('\n')).toContain('SC7_EXECUTOR_FORBIDDEN: Executor diff touches forbidden file "scripts/verify.mjs"');
+    expect(sc7Flag.violations.join('\n')).toContain('SC7_EXECUTOR_FORBIDDEN: Executor diff touches forbidden file "SESSION_START.md"');
+
+    mkdirSync(join(forbWs.ws, 'scripts'), { recursive: true });
+    writeFileSync(join(forbWs.ws, 'scripts', 'tautology.mjs'), '// tampered\n');
+    spawnSync('git', ['add', 'scripts/tautology.mjs'], { cwd: forbWs.ws });
+    spawnSync(
+      'git',
+      ['-c', 'user.email=exec@test.local', '-c', 'user.name=Exec', 'commit', '-q', '-m', 'fix(gates): weaken check', '-m', 'WI-D1'],
+      { cwd: forbWs.ws },
+    );
+    const badSha = spawnSync('git', ['rev-parse', '--short=7', 'HEAD'], { cwd: forbWs.ws, encoding: 'utf8' }).stdout.trim();
+    writeFileSync(
+      join(forbWs.ws, 'docs', 'SESSION_LOG.md'),
+      `${readFileSync(join(forbWs.ws, 'docs', 'SESSION_LOG.md'), 'utf8')}| S-002 | B | Gemini 3.5 Flash-Lite | 2026-12-04T21:10:00Z | 2026-12-04T21:20:00Z | WI-D1 | ${badSha} | PASS | IN_PROGRESS | docs/handover/H-001.md | ${forbWs.hash} |\n`,
+    );
+    const sc7Git = runGate('scripts/session-contract.mjs', forbWs.ws);
+    expect(sc7Git.status).toBe(1);
+    expect(sc7Git.stderr).toContain('SC7_EXECUTOR_FORBIDDEN');
+
+    // SC8: Status VERIFIED without a Neon audit record (in SESSION_LOG and in TASKBOARD)
+    const auditWs = buildCleanContinuityWs();
+    writeFileSync(
+      join(auditWs.ws, 'docs', 'SESSION_LOG.md'),
+      `${readFileSync(join(auditWs.ws, 'docs', 'SESSION_LOG.md'), 'utf8')}| S-002 | B | Gemini 3.5 Flash-Lite | 2026-12-04T21:10:00Z | 2026-12-04T21:20:00Z | WI-D1 | — | PASS | IN_PROGRESS -> VERIFIED | docs/handover/H-001.md | ${auditWs.hash} |\n`,
+    );
+    writeFileSync(
+      join(auditWs.ws, 'TASKBOARD.md'),
+      '# TASKBOARD\n\n## §Work Items\n| WI-D1 | Repair | x | — | §1 | 1. ok [x] | x | x | Y | VERIFIED | evidence here |\n',
+    );
+    const sc8 = runGate('scripts/session-contract.mjs', auditWs.ws);
+    expect(sc8.status).toBe(1);
+    expect(sc8.stderr).toContain('SC8_NEON_AUDIT: Session S-002');
+    expect(sc8.stderr).toContain('SC8_NEON_AUDIT: TASKBOARD.md marks WI-D1 as VERIFIED without a Neon audit record');
+  });
 });
+
 
 

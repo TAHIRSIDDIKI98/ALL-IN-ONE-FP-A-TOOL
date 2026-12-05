@@ -1,0 +1,142 @@
+{
+  "oracleVersion": "1.0.0",
+  "wi": "WI-0063A",
+  "authority": "SPEC §8.4 · DEC-044 (Pre-staged by Gemini 4 Neon S-007)",
+  "thresholdCases": [
+    {
+      "id": "alert_gt_triggered",
+      "rule": {
+        "ruleKey": "cash_burn_high",
+        "metricKey": "net_burn",
+        "operator": "gt",
+        "threshold": "50000.00",
+        "status": "active"
+      },
+      "observedValue": "50000.01",
+      "expectedTriggered": true
+    },
+    {
+      "id": "alert_gt_boundary_not_triggered",
+      "rule": {
+        "ruleKey": "cash_burn_exact",
+        "metricKey": "net_burn",
+        "operator": "gt",
+        "threshold": "50000.00",
+        "status": "active"
+      },
+      "observedValue": "50000.00",
+      "expectedTriggered": false
+    },
+    {
+      "id": "alert_lt_triggered",
+      "rule": {
+        "ruleKey": "cash_floor_breach",
+        "metricKey": "ending_cash",
+        "operator": "lt",
+        "threshold": "100000.00",
+        "status": "active"
+      },
+      "observedValue": "99999.99",
+      "expectedTriggered": true
+    },
+    {
+      "id": "alert_gte_boundary_triggered",
+      "rule": {
+        "ruleKey": "opex_variance_cap",
+        "metricKey": "opex_variance_pct",
+        "operator": "gte",
+        "threshold": "10.00",
+        "status": "active"
+      },
+      "observedValue": "10.00",
+      "expectedTriggered": true
+    },
+    {
+      "id": "alert_lte_boundary_triggered",
+      "rule": {
+        "ruleKey": "gross_margin_floor",
+        "metricKey": "gross_margin_pct",
+        "operator": "lte",
+        "threshold": "65.00",
+        "status": "active"
+      },
+      "observedValue": "65.00",
+      "expectedTriggered": true
+    },
+    {
+      "id": "alert_paused_never_triggers",
+      "rule": {
+        "ruleKey": "paused_cash_floor",
+        "metricKey": "ending_cash",
+        "operator": "lt",
+        "threshold": "500000.00",
+        "status": "paused"
+      },
+      "observedValue": "10.00",
+      "expectedTriggered": false
+    }
+  ],
+  "redactionCases": [
+    {
+      "id": "sec10_redacts_pii_and_raw_amounts",
+      "channel": "slack",
+      "companyId": "00000000-0000-4000-8000-000000000001",
+      "periodCode": "2026-P03",
+      "alertCode": "cash_floor_breach",
+      "metricKey": "ending_cash",
+      "rawNote": "CFO alice@acme.test saw $99,999.99 cash with SSN 123-45-6789 on account 1000",
+      "expectedDeepLink": "/board-pack?period=2026-P03&alert=cash_floor_breach",
+      "forbiddenSubstrings": [
+        "alice@acme.test",
+        "99,999.99",
+        "123-45-6789"
+      ],
+      "requiredSubstrings": [
+        "cash_floor_breach",
+        "ending_cash",
+        "/board-pack?period=2026-P03&alert=cash_floor_breach"
+      ]
+    },
+    {
+      "id": "sec10_email_schedule_digest_link_only",
+      "channel": "email",
+      "companyId": "00000000-0000-4000-8000-000000000001",
+      "periodCode": "2026-P12",
+      "alertCode": "board_pack_ready",
+      "metricKey": "board_pack",
+      "rawNote": "Send to board@acme.test total revenue 1,250,000.00 USD",
+      "expectedDeepLink": "/board-pack?period=2026-P12&alert=board_pack_ready",
+      "forbiddenSubstrings": [
+        "board@acme.test",
+        "1,250,000.00"
+      ],
+      "requiredSubstrings": [
+        "board_pack_ready",
+        "/board-pack?period=2026-P12&alert=board_pack_ready"
+      ]
+    }
+  ],
+  "validationNegativeCases": [
+    {
+      "id": "reject_http_webhook",
+      "channel": "webhook",
+      "target": "http://insecure.example.com/hook",
+      "cronExpression": "0 8 * * 1",
+      "expectedError": "INVALID_WEBHOOK_URL"
+    },
+    {
+      "id": "reject_bad_cron_field_count",
+      "channel": "email",
+      "target": "finance-alerts@example.com",
+      "cronExpression": "0 8 *",
+      "expectedError": "INVALID_CRON_EXPRESSION"
+    },
+    {
+      "id": "reject_invalid_email",
+      "channel": "email",
+      "target": "not-an-email",
+      "cronExpression": "0 9 1 * *",
+      "expectedError": "INVALID_EMAIL_TARGET"
+    }
+  ]
+}

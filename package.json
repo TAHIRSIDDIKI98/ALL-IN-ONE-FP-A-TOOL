@@ -32,10 +32,12 @@
     "gate:constitution": "node scripts/constitution-check.mjs",
     "gate:licenses": "node scripts/license-check.mjs",
     "gate:work-integrity": "node scripts/work-integrity.mjs",
+    "gate:session-contract": "node scripts/session-contract.mjs",
     "gate:bundle-size": "node scripts/bundle-size.mjs",
     "plan:generate": "node scripts/generate-work-plan.mjs --write",
     "plan:check": "node scripts/generate-work-plan.mjs --check",
     "verify:fast": "node scripts/verify-fast.mjs",
+    "verify:full": "node scripts/verify.mjs",
     "verify": "node scripts/verify.mjs"
   },
   "dependencies": {

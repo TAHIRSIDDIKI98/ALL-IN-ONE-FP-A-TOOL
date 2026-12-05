@@ -3061,7 +3061,7 @@ describe('M2 Flux Waterfall & PVM Bridge view inside StatementsPage (WI-0036)', 
         forcedState: 'loading',
       }),
     );
-    expect(loadingHtml).toContain('Loading the trial balance');
+    expect(loadingHtml).toContain('Loading the paged trial balance');
 
     const errorHtml = renderToStaticMarkup(
       createElement(ActualsGrid, {

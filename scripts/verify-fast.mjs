@@ -19,6 +19,7 @@ const STATIC_STEPS = [
   { id: 'constitution', cmd: 'node', args: ['scripts/constitution-check.mjs'] },
   { id: 'licenses', cmd: 'node', args: ['scripts/license-check.mjs'] },
   { id: 'work-integrity', cmd: 'node', args: ['scripts/work-integrity.mjs'] },
+  { id: 'session-contract', cmd: 'node', args: ['scripts/session-contract.mjs'] },
   { id: 'no-native-deps', cmd: 'node', args: ['scripts/no-native-deps.mjs'] },
   { id: 'schema-scope', cmd: 'node', args: ['scripts/schema-scope.mjs'] },
   { id: 'docs-sync', cmd: 'node', args: ['scripts/generate-docs.mjs', '--check'] },
@@ -118,4 +119,4 @@ if (failed) {
 if (totalMs > BUDGET_MS) {
   console.warn(`VERIFY:FAST WATCH: ${totalMs}ms exceeded ${BUDGET_MS}ms soft target.`);
 }
-console.log(`\nVERIFY:FAST GREEN: ${ordered.length}/${ordered.length} fast checks passed in ${totalMs}ms (zero secrets; run \`npm run verify\` for full 16-gate proof).`);
+console.log(`\nVERIFY:FAST GREEN: ${ordered.length}/${ordered.length} fast checks passed in ${totalMs}ms (zero secrets; run \`npm run verify\` for full 17-gate proof).`);

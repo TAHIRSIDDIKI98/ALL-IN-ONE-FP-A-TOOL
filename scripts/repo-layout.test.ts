@@ -18,6 +18,7 @@ const ALLOWED_ROOT_ENTRIES = new Set([
   'LICENSE',
   'MASTER_PROMPT.md',
   'README.md',
+  'SESSION_START.md',
   'SPEC.md',
   'TASKBOARD.md',
   'THIRD_PARTY_LICENSES.md',
@@ -38,6 +39,7 @@ const ALLOWED_ROOT_ENTRIES = new Set([
   'src',
   'test-results',
   'tsconfig.json',
+  'ui-ux-reference',
   'vite.config.ts',
 ]);
 
@@ -60,6 +62,7 @@ describe('WI-0001 Repository Layout & Constitutional Artifacts (S1, PR1, PR5)', 
     }
     for (const req of [
       'MASTER_PROMPT.md',
+      'SESSION_START.md',
       'SPEC.md',
       'TASKBOARD.md',
       'README.md',
@@ -80,20 +83,33 @@ describe('WI-0001 Repository Layout & Constitutional Artifacts (S1, PR1, PR5)', 
       'fixtures',
       'e2e',
       'scripts',
+      'ui-ux-reference/OneFPA_UI_UX_Reference.html',
     ]) {
       expect(existsSync(join(ROOT, req)), `Missing required path: ${req}`).toBe(true);
     }
     for (const banned of BANNED_TRACKERS) {
       expect(existsSync(join(ROOT, banned))).toBe(false);
     }
+    // R6 / DEC-041: root ui-ux-reference must remain byte-identical to docs/ui-ux-reference
+    const rootUiRef = readFileSync(join(ROOT, 'ui-ux-reference', 'OneFPA_UI_UX_Reference.html'), 'utf8');
+    const docsUiRef = readFileSync(join(ROOT, 'docs', 'ui-ux-reference', 'OneFPA_UI_UX_Reference.html'), 'utf8');
+    expect(rootUiRef).toBe(docsUiRef);
   });
 
-  it('enforces exact pointer content in AGENTS.md, GEMINI.md, and CLAUDE.md (§1.1)', () => {
-    const expected = 'Read MASTER_PROMPT.md fully before any action.';
-    for (const file of ['AGENTS.md', 'GEMINI.md', 'CLAUDE.md']) {
-      const text = readFileSync(join(ROOT, file), 'utf8').trim();
-      expect(text).toBe(expected);
+  it('enforces identical <=1 KB Session Contract across AGENTS.md, GEMINI.md, and CLAUDE.md (DEC-041)', () => {
+    const texts = ['AGENTS.md', 'GEMINI.md', 'CLAUDE.md'].map((file) =>
+      readFileSync(join(ROOT, file), 'utf8'),
+    );
+    for (const text of texts) {
+      expect(Buffer.byteLength(text, 'utf8')).toBeLessThanOrEqual(1024);
+      expect(text).toContain('SESSION_START.md');
+      expect(text).toContain('ACK STATE-HASH=');
+      expect(text).toContain('docs/CLAIMS.json');
+      expect(text).toContain('docs/SESSION_LOG.md');
+      expect(text).toContain('MASTER_PROMPT.md');
     }
+    expect(texts[0]).toBe(texts[1]);
+    expect(texts[1]).toBe(texts[2]);
   });
 
   it('pins exact dependency versions with no caret/tilde/latest ranges (§3.7)', () => {

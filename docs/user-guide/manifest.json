@@ -1,8 +1,8 @@
 {
   "generator": "scripts/generate-docs.mjs",
-  "specSha256": "460341eaa30fef5144d35e5fc5a1f81e4774cb0db47cff4d09b1bbacfa0f31b4",
-  "topLevelCount": 7,
-  "subsectionCount": 51,
+  "specSha256": "32e2d8c13e7b17c284f6eb8c93704e20c8e7ceb709335f8126186ae537eb8896",
+  "topLevelCount": 8,
+  "subsectionCount": 65,
   "sections": [
     {
       "title": "1. Repository & Stack Specification (M0 — Gates S1–S8)",
@@ -45,6 +45,12 @@
       "slug": "7-low-level-ai-executor-playbook-active-execution-blueprints-v1-4-dec-025",
       "lineNo": 348,
       "sha256": "d38f14517a2c0a466d04910afdcfd7c3a87617c136b5fecfe9fbab95f1b7755e"
+    },
+    {
+      "title": "8. M4 Launch Scale Execution Blueprints",
+      "slug": "8-m4-launch-scale-execution-blueprints",
+      "lineNo": 772,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
       "title": "1.1 Directory Contract",
@@ -311,50 +317,134 @@
       "sha256": "a2542d559d74df115738e0925692735ce559d19de9a31e65e80d2d2b5f129586"
     },
     {
+      "title": "§8.1 · Wave 4 Blueprint — Monte Carlo & Tornado Driver Sensitivity (`WI-0060A` / `B` / `C`, `DEC-039`)",
+      "slug": "8-1-wave-4-blueprint-monte-carlo-tornado-driver-sensitivity-wi-0060a-b-c-dec-039",
+      "lineNo": 774,
+      "sha256": "ddab39d718a731c582f0d20d17d75985d5acb59b92a1b1f8cd1a06bc28463f67"
+    },
+    {
+      "title": "§8.2 · Wave 4 Blueprint — 10M Scale Benchmark, Paging & Cold Fiscal-Year Archive (`WI-0061A` / `WI-0061B`, `DEC-040`)",
+      "slug": "8-2-wave-4-blueprint-10m-scale-benchmark-paging-cold-fiscal-year-archive-wi-0061a-wi-0061b-dec-040",
+      "lineNo": 857,
+      "sha256": "2ad7352145a93dcc13c33b102e1f587e805c956ef53a54b167df3d4d1b6270ba"
+    },
+    {
+      "title": "§8.3 · Wave 4 Blueprint — 12 Verified Data-Only Vertical Packs & Template Library (`WI-0062A` / `WI-0062B`, `DEC-044`)",
+      "slug": "8-3-wave-4-blueprint-12-verified-data-only-vertical-packs-template-library-wi-0062a-wi-0062b-dec-044",
+      "lineNo": 927,
+      "sha256": "c8570884d50b3eda0d85594e6018464674e4851fc2a91b378bd9fe8b1a7b0464"
+    },
+    {
+      "title": "§8.4 · Wave 4 Blueprint — Scheduled Distributions & Threshold Alerts (`WI-0063A` / `WI-0063B`, `DEC-044`)",
+      "slug": "8-4-wave-4-blueprint-scheduled-distributions-threshold-alerts-wi-0063a-wi-0063b-dec-044",
+      "lineNo": 945,
+      "sha256": "27efab89544dbce749fb9a028bdd4653e46cfb73fa2a17c09078354b874d6630"
+    },
+    {
+      "title": "§8.5 · Wave 5 Blueprint — Dimension-Level Row Security (`WI-0064A` / `WI-0064B`, `DEC-044`)",
+      "slug": "8-5-wave-5-blueprint-dimension-level-row-security-wi-0064a-wi-0064b-dec-044",
+      "lineNo": 967,
+      "sha256": "8b5454c3b5cca066c6d1e66e86a88908bb95bd5da8f87f74cf5bcd8b5ee38c9e"
+    },
+    {
+      "title": "§8.6 · Wave 5 Blueprint — Enterprise SSO SAML/OIDC (`WI-0065A` / `WI-0065B`, `DEC-044`)",
+      "slug": "8-6-wave-5-blueprint-enterprise-sso-saml-oidc-wi-0065a-wi-0065b-dec-044",
+      "lineNo": 983,
+      "sha256": "e55dfee3d1cc3200bca6be15cc7e090ff9099873a5e5df5b8780e239bb37d71c"
+    },
+    {
+      "title": "§8.7 · Wave 5 Blueprint — SOX / ICFR Segregation of Duties & Attestations (`WI-0066A` / `B` / `C`, `DEC-044`)",
+      "slug": "8-7-wave-5-blueprint-sox-icfr-segregation-of-duties-attestations-wi-0066a-b-c-dec-044",
+      "lineNo": 999,
+      "sha256": "0284e50df0df311b73d89678754b0c299fa91c8944bf93ef9676003acfa95717"
+    },
+    {
+      "title": "§8.8 · Wave 5 Blueprint — Privacy Data Map & DSR Erasure Cascade (`WI-0067A` / `B` / `C`, `DEC-044`)",
+      "slug": "8-8-wave-5-blueprint-privacy-data-map-dsr-erasure-cascade-wi-0067a-b-c-dec-044",
+      "lineNo": 1020,
+      "sha256": "e64f8fd250b5c38709450d81727346750909e09b1eef29e9314db04abfb7c954"
+    },
+    {
+      "title": "§8.9 · Wave 5 Blueprint — Observability, FinOps & Threat Model (`WI-0068A` / `WI-0068B`, `DEC-044`)",
+      "slug": "8-9-wave-5-blueprint-observability-finops-threat-model-wi-0068a-wi-0068b-dec-044",
+      "lineNo": 1040,
+      "sha256": "66d7001aec08f82081e476c02275b890e2700cc0a4f738f6553b7126185aa4ac"
+    },
+    {
+      "title": "§8.10 · Wave 6 Blueprint — Billing, Tier Entitlements & Stripe Adapter (`WI-0069A` / `B` / `C`, `DEC-044`)",
+      "slug": "8-10-wave-6-blueprint-billing-tier-entitlements-stripe-adapter-wi-0069a-b-c-dec-044",
+      "lineNo": 1059,
+      "sha256": "b5d763e584da04ef6834b05bdeaa3347af01624fa77a3d6a511d24f448be0b1a"
+    },
+    {
+      "title": "§8.11 · Wave 6 Blueprint — Public API v1, HMAC Webhooks & Feature Flags (`WI-0070A` / `WI-0070B`, `DEC-044`)",
+      "slug": "8-11-wave-6-blueprint-public-api-v1-hmac-webhooks-feature-flags-wi-0070a-wi-0070b-dec-044",
+      "lineNo": 1080,
+      "sha256": "8e55a41cb12682f31c4c29cae3c6c3ccbfbad36a87cea5bdce28222cd590a4c3"
+    },
+    {
+      "title": "§8.12 · Wave 6 Blueprint — PWA Offline Read-Only Cache & Conflict Rollback (`WI-0071`, `DEC-044`)",
+      "slug": "8-12-wave-6-blueprint-pwa-offline-read-only-cache-conflict-rollback-wi-0071-dec-044",
+      "lineNo": 1097,
+      "sha256": "0ac681bfc9ee03e69facca256e476d37e6faf95963b4ff53924a71cc183dfd7f"
+    },
+    {
+      "title": "§8.13 · Wave 6 Blueprint — Chaos Failure-Injection Suite & Standalone Export Proof (`WI-0072`, `DEC-044`)",
+      "slug": "8-13-wave-6-blueprint-chaos-failure-injection-suite-standalone-export-proof-wi-0072-dec-044",
+      "lineNo": 1105,
+      "sha256": "4e4ca8a6a893649cf220e5bb3f32d43229f6c588908c91a2b942ac145e4c5bed"
+    },
+    {
+      "title": "§8.14 · Wave 6 Blueprint — Taste/A11y/Mutation Audit & M4 Gate Review (`WI-0073` / `WI-0074`, `DEC-044`)",
+      "slug": "8-14-wave-6-blueprint-taste-a11y-mutation-audit-m4-gate-review-wi-0073-wi-0074-dec-044",
+      "lineNo": 1112,
+      "sha256": "1c0aa0af05e3f0c10e1a9657764fee32c11f3657b53f9acfec0fbf19d6f0e62b"
+    },
+    {
       "title": "§7.8 · Wave 2 Blueprint — SaaS Metrics & Cohort Unit Economics (`WI-0052A` / `B` / `C`, `DEC-031`)",
       "slug": "7-8-wave-2-blueprint-saas-metrics-cohort-unit-economics-wi-0052a-b-c-dec-031",
-      "lineNo": 772,
+      "lineNo": 1121,
       "sha256": "f130586722a8b53494d767eccd1950bce6a837293fff1b6bfafb10ab68aa90d4"
     },
     {
       "title": "§7.9 · Wave 2 Blueprint — Dimensional Profitability Analytics (`WI-0053A` / `B` / `C`, `DEC-032`)",
       "slug": "7-9-wave-2-blueprint-dimensional-profitability-analytics-wi-0053a-b-c-dec-032",
-      "lineNo": 801,
+      "lineNo": 1150,
       "sha256": "836b22bab60a739a1d2bf427b155ad1b82a483b35f980b809803de5bfe5e5902"
     },
     {
       "title": "§7.10 · Wave 2 Blueprint — Long-Range 3–5Yr Plan & Cited MD&A Bridge (`WI-0054A` / `B` / `C`, `DEC-033`)",
       "slug": "7-10-wave-2-blueprint-long-range-3-5yr-plan-cited-md-a-bridge-wi-0054a-b-c-dec-033",
-      "lineNo": 824,
+      "lineNo": 1173,
       "sha256": "0aef490564ca03e2ed4fc54b9257cc3a2e957657facdee3f727814fe3fb3edba"
     },
     {
       "title": "§7.11 · Wave 3 Blueprint — NetSuite & Dynamics 365 ERP Connectors (`WI-0055A` / `B` / `C`, `DEC-034`)",
       "slug": "7-11-wave-3-blueprint-netsuite-dynamics-365-erp-connectors-wi-0055a-b-c-dec-034",
-      "lineNo": 847,
+      "lineNo": 1196,
       "sha256": "3b18b9fbf33854dadb72ba45a4c6df541e6c547574d81188e94b8b0891ad77c6"
     },
     {
       "title": "§7.12 · Wave 3 Blueprint — Data Lineage & Pre-Commit Pipeline Quality Rules (`WI-0056A` / `B` / `C`, `DEC-035`)",
       "slug": "7-12-wave-3-blueprint-data-lineage-pre-commit-pipeline-quality-rules-wi-0056a-b-c-dec-035",
-      "lineNo": 873,
+      "lineNo": 1222,
       "sha256": "a7015b6bceff4ccd1863f92a5c98855a1a058905a9af40645322bec7df437e4e"
     },
     {
       "title": "§7.13 · Wave 3 Blueprint — Excel Two-Way Add-in (`WI-0057A` / `B`, `DEC-036`)",
       "slug": "7-13-wave-3-blueprint-excel-two-way-add-in-wi-0057a-b-dec-036",
-      "lineNo": 902,
+      "lineNo": 1251,
       "sha256": "d38929be86267e54f5f6f1fe7a513a50dd9bd3498ad1969954977f21af03b9d4"
     },
     {
       "title": "§7.14 · Wave 3 Blueprint — Google Sheets Two-Way Add-on (`WI-0058A` / `B`, `DEC-037`)",
       "slug": "7-14-wave-3-blueprint-google-sheets-two-way-add-on-wi-0058a-b-dec-037",
-      "lineNo": 923,
+      "lineNo": 1272,
       "sha256": "b093257b2fb87330b7e276171fd36dbb1b6dc54490d7d088e3d268e8b0a78bde"
     }
   ],
   "artifacts": {
-    "README.md": "008d00de189cc49add69073b22ce1780245663d0e601bcab9c66d154a6299bbb",
-    "reference.md": "f8835a752b0617e0c31cf6937869f58bae45e80c2cc969c23f4823436cae2404"
+    "README.md": "09ec6b6d5ec39fc6bf0bda9c3d96aa6cc85ba4fcc579ba7bfcff05d46c2ace7e",
+    "reference.md": "493815c49c41ed1a038dc2f8e34acab07a66103154696653062a1c9cf0189caf"
   }
 }

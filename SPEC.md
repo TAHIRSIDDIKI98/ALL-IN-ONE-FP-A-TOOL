@@ -924,6 +924,200 @@ Gemini Neon populates all 8 parts below for every future feature slice (`WI-####
 
 ---
 
+### §8.3 · Wave 4 Blueprint — 12 Verified Data-Only Vertical Packs & Template Library (`WI-0062A` / `WI-0062B`, `DEC-044`)
+
+#### `WI-0062A` · 9 Remaining Data-Only Industry Packs (`12` Total) & Checksum Verification
+1. **Exact Target Files**:
+   - Create `7` JSON files (`pack.json`, `coa.json`, `drivers.json`, `kpis.json`, `layouts.json`, `gl_template.json`, `rollup.json`) for each of the `9` remaining M4 packs under `/fixtures/packs/<key>/`: `healthcare`, `fintech`, `ecommerce`, `logistics`, `hospitality`, `construction`, `professional_services`, `energy`, `nonprofit`.
+   - Update `/fixtures/packs/CHECKSUMS.json`: preserve all `22` existing M2 hashes byte-identical (`schema/pack.schema.json` + `saas`, `retail`, `manufacturing`) and append exact SHA-256 hashes for all `63` new files (`85` total entries).
+   - Update `/shared/packs.ts`: define `M4_INDUSTRY_PACK_KEYS` (all `12` keys: `M2_INDUSTRY_PACK_KEYS` + the `9` new keys; keep `M2_INDUSTRY_PACK_KEYS` exported for backward compatibility) and bind `IndustryPackKeySchema = z.enum(M4_INDUSTRY_PACK_KEYS)`.
+   - Update `/server/db/repositories/packs.ts`: iterate `M4_INDUSTRY_PACK_KEYS` inside `loadVerifiedPacks()` (export `listIndustryPacks` returning all `12`).
+   - Update `/core/packs/packs.test.ts`: verify all `12` packs pass SHA-256 check, `validateIndustryPackBundle`, `compilePackToChartAccounts`, and negative `seed_sql` rejection.
+2. **Invariants**: Zero `seed_sql` or executable fields; `schema_version === "1.0.0"`; every account compiles onto a valid `STATEMENT_LINE_MAP` key.
+
+#### `WI-0062B` · Template Library Filter & Preview UI inside `/coa-mapper` (`DEC-015`)
+1. **Exact Target Files**:
+   - Upgrade `IndustryPackCatalogPanel` inside `/src/pages/CoaMapperPage.tsx` (zero 8th route): add search input + vertical filter (`All` / calendar / vertical search), expandable preview showing compiled CoA accounts, drivers, and KPIs before applying, and audited `pack.apply` (`owner`/`editor`).
+   - Extend `/server/server.test.ts` (list returns `12` verified packs, apply `healthcare` or `fintech` audits `pack.apply`, viewer `403`) and `/src/spine.test.tsx` (filter + preview + zero `.rounded-full` pills + 5 states).
+
+---
+
+### §8.4 · Wave 4 Blueprint — Scheduled Distributions & Threshold Alerts (`WI-0063A` / `WI-0063B`, `DEC-044`)
+
+#### `WI-0063A` · Distributions Schema (`0019`), Pure Redaction/Threshold Kernel & RBAC API
+1. **Exact Target Files**:
+   - Create `/db/migrations/0019_m4_distributions.sql` (`#54 report_schedule`, `#55 alert_rule` — pre-unlocked in `scripts/schema-scope.mjs` under `DEC-044`): composite `(company_id, id)` unique FKs, `timestamptz`, `NUMERIC(28,6)` `threshold_value`, `channel IN ('email', 'slack', 'teams', 'webhook')`, `operator IN ('gt', 'lt', 'gte', 'lte')`, `status IN ('active', 'paused')`.
+   - Register `'0019_m4_distributions.sql': "SELECT to_regclass('public.report_schedule') AS reg"` in `/server/db/migrate.ts` and run `npx tsx scripts/schema-parity.ts --update`.
+   - Create `/shared/distributions.ts`, `/core/ops/distributions.ts` (export from `/core/index.ts`), and colocated `/core/ops/distributions.test.ts`:
+     - Pure `validateCronExpression(cron)`: 5 whitespace-separated cron fields matching strict character whitelist; throws `INVALID_CRON_EXPRESSION`.
+     - Pure `validateChannelTarget(channel, target)`: `'email'` requires valid email format (`INVALID_EMAIL_TARGET`); `'slack' | 'teams' | 'webhook'` requires `https://` URL (`INVALID_WEBHOOK_URL`).
+     - Pure `evaluateAlertRule(rule, observedValue)`: uses `/core/money#parseDecimal` (`gt`, `lt`, `gte`, `lte`), returns `false` when `status === 'paused'`.
+     - Pure `buildRedactedNotificationPayload(input)`: produces `SEC10`-safe payload containing ONLY `channel`, `alertCode`, `metricKey`, `periodCode`, `deepLink` (`/board-pack?period=<periodCode>&alert=<alertCode>`), and sanitized summary with all emails, SSNs, and currency amounts stripped (`redactedCount` tracked). Tested byte-exact against pre-staged `/fixtures/oracles/ops/alert_payload_oracle.json`.
+   - Create `/server/db/repositories/distributions.ts` and mount routes in `/server/app.ts`: `GET/POST /api/companies/:companyId/distributions/schedules`, `PATCH .../schedules/:id/status`, `POST .../schedules/:id/dispatch` (`Idempotency-Key` -> `job` dedup `JOB1` + `notification`), `GET/POST .../distributions/alerts`, `PATCH .../alerts/:id/status`, `POST .../alerts/evaluate`.
+   - Extend `/server/db/schema.test.ts` and `/server/server.test.ts`.
+
+#### `WI-0063B` · Distributions & Alert Rules Drawer inside `/board-pack` (`DEC-015`)
+1. **Exact Target Files**:
+   - Add client methods in `/src/api/client.ts` (`listReportSchedules`, `createReportSchedule`, `setReportScheduleStatus`, `dispatchReportSchedule`, `listAlertRules`, `createAlertRule`, `setAlertRuleStatus`, `evaluateAlertRules`).
+   - Create `/src/components/DistributionsDrawer.tsx` mounted inside `/src/pages/BoardPackPage.tsx` (`DEC-015`): manage schedules & alert rules, pause/resume, surface `422` validation errors for bad cron/HTTP webhook URLs, read-only for `viewer`, single `<h1>`, zero `.rounded-full` pills, 5 UI states.
+   - Extend `/src/api/client.test.ts` and `/src/spine.test.tsx`.
+
+---
+
+### §8.5 · Wave 5 Blueprint — Dimension-Level Row Security (`WI-0064A` / `WI-0064B`, `DEC-044`)
+
+#### `WI-0064A` · `0020_m4_dim_rbac.sql`, Pure `/core/auth/dimPolicy.ts` & Scoped Read Enforcement
+1. **Exact Target Files**:
+   - Create `/db/migrations/0020_m4_dim_rbac.sql` (`#56 dimension_access_policy`: `(company_id, user_id, dimension_kind, dimension_code)` unique, `dimension_kind IN ('department', 'entity')`, `effect IN ('allow', 'deny')`, composite FKs, `timestamptz`). Register sentinel in `/server/db/migrate.ts` and update `db/schema.snapshot.json`.
+   - Create `/shared/dimRbac.ts`, pure `/core/auth/dimPolicy.ts` (export from `/core/index.ts`), and colocated `/core/auth/dimPolicy.test.ts`: `evaluateDimensionAccess(policies, { dimensionKind, dimensionCode })` (deny overrides allow; unrestricted if zero allow rules for that user/kind; scoped filter helper).
+   - Create `/server/db/repositories/dimRbac.ts` (`listDimensionPolicies`, `upsertDimensionPolicy`, `deleteDimensionPolicy`, `resolveUserDimensionScope`) and enforce server-side scoping across `reports.ts` (`getTrialBalance`, `getFinancialStatements`) and `/api/companies/:companyId/dimension-policies` routes (`owner`-only writes, `403` for non-owners & foreign-department drill attempts).
+   - Extend `/server/db/schema.test.ts` and `/server/server.test.ts`.
+
+#### `WI-0064B` · Dimension Policy Editor in `/setup` & Scope Disclosure Banner (`DEC-015`)
+1. **Exact Target Files**:
+   - Add client methods in `/src/api/client.ts`; mount `DimensionRbacPanel` inside `/src/pages/CompanySetupPage.tsx` (`owner` editor, non-owners read-only) and show active scope disclosure banner on `/statements` when viewer results are dimension-filtered (`TASTE3`).
+   - Extend `/src/api/client.test.ts` and `/src/spine.test.tsx`.
+
+---
+
+### §8.6 · Wave 5 Blueprint — Enterprise SSO SAML/OIDC (`WI-0065A` / `WI-0065B`, `DEC-044`)
+
+#### `WI-0065A` · `0021_m4_sso.sql`, Claim/Domain Verifier & SSO Config API
+1. **Exact Target Files**:
+   - Create `/db/migrations/0021_m4_sso.sql` (`#57 sso_provider_config`: `protocol IN ('saml', 'oidc')`, `issuer_url`, `allowed_domains` JSONB, `certificate_fingerprint`, `client_id`, `secret_hash`, `enforced` boolean, composite FK, `timestamptz`). Register sentinel in `/server/db/migrate.ts` & update `db/schema.snapshot.json`.
+   - Create `/shared/sso.ts`, pure `/core/auth/sso.ts` (export from `/core/index.ts`) + `/core/auth/sso.test.ts`: validate HTTPS `issuerUrl`, domain allow-list matching, and synthetic signed SAML/OIDC claim verification (reject unsigned/mismatched-domain claims with `401`/`403`).
+   - Create `/server/db/repositories/sso.ts` (write-only `secret_hash` via SHA-256, never echoes secrets `SEC4`, audited `sso.config_upsert`), wire `/api/companies/:companyId/sso` (`owner` write) and `/api/auth/sso/verify` in `/server/app.ts`.
+   - Extend `/server/db/schema.test.ts`, `/server/auth/session.test.ts`, and `/server/server.test.ts`.
+
+#### `WI-0065B` · SSO Sign-In & Setup Configuration UI (`DEC-015`)
+1. **Exact Target Files**:
+   - Add client methods in `/src/api/client.ts`; add SSO sign-in flow on `/src/pages/SignInPage.tsx` (surfaces exact errors with retry) and Owner IdP configuration card inside `/src/pages/CompanySetupPage.tsx` (write-only secret input cleared on save, zero pills).
+   - Extend `/src/api/client.test.ts` and `/src/spine.test.tsx`.
+
+---
+
+### §8.7 · Wave 5 Blueprint — SOX / ICFR Segregation of Duties & Attestations (`WI-0066A` / `B` / `C`, `DEC-044`)
+
+#### `WI-0066A` · Pure SOX SoD & Decimal Threshold Kernel (`/core/compliance/sox.ts`)
+1. **Exact Target Files**:
+   - Create `/shared/sox.ts`, pure `/core/compliance/sox.ts` (export from `/core/index.ts`), and `/core/compliance/sox.test.ts`:
+     - `evaluateSoxApproval({ preparerId, approverId, approverRole, actionKind, amount, rules })`: enforces `preparerId !== approverId` (`SOX_SOD_VIOLATION`), validates non-negative Decimal `amount` via `/core/money#parseDecimal` (`SOX_INVALID_AMOUNT`) and non-empty actors (`SOX_INVALID_ACTOR`), resolves matching `[minAmount, maxAmount]` tier in pure Decimal, and checks role hierarchy (`owner > approver > editor > viewer`, returning `SOX_THRESHOLD_ROLE_INSUFFICIENT` if insufficient).
+     - Tested byte-exact against pre-staged `/fixtures/oracles/compliance/sox_oracle.json`.
+
+#### `WI-0066B` · `0022_m4_sox.sql`, SoD Enforcement & Control Attestations API
+1. **Exact Target Files**:
+   - Create `/db/migrations/0022_m4_sox.sql` (`#58 approval_matrix_rule`, `#59 control_attestation` with `NUMERIC(28,6)` thresholds, composite FKs, `timestamptz`). Register sentinel in `/server/db/migrate.ts` & update `db/schema.snapshot.json`.
+   - Create `/server/db/repositories/sox.ts` (`listApprovalMatrixRules`, `upsertApprovalMatrixRule`, `evaluateAndEnforceSox`, `recordControlAttestation`, `listControlAttestations`), wire SoD enforcement into approval transitions (`403 SOX_SOD_VIOLATION` on self-approval), and mount `/api/companies/:companyId/sox/{rules,attestations}` in `/server/app.ts` (`audit_log` chained).
+   - Extend `/server/db/schema.test.ts` and `/server/server.test.ts`.
+
+#### `WI-0066C` · `SoxControlsPanel` inside `/model-grid?tab=close` (`DEC-015`)
+1. **Exact Target Files**:
+   - Add client methods in `/src/api/client.ts`; create `/src/components/SoxControlsPanel.tsx` mounted inside `/src/pages/ModelGridPage.tsx` `?tab=close` showing approval threshold tiers, explicit SoD preparer-cannot-approve disclosure (`TASTE3`), quarterly attestation form, zero pills, 5 UI states.
+   - Extend `/src/api/client.test.ts` and `/src/planning.test.tsx`.
+
+---
+
+### §8.8 · Wave 5 Blueprint — Privacy Data Map & DSR Erasure Cascade (`WI-0067A` / `B` / `C`, `DEC-044`)
+
+#### `WI-0067A` · Machine-Checked Schema Data Map & Pure DSR SLA State Machine
+1. **Exact Target Files**:
+   - Create `/shared/privacy.ts` classifying every table/column class (`pii` | `financial` | `system` | `secret`) with a table-level & column-override registry verified against `db/schema.snapshot.json` (`100%` table coverage in `/shared/privacy.test.ts`).
+   - Create pure `/core/compliance/dsr.ts` (export from `/core/index.ts`) and `/core/compliance/dsr.test.ts`: valid DSR kinds (`access`, `rectify`, `port`, `erase`), state transitions (`submitted -> in_review -> completed | rejected`), and 30-day statutory SLA countdown calculation.
+
+#### `WI-0067B` · `0023_m4_dsr.sql` & Cryptographic Erasure Cascade API
+1. **Exact Target Files**:
+   - Create `/db/migrations/0023_m4_dsr.sql` (`#60 dsr_request`: `request_kind`, `subject_email_hash`, `status`, `due_at`, `completed_at`, `result_summary_json`, composite FK, `timestamptz`). Register sentinel in `/server/db/migrate.ts` & update `db/schema.snapshot.json`.
+   - Create `/server/db/repositories/dsr.ts` (`createDsrRequest`, `listDsrRequests`, `executeDsrRequest`): executes access/port export JSON or PII cryptographic erasure (`[REDACTED-DSR-<id>]` on personal display names/emails/comments while keeping `audit_log` hash chain intact and verifiable via `verifyCompanyAuditLog`). Mount `/api/companies/:companyId/dsr*` (`owner`-only) in `/server/app.ts`.
+   - Extend `/server/db/schema.test.ts` and `/server/server.test.ts`.
+
+#### `WI-0067C` · Privacy & DSR Portal inside `/setup` (`DEC-015`)
+1. **Exact Target Files**:
+   - Add client methods in `/src/api/client.ts`; mount `PrivacyDsrPanel` inside `/src/pages/CompanySetupPage.tsx` requiring typed company name confirmation before submitting erasure (`L6`, `DSR1`), displaying SLA due date & status, zero pills, 5 UI states.
+   - Extend `/src/api/client.test.ts` and `/src/spine.test.tsx`.
+
+---
+
+### §8.9 · Wave 5 Blueprint — Observability, FinOps & Threat Model (`WI-0068A` / `WI-0068B`, `DEC-044`)
+
+#### `WI-0068A` · Structured `request_id` Tracing, FinOps Cost Tracker & Safe Log Redactor
+1. **Exact Target Files**:
+   - Create `/shared/observability.ts`, pure `/core/ops/observability.ts` (export from `/core/index.ts`) + `/core/ops/observability.test.ts`: `redactStructuredLogEntry(entry)` stripping secret keys/emails/GL amount fields (`OBS1`) and `evaluateFinOpsBudget({ monthlySpendUsd, monthlyBudgetUsd, warnRatio })` in pure Decimal.
+   - Wire `X-Request-Id` propagation middleware + `/api/companies/:companyId/ops/finops` summary endpoint in `/server/app.ts` (zero `console.log` — structured sink callback testable in `server/server.test.ts`).
+
+#### `WI-0068B` · STRIDE Threat Model & Key Rotation Rehearsal
+1. **STRIDE Surface Summary (`PRV3`, `SECP2`, `SEC9`)**:
+   - **Spoofing**: Bearer JWT & SAML/OIDC verification (`server/auth/session.ts`); dual-key verifier ring supports zero-downtime key rotation (`activeKid` + `previousKid`).
+   - **Tampering**: PostgreSQL `audit_log` hash chain + immutability triggers (`0001`), `gl_line` balance triggers, optimistic `expectedVersion` (`409`).
+   - **Repudiation**: Every mutating endpoint appends a chained `audit_log` record with `actor_id` and `request_id`.
+   - **Information Disclosure**: Composite `(company_id, ...)` FKs, `requireCompanyActor`, `SEC10` webhook redaction, write-only `vault:sha256:` connector/SSO secrets, `AI2` PII redaction.
+   - **Denial of Service / Elevation of Privilege**: SQL hourly AI rate limit (`429`), pagination limit caps (`<=500`), RBAC + Dimension RBAC + SOX SoD.
+2. **Exact Target Files**:
+   - Support rotating verifier key sets (`verifyWithKeyRing`) in `/server/auth/session.ts` and add a live key-rotation rehearsal test in `/server/auth/session.test.ts` proving tokens signed with `kid-1` remain valid during overlap, `kid-2` signs new sessions, and retiring `kid-1` rejects stale tokens `401`.
+
+---
+
+### §8.10 · Wave 6 Blueprint — Billing, Tier Entitlements & Stripe Adapter (`WI-0069A` / `B` / `C`, `DEC-044`)
+
+#### `WI-0069A` · `0024_m4_billing.sql`, Entitlements Engine & Usage Metering (`BIL1–BIL3`)
+1. **Exact Target Files**:
+   - Create `/db/migrations/0024_m4_billing.sql` (`#61 subscription_state`, `#62 usage_meter_event`: `tier IN ('starter', 'growth', 'enterprise')`, `status IN ('trialing', 'active', 'past_due', 'canceled')`, composite FKs, `timestamptz`, zero FKs into `gl_entry`/`gl_line` `BIL3`). Register sentinel in `/server/db/migrate.ts` & update `db/schema.snapshot.json`.
+   - Create `/shared/billing.ts`, pure `/core/ops/billing.ts` (export from `/core/index.ts`) + `/core/ops/billing.test.ts`: `evaluateEntitlement({ tier, status, feature })` tested byte-exact against pre-staged `/fixtures/oracles/billing/entitlements_oracle.json`.
+   - Create `/server/db/repositories/billing.ts` (`getSubscriptionState`, `upsertSubscriptionState`, `recordUsageMeterSafe` — catches & isolates metering errors so GL writes NEVER fail `BIL2`, `assertCompanyEntitled`), mount `/api/companies/:companyId/billing` in `/server/app.ts`.
+   - Extend `/server/db/schema.test.ts` and `/server/server.test.ts`.
+
+#### `WI-0069B` · Signed Stripe Webhook Handler & Checkout/Portal Session Routes
+1. **Exact Target Files**:
+   - Add pure `verifyStripeWebhookSignature({ rawBody, signatureHeader, secret, toleranceSeconds, nowEpochSeconds })` (HMAC-SHA256 via `node:crypto` timing-safe compare in `/server/billing/stripe.ts`), `POST /api/billing/webhooks/stripe` (`401` on invalid signature, idempotent invoice/cancel/refund tier downgrade), and `POST /api/companies/:companyId/billing/portal` (`owner` only).
+   - Extend `/server/server.test.ts` with signed valid, tampered, and replay webhook vectors.
+
+#### `WI-0069C` · Billing & Usage Panel inside `/setup` (`DEC-015`)
+1. **Exact Target Files**:
+   - Add client methods in `/src/api/client.ts`; mount `BillingPanel` inside `/src/pages/CompanySetupPage.tsx` displaying tier, seats/AI usage metering, cancellation/refund policy notice, read-only for non-owners, zero fake credit card inputs, zero pills, 5 UI states.
+   - Extend `/src/api/client.test.ts` and `/src/spine.test.tsx`.
+
+---
+
+### §8.11 · Wave 6 Blueprint — Public API v1, HMAC Webhooks & Feature Flags (`WI-0070A` / `WI-0070B`, `DEC-044`)
+
+#### `WI-0070A` · `0025_m4_api_webhooks.sql`, `/v1/*` Routes, HMAC Signing & `docs/openapi/v1.json`
+1. **Exact Target Files**:
+   - Create `/db/migrations/0025_m4_api_webhooks.sql` (`#63 api_key`, `#64 webhook_subscription`, `#65 webhook_delivery`, `#66 feature_flag`, composite FKs, `timestamptz`, hashed `key_hash` / `secret_hash`). Register sentinel in `/server/db/migrate.ts` & update `db/schema.snapshot.json` (`66` tables total).
+   - Create `/shared/publicApi.ts`, pure `/core/ops/webhooks.ts` (export from `/core/index.ts`) + `/core/ops/webhooks.test.ts` (canonical payload signing descriptor + feature-flag evaluation with off-state parity `API4`).
+   - Create `/server/db/repositories/publicApi.ts` (show-once API key creation returning raw token once & storing only SHA-256 hash, webhook subscription CRUD, HMAC-SHA256 signed test delivery log, feature flag toggle), mount cursor-paginated `/v1/trial-balance`, `/v1/statements`, `/v1/webhooks`, `/v1/flags` alongside `/api/companies/:companyId/developer/{keys,webhooks,flags}` in `/server/app.ts` without breaking `/api/*`.
+   - Commit deterministic OpenAPI 3.1 document `/docs/openapi/v1.json` matching every mounted `/v1/*` route (verified in `/server/server.test.ts`).
+   - Extend `/server/db/schema.test.ts` and `/server/server.test.ts`.
+
+#### `WI-0070B` · API Keys, Webhooks & Feature Flags Drawer inside `/setup` (`DEC-015`)
+1. **Exact Target Files**:
+   - Add client methods in `/src/api/client.ts`; mount `ApiWebhooksPanel` inside `/src/pages/CompanySetupPage.tsx` (show-once API key copy box never re-readable after dismiss, webhook registration + test ping receipt, feature flag toggle, zero pills, 5 UI states).
+   - Extend `/src/api/client.test.ts` and `/src/spine.test.tsx`.
+
+---
+
+### §8.12 · Wave 6 Blueprint — PWA Offline Read-Only Cache & Conflict Rollback (`WI-0071`, `DEC-044`)
+1. **Exact Target Files**:
+   - Create `/public/manifest.webmanifest` (link in `/index.html`) and `/public/sw.js` caching only GET `/statements` and static shell assets while NEVER caching or mutating POST/PUT/PATCH/DELETE writes (`MOB1`).
+   - Add pure offline-read / optimistic-conflict rollback state helper in `/src/state/offlineGuard.ts` (+ `/src/state/offlineGuard.test.ts`) and surface explicit `"Offline — read-only cached view; edits disabled"` banner when `!navigator.onLine`, plus `409 MODEL_VERSION_LOCKED` rollback displaying newer server value (`STATE3`).
+   - Extend `/src/planning.test.tsx` (`STATE3` conflict rollback) and `/src/spine.test.tsx` (PWA manifest & offline read-only banner).
+
+---
+
+### §8.13 · Wave 6 Blueprint — Chaos Failure-Injection Suite & Standalone Export Proof (`WI-0072`, `DEC-044`)
+1. **Exact Target Files**:
+   - Add chaos failure-injection tests in `/server/server.test.ts` proving: (a) AI kill-switch ON (`aiEnabled = false`) and simulated provider outage fall back cleanly (`AI6`, `RES3`) while GL/Statements/Planning stay functional; (b) failed sync/job leaves zero partial GL rows and records auditable failure state (`JOB2`); (c) billing metering failure never blocks GL commit (`BIL2`).
+   - Add `/docs/runbooks/m4-incident-drills.md` documenting executed chaos & rollback drill transcripts (`OPS2`).
+
+---
+
+### §8.14 · Wave 6 Blueprint — Taste/A11y/Mutation Audit & M4 Gate Review (`WI-0073` / `WI-0074`, `DEC-044`)
+1. **`WI-0073` Exact Deliverables**:
+   - Add comprehensive `/core` boundary/mutation-killer test coverage in `/core/` tests verifying branch inversions are caught across money, calendar, statements, variance, planning, sox, and distributions (`TST2`).
+   - Verify `e2e/spine-harness.spec.ts` covers `375px` mobile, `ar-SA` RTL, `0` `.rounded-full` status pills (`TASTE1`), single `<h1>`, and structural XLSX/PDF/PPTX tie-out (`TST4`).
+2. **`WI-0074` Exact Deliverables**:
+   - Compile `/docs/m4-gate-review.md` matching M1/M3 audit rigor across all M4 technical gates (`WI-0060A`–`WI-0073`, `66` DB tables `0001..0025`, bundle `<250 KB`, `npm run verify` `17/17 <60s`), while keeping real-world `OWNER` & `EXTERNAL` gates (`WI-0065-EXT`, `WI-0069-OWN`, `WI-0075-EXT`, `WI-0076-EXT`, `WI-0077-OWN`, `WI-0078-OWN`) explicitly marked **`UNMET`** (never claiming external SOC 2 / Pen-Test / GA complete).
+
+---
+
 ### §7.8 · Wave 2 Blueprint — SaaS Metrics & Cohort Unit Economics (`WI-0052A` / `B` / `C`, `DEC-031`)
 
 #### `WI-0052A` · Single-Catalog SaaS Metric Definitions & Cohort Kernel

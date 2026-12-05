@@ -1,0 +1,75 @@
+{
+  "oracleVersion": "1.0.0",
+  "wi": "WI-0069A",
+  "authority": "SPEC §8.10 · DEC-044 (Pre-staged by Gemini 4 Neon S-007)",
+  "tierMatrix": {
+    "starter": {
+      "maxSeats": 5,
+      "maxEntities": 1,
+      "aiCallsPerMonth": 50,
+      "features": ["core_spine", "planning", "board_pack"]
+    },
+    "growth": {
+      "maxSeats": 25,
+      "maxEntities": 5,
+      "aiCallsPerMonth": 500,
+      "features": ["core_spine", "planning", "board_pack", "consolidation", "simulations", "distributions"]
+    },
+    "enterprise": {
+      "maxSeats": 250,
+      "maxEntities": 50,
+      "aiCallsPerMonth": 5000,
+      "features": ["core_spine", "planning", "board_pack", "consolidation", "simulations", "distributions", "sso", "sox", "public_api"]
+    }
+  },
+  "entitlementCases": [
+    {
+      "id": "starter_blocks_sso",
+      "tier": "starter",
+      "status": "active",
+      "feature": "sso",
+      "expectedAllowed": false,
+      "expectedCode": "ENTITLEMENT_REQUIRED"
+    },
+    {
+      "id": "growth_allows_simulations",
+      "tier": "growth",
+      "status": "active",
+      "feature": "simulations",
+      "expectedAllowed": true,
+      "expectedCode": null
+    },
+    {
+      "id": "enterprise_allows_sox",
+      "tier": "enterprise",
+      "status": "active",
+      "feature": "sox",
+      "expectedAllowed": true,
+      "expectedCode": null
+    },
+    {
+      "id": "canceled_blocks_paid_features",
+      "tier": "enterprise",
+      "status": "canceled",
+      "feature": "sso",
+      "expectedAllowed": false,
+      "expectedCode": "SUBSCRIPTION_INACTIVE"
+    },
+    {
+      "id": "canceled_still_allows_core_spine_read",
+      "tier": "starter",
+      "status": "canceled",
+      "feature": "core_spine",
+      "expectedAllowed": true,
+      "expectedCode": null
+    },
+    {
+      "id": "past_due_grace_blocks_enterprise_api",
+      "tier": "enterprise",
+      "status": "past_due",
+      "feature": "public_api",
+      "expectedAllowed": false,
+      "expectedCode": "SUBSCRIPTION_INACTIVE"
+    }
+  ]
+}

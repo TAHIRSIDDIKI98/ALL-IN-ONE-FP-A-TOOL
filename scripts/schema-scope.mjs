@@ -129,6 +129,47 @@ export const APPROVED_M4_ARCHIVING_TABLES = [
   'fiscal_year_archive',
 ];
 
+/** Opened in M4 Wave 4 under DEC-044 (SPEC §8.4 Scheduled Distributions & Threshold Alerts, 0019). */
+export const APPROVED_M4_DISTRIBUTION_TABLES = [
+  'report_schedule',
+  'alert_rule',
+];
+
+/** Opened in M4 Wave 5 under DEC-044 (SPEC §8.5 Dimension-Level RBAC, 0020). */
+export const APPROVED_M4_DIM_RBAC_TABLES = [
+  'dimension_access_policy',
+];
+
+/** Opened in M4 Wave 5 under DEC-044 (SPEC §8.6 SSO SAML/OIDC, 0021). */
+export const APPROVED_M4_SSO_TABLES = [
+  'sso_provider_config',
+];
+
+/** Opened in M4 Wave 5 under DEC-044 (SPEC §8.7 SOX / ICFR Controls, 0022). */
+export const APPROVED_M4_SOX_TABLES = [
+  'approval_matrix_rule',
+  'control_attestation',
+];
+
+/** Opened in M4 Wave 5 under DEC-044 (SPEC §8.8 Privacy & DSR Erasure Cascade, 0023). */
+export const APPROVED_M4_DSR_TABLES = [
+  'dsr_request',
+];
+
+/** Opened in M4 Wave 6 under DEC-044 (SPEC §8.10 Billing & Entitlements, 0024). */
+export const APPROVED_M4_BILLING_TABLES = [
+  'subscription_state',
+  'usage_meter_event',
+];
+
+/** Opened in M4 Wave 6 under DEC-044 (SPEC §8.11 Public API v1, Webhooks & Feature Flags, 0025). */
+export const APPROVED_M4_API_WEBHOOK_TABLES = [
+  'api_key',
+  'webhook_subscription',
+  'webhook_delivery',
+  'feature_flag',
+];
+
 const APPROVED_SET = new Set([
   ...APPROVED_M1_TABLES,
   ...APPROVED_M2_COLLABORATION_TABLES,
@@ -147,6 +188,13 @@ const APPROVED_SET = new Set([
   ...APPROVED_M3_LINEAGE_TABLES,
   ...APPROVED_M4_SIMULATION_TABLES,
   ...APPROVED_M4_ARCHIVING_TABLES,
+  ...APPROVED_M4_DISTRIBUTION_TABLES,
+  ...APPROVED_M4_DIM_RBAC_TABLES,
+  ...APPROVED_M4_SSO_TABLES,
+  ...APPROVED_M4_SOX_TABLES,
+  ...APPROVED_M4_DSR_TABLES,
+  ...APPROVED_M4_BILLING_TABLES,
+  ...APPROVED_M4_API_WEBHOOK_TABLES,
 ]);
 
 export function checkSchemaScope(rootDir = process.cwd(), { requireComplete = false } = {}) {

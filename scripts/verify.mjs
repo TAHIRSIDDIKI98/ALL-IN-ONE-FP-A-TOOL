@@ -19,6 +19,7 @@ const STATIC_READONLY_STEPS = [
   { id: 'constitution', cmd: 'node', args: ['scripts/constitution-check.mjs'] },
   { id: 'licenses', cmd: 'node', args: ['scripts/license-check.mjs'] },
   { id: 'work-integrity', cmd: 'node', args: ['scripts/work-integrity.mjs'] },
+  { id: 'session-contract', cmd: 'node', args: ['scripts/session-contract.mjs'] },
   { id: 'no-native-deps', cmd: 'node', args: ['scripts/no-native-deps.mjs'] },
   { id: 'schema-scope', cmd: 'node', args: ['scripts/schema-scope.mjs'] },
 ];
@@ -141,4 +142,4 @@ if (failed) {
   process.exit(1);
 }
 
-console.log(`\nVERIFY GREEN: ${summary.length}/16 gates passed in ${totalMs}ms (<60000ms budget, 0 secrets).`);
+console.log(`\nVERIFY GREEN: ${summary.length}/17 gates passed in ${totalMs}ms (<60000ms budget, 0 secrets).`);

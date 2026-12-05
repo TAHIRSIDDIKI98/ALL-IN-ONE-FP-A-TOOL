@@ -1,0 +1,87 @@
+{
+  "oracleVersion": "1.0.0",
+  "wi": "WI-0066A",
+  "authority": "SPEC §8.7 · DEC-044 (Pre-staged by Gemini 4 Neon S-007)",
+  "sodCases": [
+    {
+      "id": "self_approval_blocked",
+      "preparerId": "user-alice",
+      "approverId": "user-alice",
+      "approverRole": "owner",
+      "actionKind": "plan_approval",
+      "amount": "25000.00",
+      "rules": [
+        { "actionKind": "plan_approval", "minAmount": "0.00", "maxAmount": null, "requiredRole": "approver" }
+      ],
+      "expectedAllowed": false,
+      "expectedCode": "SOX_SOD_VIOLATION"
+    },
+    {
+      "id": "distinct_approver_within_tier_allowed",
+      "preparerId": "user-alice",
+      "approverId": "user-bob",
+      "approverRole": "approver",
+      "actionKind": "plan_approval",
+      "amount": "50000.00",
+      "rules": [
+        { "actionKind": "plan_approval", "minAmount": "0.00", "maxAmount": "100000.00", "requiredRole": "approver" },
+        { "actionKind": "plan_approval", "minAmount": "100000.01", "maxAmount": null, "requiredRole": "owner" }
+      ],
+      "expectedAllowed": true,
+      "expectedCode": null
+    },
+    {
+      "id": "above_threshold_requires_owner",
+      "preparerId": "user-alice",
+      "approverId": "user-bob",
+      "approverRole": "approver",
+      "actionKind": "plan_approval",
+      "amount": "100000.01",
+      "rules": [
+        { "actionKind": "plan_approval", "minAmount": "0.00", "maxAmount": "100000.00", "requiredRole": "approver" },
+        { "actionKind": "plan_approval", "minAmount": "100000.01", "maxAmount": null, "requiredRole": "owner" }
+      ],
+      "expectedAllowed": false,
+      "expectedCode": "SOX_THRESHOLD_ROLE_INSUFFICIENT"
+    },
+    {
+      "id": "owner_above_threshold_distinct_allowed",
+      "preparerId": "user-alice",
+      "approverId": "user-carol",
+      "approverRole": "owner",
+      "actionKind": "period_unlock",
+      "amount": "250000.00",
+      "rules": [
+        { "actionKind": "period_unlock", "minAmount": "0.00", "maxAmount": null, "requiredRole": "owner" }
+      ],
+      "expectedAllowed": true,
+      "expectedCode": null
+    },
+    {
+      "id": "viewer_never_approves",
+      "preparerId": "user-alice",
+      "approverId": "user-dave",
+      "approverRole": "viewer",
+      "actionKind": "rectification",
+      "amount": "100.00",
+      "rules": [
+        { "actionKind": "rectification", "minAmount": "0.00", "maxAmount": null, "requiredRole": "approver" }
+      ],
+      "expectedAllowed": false,
+      "expectedCode": "SOX_THRESHOLD_ROLE_INSUFFICIENT"
+    }
+  ],
+  "negativeCases": [
+    {
+      "id": "reject_negative_amount",
+      "amount": "-0.01",
+      "expectedError": "SOX_INVALID_AMOUNT"
+    },
+    {
+      "id": "reject_empty_preparer",
+      "preparerId": "",
+      "approverId": "user-bob",
+      "expectedError": "SOX_INVALID_ACTOR"
+    }
+  ]
+}

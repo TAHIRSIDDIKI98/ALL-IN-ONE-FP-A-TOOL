@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "0016_m3_lineage",
-  "migration": "db/migrations/0016_m3_lineage.sql",
-  "tableCount": 50,
+  "schemaVersion": "0018_m4_archiving",
+  "migration": "db/migrations/0018_m4_archiving.sql",
+  "tableCount": 53,
   "tables": [
     "account",
     "ai_egress_audit",
@@ -21,6 +21,7 @@
     "connector_config",
     "consolidation_run",
     "credit_facility",
+    "data_retention_policy",
     "department",
     "dimension_allocation_rule",
     "entity",
@@ -29,6 +30,7 @@
     "exception_finding_event",
     "fiscal_calendar",
     "fiscal_period",
+    "fiscal_year_archive",
     "fx_rate",
     "gl_entry",
     "gl_line",
@@ -49,6 +51,7 @@
     "saas_cohort_fact",
     "sales_quota",
     "scenario",
+    "simulation_run",
     "statement_line",
     "sync_run",
     "treasury_forecast_line",
@@ -151,6 +154,31 @@
       "type": "NUMERIC(28,6)"
     },
     {
+      "table": "fiscal_year_archive",
+      "column": "total_debit",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "total_credit",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "revenue_total",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "net_income",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "closing_cash",
+      "type": "NUMERIC(28,6)"
+    },
+    {
       "table": "gl_entry",
       "column": "total_debit",
       "type": "NUMERIC(28,6)"
@@ -218,6 +246,46 @@
     {
       "table": "sales_quota",
       "column": "attainment_ratio",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "simulation_run",
+      "column": "base_outcome",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "simulation_run",
+      "column": "min_outcome",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "simulation_run",
+      "column": "p10",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "simulation_run",
+      "column": "p50",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "simulation_run",
+      "column": "p90",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "simulation_run",
+      "column": "max_outcome",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "simulation_run",
+      "column": "mean_outcome",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "simulation_run",
+      "column": "spread_p90_p10",
       "type": "NUMERIC(28,6)"
     },
     {
@@ -1739,6 +1807,69 @@
       "default": "now()"
     },
     {
+      "table": "data_retention_policy",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "data_retention_policy",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "data_retention_policy",
+      "column": "data_class",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "data_retention_policy",
+      "column": "active_retention_days",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "data_retention_policy",
+      "column": "archive_after_days",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "data_retention_policy",
+      "column": "delete_after_days",
+      "type": "integer",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "data_retention_policy",
+      "column": "hold_legal",
+      "type": "boolean",
+      "nullable": false,
+      "default": "false"
+    },
+    {
+      "table": "data_retention_policy",
+      "column": "updated_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "data_retention_policy",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "department",
       "column": "id",
       "type": "uuid",
@@ -2371,6 +2502,160 @@
     {
       "table": "fiscal_period",
       "column": "lock_updated_by",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "fiscal_year",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "storage_tier",
+      "type": "text",
+      "nullable": false,
+      "default": "'cold_archive'::text"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "entry_count",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "row_count",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "total_debit",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "total_credit",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "revenue_total",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "net_income",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "closing_cash",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "by_line_json",
+      "type": "jsonb",
+      "nullable": false,
+      "default": "'{}'::jsonb"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "archive_checksum",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "reason",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "archived_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "archived_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "archive_audit_entry_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "restored_by",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "restored_at",
+      "type": "timestamp with time zone",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "restore_reason",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fiscal_year_archive",
+      "column": "restore_audit_entry_id",
       "type": "uuid",
       "nullable": true,
       "default": null
@@ -3900,6 +4185,202 @@
       "type": "timestamp with time zone",
       "nullable": false,
       "default": "now()"
+    },
+    {
+      "table": "simulation_run",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "simulation_run",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "job_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "idempotency_key",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "fiscal_year",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "scenario_name",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "target_account_code",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "seed",
+      "type": "bigint",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "iteration_count",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "currency_scale",
+      "type": "smallint",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "progress_pct",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "disclosure",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "base_outcome",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "min_outcome",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "p10",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "p50",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "p90",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "max_outcome",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "mean_outcome",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "spread_p90_p10",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "result_checksum",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "request_payload",
+      "type": "jsonb",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "simulation_run",
+      "column": "tornado_rows",
+      "type": "jsonb",
+      "nullable": false,
+      "default": "'[]'::jsonb"
+    },
+    {
+      "table": "simulation_run",
+      "column": "histogram_buckets",
+      "type": "jsonb",
+      "nullable": false,
+      "default": "'[]'::jsonb"
+    },
+    {
+      "table": "simulation_run",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "simulation_run",
+      "column": "completed_at",
+      "type": "timestamp with time zone",
+      "nullable": true,
+      "default": null
     },
     {
       "table": "statement_line",
@@ -6912,6 +7393,152 @@
       "references": "credit_facility.id"
     },
     {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_active_retention_days_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.active_retention_days"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_active_retention_days_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.active_retention_days"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_archive_after_days_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.archive_after_days"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.active_retention_days"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_check1",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.archive_after_days"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_check2",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.archive_after_days"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_check3",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.delete_after_days"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.company_id"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_data_class_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.data_class"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_data_class_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.data_class"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_hold_legal_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.hold_legal"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.id"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.updated_at"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_updated_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "data_retention_policy.updated_by"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_company_id_updated_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "updated_by"
+      ],
+      "references": "membership.company_id"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "data_retention_policy.id"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_company_id_data_class_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "data_class"
+      ],
+      "references": "data_retention_policy.company_id"
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "data_retention_policy.id"
+    },
+    {
       "table": "department",
       "name": "department_active_not_null",
       "type": "CHECK",
@@ -8106,6 +8733,268 @@
         "id"
       ],
       "references": "fiscal_period.id"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_archive_audit_entry_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.archive_audit_entry_id"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_archive_checksum_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.archive_checksum"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_archive_checksum_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.archive_checksum"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_archived_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.archived_at"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_archived_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.archived_by"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_by_line_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.by_line_json"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.total_credit"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_check1",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.restore_audit_entry_id"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_closing_cash_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.closing_cash"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.company_id"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_entry_count_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.entry_count"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_entry_count_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.entry_count"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_fiscal_year_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.fiscal_year"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_fiscal_year_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.fiscal_year"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.id"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_net_income_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.net_income"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_reason_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.reason"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_reason_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.reason"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_revenue_total_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.revenue_total"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_row_count_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.row_count"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_row_count_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.row_count"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.status"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.status"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_storage_tier_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.storage_tier"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_storage_tier_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.storage_tier"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_total_credit_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.total_credit"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_total_debit_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.total_debit"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_total_debit_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "fiscal_year_archive.total_debit"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_archive_audit_entry_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "archive_audit_entry_id"
+      ],
+      "references": "audit_log.id"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_company_id_archived_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "archived_by"
+      ],
+      "references": "membership.company_id"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_company_id_restored_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "restored_by"
+      ],
+      "references": "membership.company_id"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_restore_audit_entry_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "restore_audit_entry_id"
+      ],
+      "references": "audit_log.id"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "fiscal_year_archive.id"
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "fiscal_year_archive.id"
     },
     {
       "table": "fx_rate",
@@ -11183,6 +12072,309 @@
       "references": "scenario.company_id"
     },
     {
+      "table": "simulation_run",
+      "name": "simulation_run_base_outcome_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.base_outcome"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.max_outcome"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.company_id"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.created_at"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_created_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.created_by"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_currency_scale_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.currency_scale"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_currency_scale_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.currency_scale"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_disclosure_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.disclosure"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_disclosure_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.disclosure"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_fiscal_year_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.fiscal_year"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_fiscal_year_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.fiscal_year"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_histogram_buckets_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.histogram_buckets"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.id"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_idempotency_key_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.idempotency_key"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_idempotency_key_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.idempotency_key"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_iteration_count_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.iteration_count"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_iteration_count_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.iteration_count"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_job_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.job_id"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_max_outcome_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.max_outcome"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_mean_outcome_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.mean_outcome"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_min_outcome_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.min_outcome"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_p10_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.p10"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_p50_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.p50"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_p90_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.p90"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_progress_pct_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.progress_pct"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_progress_pct_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.progress_pct"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_request_payload_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.request_payload"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_result_checksum_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.result_checksum"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_result_checksum_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.result_checksum"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_seed_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.seed"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_seed_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.seed"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_spread_p90_p10_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.spread_p90_p10"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.status"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.status"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_tornado_rows_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "simulation_run.tornado_rows"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_company_id_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "created_by"
+      ],
+      "references": "membership.company_id"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_company_id_job_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "job_id"
+      ],
+      "references": "job.id"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "simulation_run.id"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "simulation_run.id"
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_company_id_idempotency_key_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "idempotency_key"
+      ],
+      "references": "simulation_run.company_id"
+    },
+    {
       "table": "statement_line",
       "name": "statement_line_created_at_not_null",
       "type": "CHECK",
@@ -12464,6 +13656,32 @@
       ]
     },
     {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_company_id_data_class_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "data_class"
+      ]
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "data_retention_policy",
+      "name": "data_retention_policy_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
       "table": "department",
       "name": "department_company_id_code_key",
       "unique": true,
@@ -12730,6 +13948,42 @@
       ]
     },
     {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "fiscal_year_archive_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "idx_fiscal_year_archive_company_year",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "fiscal_year",
+        "archived_at"
+      ]
+    },
+    {
+      "table": "fiscal_year_archive",
+      "name": "uq_fiscal_year_archive_active",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "fiscal_year"
+      ]
+    },
+    {
       "table": "fx_rate",
       "name": "fx_rate_company_id_base_currency_quote_currency_rate_type_a_key",
       "unique": true,
@@ -12802,6 +14056,16 @@
       "unique": true,
       "columns": [
         "id"
+      ]
+    },
+    {
+      "table": "gl_line",
+      "name": "idx_gl_line_company_account_period",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "account_id",
+        "period_id"
       ]
     },
     {
@@ -13386,6 +14650,41 @@
     {
       "table": "scenario",
       "name": "scenario_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "simulation_run",
+      "name": "idx_simulation_run_company_created",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "created_at"
+      ]
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_company_id_idempotency_key_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "idempotency_key"
+      ]
+    },
+    {
+      "table": "simulation_run",
+      "name": "simulation_run_pkey",
       "unique": true,
       "columns": [
         "id"
