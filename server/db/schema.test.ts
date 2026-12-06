@@ -1912,6 +1912,63 @@ describe('WI-0007 M1 18-Table Schema Migrations on PGLite (D1–D7, D9)', () => 
     ).rejects.toThrow();
   });
 
+  it('WI-0098A Desktop Sync (0038): enforces direction/status/policy vocabularies and company FK', async () => {
+    const s = await seedBaseTenants(db, 'desktopsync');
+
+    const inserted = await db.query<{ id: string; status: string; conflict_policy: string }>(
+      `INSERT INTO desktop_sync_checkpoint (
+         company_id, remote_label, direction, last_audit_hash,
+         local_snapshot_sha256, remote_snapshot_sha256, status
+       )
+       VALUES ($1, 'OneFP&A Cloud', 'push', 'audit-checked:3', $2, $3, 'in_sync')
+       RETURNING id, status, conflict_policy`,
+      [s.companyA, 'a'.repeat(64), 'b'.repeat(64)],
+    );
+    expect(inserted.rows[0]?.status).toBe('in_sync');
+    // The default policy is manual review: divergence is never resolved automatically.
+    expect(inserted.rows[0]?.conflict_policy).toBe('manual_review');
+
+    // Negative: an undeclared direction, status, or conflict policy is refused.
+    await expect(
+      db.query(
+        `INSERT INTO desktop_sync_checkpoint (
+           company_id, remote_label, direction, last_audit_hash,
+           local_snapshot_sha256, remote_snapshot_sha256, status
+         ) VALUES ($1, 'R', 'sideways', 'h', $2, $3, 'in_sync')`,
+        [s.companyA, 'a'.repeat(64), 'b'.repeat(64)],
+      ),
+    ).rejects.toThrow();
+    await expect(
+      db.query(
+        `INSERT INTO desktop_sync_checkpoint (
+           company_id, remote_label, direction, last_audit_hash,
+           local_snapshot_sha256, remote_snapshot_sha256, status
+         ) VALUES ($1, 'R', 'push', 'h', $2, $3, 'probably_fine')`,
+        [s.companyA, 'a'.repeat(64), 'b'.repeat(64)],
+      ),
+    ).rejects.toThrow();
+    await expect(
+      db.query(
+        `INSERT INTO desktop_sync_checkpoint (
+           company_id, remote_label, direction, last_audit_hash,
+           local_snapshot_sha256, remote_snapshot_sha256, conflict_policy, status
+         ) VALUES ($1, 'R', 'push', 'h', $2, $3, 'last_write_wins', 'in_sync')`,
+        [s.companyA, 'a'.repeat(64), 'b'.repeat(64)],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: a checkpoint for an unknown company violates the FK.
+    await expect(
+      db.query(
+        `INSERT INTO desktop_sync_checkpoint (
+           company_id, remote_label, direction, last_audit_hash,
+           local_snapshot_sha256, remote_snapshot_sha256, status
+         ) VALUES ($1, 'R', 'push', 'h', $2, $3, 'in_sync')`,
+        ['00000000-0000-4000-8000-000000000000', 'a'.repeat(64), 'b'.repeat(64)],
+      ),
+    ).rejects.toThrow();
+  });
+
   it('WI-0056B Lineage (0016): enforces node_kind, edge_kind, no self-loop, unique node_key, and cross-tenant composite FKs', async () => {
     const s = await seedBaseTenants(db, 'lineagetest');
 

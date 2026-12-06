@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "0037_m6_partner_benchmarks",
-  "migration": "db/migrations/0037_m6_partner_benchmarks.sql",
-  "tableCount": 82,
+  "schemaVersion": "0038_desktop_sync",
+  "migration": "db/migrations/0038_desktop_sync.sql",
+  "tableCount": 83,
   "tables": [
     "account",
     "ai_copilot_session",
@@ -30,6 +30,7 @@
     "credit_facility",
     "data_retention_policy",
     "department",
+    "desktop_sync_checkpoint",
     "dimension_access_policy",
     "dimension_allocation_rule",
     "dsr_request",
@@ -2539,6 +2540,83 @@
     },
     {
       "table": "department",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "column": "remote_label",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "column": "direction",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "column": "last_audit_hash",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "column": "local_snapshot_sha256",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "column": "remote_snapshot_sha256",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "column": "conflict_policy",
+      "type": "text",
+      "nullable": false,
+      "default": "'manual_review'::text"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "column": "synced_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
       "column": "created_at",
       "type": "timestamp with time zone",
       "nullable": false,
@@ -10722,6 +10800,132 @@
         "id"
       ],
       "references": "department.id"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.company_id"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_conflict_policy_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.conflict_policy"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_conflict_policy_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.conflict_policy"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.created_at"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_direction_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.direction"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_direction_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.direction"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.id"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_last_audit_hash_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.last_audit_hash"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_local_snapshot_sha256_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.local_snapshot_sha256"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_remote_label_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.remote_label"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_remote_snapshot_sha256_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.remote_snapshot_sha256"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.status"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.status"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_synced_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "desktop_sync_checkpoint.synced_at"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "desktop_sync_checkpoint.id"
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "desktop_sync_checkpoint.id"
     },
     {
       "table": "dimension_access_policy",
@@ -19410,6 +19614,32 @@
       "unique": true,
       "columns": [
         "id"
+      ]
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "desktop_sync_checkpoint_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "desktop_sync_checkpoint",
+      "name": "idx_desktop_sync_checkpoint_company",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "synced_at"
       ]
     },
     {

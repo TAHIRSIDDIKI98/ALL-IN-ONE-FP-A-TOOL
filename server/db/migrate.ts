@@ -48,6 +48,7 @@ const MIGRATION_SENTINEL_CHECKS: Readonly<Record<string, string>> = {
     '0035_m6_copilot.sql': "SELECT to_regclass('public.ai_copilot_session') AS reg",
     '0036_m6_ecosystem_payouts.sql': "SELECT to_regclass('public.publisher_account') AS reg",
     '0037_m6_partner_benchmarks.sql': "SELECT to_regclass('public.licensed_benchmark_feed') AS reg",
+    '0038_desktop_sync.sql': "SELECT to_regclass('public.desktop_sync_checkpoint') AS reg",
   };
 
 export function listMigrationFiles(migrationsDir: string): string[] {

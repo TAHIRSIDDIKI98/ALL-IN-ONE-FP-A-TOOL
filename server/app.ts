@@ -11,6 +11,7 @@ import { evaluateMessyGlCsv } from '../core/import/index.js';
 import { buildDesktopLoopbackExcelManifest, DesktopExcelManifestResponseSchema } from '../shared/spreadsheets.js';
 import { money, serialize } from '../core/money/index.js';
 import { AppError } from '../shared/errors.js';
+import { evaluateSyncCheckpoint } from '../core/ops/desktopSync.js';
 import { UtcInstantSchema } from '../shared/temporal.js';
 import {
   CalendarPreviewRequestSchema,
@@ -62,7 +63,7 @@ import { getBudget, importBudget } from './db/repositories/budget.js';
 import { getBvaReport } from './db/repositories/bva.js';
 import { getSsoConfig, upsertSsoConfig } from './db/repositories/sso.js';
 import { listSoxRules, createSoxRule, listControlAttestations, createControlAttestation } from './db/repositories/sox.js';
-import { appendAuditLog } from './audit/index.js';
+import { appendAuditLog, verifyCompanyAuditLog } from './audit/index.js';
 import { UpsertSsoConfigRequestSchema, VerifySsoAssertionRequestSchema } from '../shared/sso.js';
 import { ApprovalMatrixRuleSchema, CreateApprovalMatrixRuleSchema, ControlAttestationSchema, CreateControlAttestationSchema } from '../shared/sox.js';
 import { validateSsoConfigInput, verifySyntheticSsoAssertion } from '../core/auth/sso.js';
@@ -86,6 +87,17 @@ import {
   DesktopRestoreRequestSchema,
   DesktopRestoreResponseSchema,
 } from '../shared/desktop.js';
+import {
+  DesktopSyncPullRequestSchema,
+  DesktopSyncMutationResponseSchema,
+  DesktopSyncPushRequestSchema,
+  DesktopSyncStatusResponseSchema,
+} from '../shared/desktopSync.js';
+import {
+  getLatestCheckpoint,
+  planSync,
+  recordSyncCheckpoint,
+} from './db/repositories/desktopSync.js';
 import { sha256Hex } from '../core/audit/sha256.js';
 import {
   IngestPartnerBenchmarkFeedRequestSchema,
@@ -5565,6 +5577,180 @@ export function createSpineApp(context: SpineContext) {
             companyId,
             auditTipHash: envelope.auditTipHash,
             snapshotSha256: envelope.snapshotSha256,
+          }),
+        );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Optional local↔cloud desktop sync (`WI-0098A`, `0038 desktop_sync_checkpoint`, `DESK1`, `D7`).
+  const syncStatus = async (
+    companyId: string,
+    params: { readonly localSnapshotSha256?: string; readonly remoteSnapshotSha256?: string },
+  ): Promise<ReturnType<typeof DesktopSyncStatusResponseSchema.parse>> => {
+    const previous = await getLatestCheckpoint(db, companyId);
+    const audit = await verifyCompanyAuditLog(db, companyId);
+    const localHash = params.localSnapshotSha256 ?? previous?.localSnapshotSha256 ?? '';
+    const remoteHash = params.remoteSnapshotSha256 ?? previous?.remoteSnapshotSha256 ?? '';
+    // A workspace with no checkpoint yet has nothing to compare: it is simply "in sync" with itself
+    // (`firstSync: true` tells the UI there is no remote agreement recorded). Once a checkpoint and
+    // hashes exist, the evaluation is the real three-way comparison from `/core`.
+    const evaluation =
+      localHash.length === 0 && remoteHash.length === 0
+        ? ({ state: 'in_sync', action: 'noop' } as const)
+        : evaluateSyncCheckpoint({
+            baseHash: previous?.remoteSnapshotSha256 ?? localHash,
+            localHash,
+            remoteHash,
+            auditChainValid: audit.valid,
+          });
+    return DesktopSyncStatusResponseSchema.parse({
+      companyId,
+      firstSync: previous === null,
+      checkpoint: previous,
+      evaluation: { state: evaluation.state, action: evaluation.action },
+      conflictNotice:
+        evaluation.state === 'conflict'
+          ? 'Local and remote snapshots diverged. Both sides are intact; choose which one to keep before syncing.'
+          : evaluation.state === 'blocked'
+            ? 'The audit chain does not verify. Sync is blocked until the chain is repaired.'
+            : null,
+    });
+  };
+
+  const requireSyncEditor = async (
+    companyId: string,
+    userId: string,
+  ): Promise<void> => {
+    const roleRes = await db.query<{ role: string }>(
+      `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+      [companyId, userId],
+    );
+    const role = roleRes.rows[0]?.role;
+    if (role !== 'owner' && role !== 'editor') {
+      throw new AppError('TENANT_FORBIDDEN', {
+        userMessage: 'Only owners and editors may run a desktop sync.',
+      });
+    }
+  };
+
+  app.get(
+    '/api/companies/:companyId/desktop/sync/status',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const readHash = (key: string): string | undefined => {
+          const raw = req.query[key];
+          return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : undefined;
+        };
+        const localHash = readHash('localSnapshotSha256');
+        const remoteHash = readHash('remoteSnapshotSha256');
+        res.status(200).json(
+          await syncStatus(companyId, {
+            ...(localHash === undefined ? {} : { localSnapshotSha256: localHash }),
+            ...(remoteHash === undefined ? {} : { remoteSnapshotSha256: remoteHash }),
+          }),
+        );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/desktop/sync/push',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await requireSyncEditor(companyId, userId);
+        const body = parseBody(DesktopSyncPushRequestSchema, req.body);
+        const previous = await getLatestCheckpoint(db, companyId, body.remoteLabel);
+        const audit = await verifyCompanyAuditLog(db, companyId);
+        const plan = planSync({
+          previous,
+          localSnapshotSha256: body.localSnapshotSha256,
+          remoteSnapshotSha256: body.remoteSnapshotSha256,
+          auditChainValid: audit.valid,
+          direction: 'push',
+        });
+
+        // A push that finds nothing to send records the agreement and writes an audit entry.
+        const occurredAt = new Date().toISOString();
+        const checkpoint = await db.transaction((tx) =>
+          recordSyncCheckpoint(tx, {
+            companyId,
+            actorId: userId,
+            remoteLabel: body.remoteLabel,
+            direction: 'push',
+            localSnapshotSha256: body.localSnapshotSha256,
+            remoteSnapshotSha256: body.remoteSnapshotSha256,
+            status: plan.state === 'local_ahead' ? 'in_sync' : plan.state,
+            conflictPolicy: plan.conflictPolicy,
+            lastAuditHash: `audit-checked:${String(audit.checkedCount)}`,
+            occurredAt,
+            auditAction: 'desktop.sync_pushed',
+          }),
+        );
+        res.status(201).json(
+          DesktopSyncMutationResponseSchema.parse({
+            checkpoint,
+            state: checkpoint.status,
+            action: plan.action,
+            replayed: false,
+          }),
+        );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/desktop/sync/pull',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await requireSyncEditor(companyId, userId);
+        const body = parseBody(DesktopSyncPullRequestSchema, req.body);
+        const previous = await getLatestCheckpoint(db, companyId, body.remoteLabel);
+        const audit = await verifyCompanyAuditLog(db, companyId);
+        const plan = planSync({
+          previous,
+          localSnapshotSha256: body.localSnapshotSha256,
+          remoteSnapshotSha256: body.remoteSnapshotSha256,
+          auditChainValid: audit.valid,
+          direction: 'pull',
+          ...(body.resolution === undefined ? {} : { resolution: body.resolution }),
+        });
+        const occurredAt = new Date().toISOString();
+        const checkpoint = await db.transaction((tx) =>
+          recordSyncCheckpoint(tx, {
+            companyId,
+            actorId: userId,
+            remoteLabel: body.remoteLabel,
+            direction: 'pull',
+            localSnapshotSha256: body.remoteSnapshotSha256,
+            remoteSnapshotSha256: body.remoteSnapshotSha256,
+            status: plan.state === 'conflict' ? 'in_sync' : plan.state,
+            conflictPolicy: plan.conflictPolicy,
+            lastAuditHash: `audit-checked:${String(audit.checkedCount)}`,
+            occurredAt,
+            auditAction: 'desktop.sync_pulled',
+          }),
+        );
+        res.status(201).json(
+          DesktopSyncMutationResponseSchema.parse({
+            checkpoint,
+            state: checkpoint.status,
+            action: plan.action,
+            replayed: false,
           }),
         );
       } catch (error) {

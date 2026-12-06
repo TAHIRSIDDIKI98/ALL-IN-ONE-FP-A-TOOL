@@ -328,6 +328,16 @@ import {
   type SpreadsheetSource,
 } from '../../shared/spreadsheets.js';
 import {
+  DesktopSyncMutationResponseSchema,
+  DesktopSyncPullRequestSchema as DesktopSyncPullBodySchema,
+  DesktopSyncPushRequestSchema as DesktopSyncPushBodySchema,
+  DesktopSyncStatusResponseSchema,
+  type DesktopSyncMutationResponse,
+  type DesktopSyncPullRequest,
+  type DesktopSyncPushRequest,
+  type DesktopSyncStatusResponse,
+} from '../../shared/desktopSync.js';
+import {
   PersistedSimulationRunSchema,
   SimulationListResponseSchema,
   type AssumptionParameter,
@@ -1002,6 +1012,18 @@ export interface ApiClient {
     companyId: string,
     loopbackOrigin: string,
   ): Promise<DesktopExcelManifestResponse>;
+  getDesktopSyncStatus(
+    companyId: string,
+    query?: { readonly localSnapshotSha256?: string; readonly remoteSnapshotSha256?: string },
+  ): Promise<DesktopSyncStatusResponse>;
+  pushDesktopSync(
+    companyId: string,
+    request: DesktopSyncPushRequest,
+  ): Promise<DesktopSyncMutationResponse>;
+  pullDesktopSync(
+    companyId: string,
+    request: DesktopSyncPullRequest,
+  ): Promise<DesktopSyncMutationResponse>;
   runMonteCarloSimulation(
     companyId: string,
     idempotencyKey: string,
@@ -2085,6 +2107,45 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         await request<unknown>(
           'GET',
           `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/excel/desktop-manifest${suffix}`,
+        ),
+      );
+    },
+    getDesktopSyncStatus: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.localSnapshotSha256 !== undefined && query.localSnapshotSha256.length > 0) {
+        params.set('localSnapshotSha256', query.localSnapshotSha256);
+      }
+      if (query?.remoteSnapshotSha256 !== undefined && query.remoteSnapshotSha256.length > 0) {
+        params.set('remoteSnapshotSha256', query.remoteSnapshotSha256);
+      }
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return DesktopSyncStatusResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/desktop/sync/status${suffix}`,
+        ),
+      );
+    },
+    pushDesktopSync: async (companyId, body) => {
+      // Validated on both sides: the client cannot send a field the server would drop.
+      const payload = DesktopSyncPushBodySchema.parse(body);
+      return DesktopSyncMutationResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/desktop/sync/push`,
+          payload,
+          true,
+        ),
+      );
+    },
+    pullDesktopSync: async (companyId, body) => {
+      const payload = DesktopSyncPullBodySchema.parse(body);
+      return DesktopSyncMutationResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/desktop/sync/pull`,
+          payload,
+          true,
         ),
       );
     },

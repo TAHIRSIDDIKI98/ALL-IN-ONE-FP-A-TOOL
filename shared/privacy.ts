@@ -95,6 +95,7 @@ export const TABLE_DEFAULT_CLASSIFICATION: Record<string, DataClassification> = 
   marketplace_usage_payout: 'financial',
   licensed_benchmark_feed: 'financial',
   licensed_benchmark_point: 'financial',
+  desktop_sync_checkpoint: 'system',
   webhook_subscription: 'system',
   webhook_delivery: 'system',
   feature_flag: 'system',

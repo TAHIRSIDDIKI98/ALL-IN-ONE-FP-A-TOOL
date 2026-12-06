@@ -403,3 +403,145 @@ describe('WI-0097B desktop Excel sideloader manifest route', () => {
     ).toBe(403);
   });
 });
+
+describe('WI-0098A Desktop sync checkpoints', () => {
+  it('reports status, pushes, refuses divergence without a resolution, and rejects a viewer', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:sync-owner@onefpa.test',
+      email: 'sync-owner@onefpa.test',
+      displayName: 'Sync Owner',
+    };
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:sync-viewer@onefpa.test',
+      email: 'sync-viewer@onefpa.test',
+      displayName: 'Sync Viewer',
+    };
+    const fixture = await seedTenant(owner, 'Desktop Sync Co');
+    const viewerRes = await fetch(`${baseUrl}/api/companies/${fixture.companyId}/members`, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({ email: viewer.email, displayName: viewer.displayName, role: 'viewer' }),
+    });
+    expect(viewerRes.status).toBe(201);
+
+    const base = `${baseUrl}/api/companies/${fixture.companyId}/desktop/sync`;
+    const h = (n: number): string => String(n).repeat(64);
+
+    // A brand-new workspace has no checkpoint yet.
+    const first = await fetch(`${base}/status`, { headers: fixture.ownerHeaders });
+    expect(first.status).toBe(200);
+    const firstBody = (await first.json()) as {
+      firstSync: boolean;
+      checkpoint: unknown;
+      evaluation: { state: string; action: string };
+      conflictNotice: string | null;
+    };
+    expect(firstBody.firstSync).toBe(true);
+    expect(firstBody.checkpoint).toBeNull();
+    expect(firstBody.evaluation.state).toBe('in_sync');
+    expect(firstBody.evaluation.action).toBe('noop');
+    expect(firstBody.conflictNotice).toBeNull();
+
+    // First push records the agreed pair.
+    const push = await fetch(`${base}/push`, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({
+        remoteLabel: 'OneFP&A Cloud',
+        localSnapshotSha256: h(1),
+        remoteSnapshotSha256: h(1),
+      }),
+    });
+    expect(push.status).toBe(201);
+    const pushBody = (await push.json()) as {
+      checkpoint: { status: string; conflictPolicy: string; direction: string };
+      state: string;
+      replayed: boolean;
+    };
+    expect(pushBody.checkpoint.direction).toBe('push');
+    expect(pushBody.checkpoint.status).toBe('in_sync');
+    expect(pushBody.checkpoint.conflictPolicy).toBe('manual_review');
+    expect(pushBody.replayed).toBe(false);
+
+    // A pull that observes a diverged remote is a manual-review conflict, never silent.
+    const conflict = await fetch(`${base}/pull`, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({
+        remoteLabel: 'OneFP&A Cloud',
+        localSnapshotSha256: h(2),
+        remoteSnapshotSha256: h(3),
+      }),
+    });
+    expect(conflict.status).toBe(409);
+    const conflictBody = (await conflict.json()) as { error: { code: string } };
+    expect(conflictBody.error.code).toBe('SYNC_CONFLICT_MANUAL_REVIEW');
+
+    // With an explicit operator resolution the same pull succeeds.
+    const resolved = await fetch(`${base}/pull`, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({
+        remoteLabel: 'OneFP&A Cloud',
+        localSnapshotSha256: h(2),
+        remoteSnapshotSha256: h(3),
+        resolution: 'prefer_remote',
+      }),
+    });
+    expect(resolved.status).toBe(201);
+    const resolvedBody = (await resolved.json()) as {
+      checkpoint: { conflictPolicy: string; status: string; direction: string };
+    };
+    expect(resolvedBody.checkpoint.conflictPolicy).toBe('prefer_remote');
+    expect(resolvedBody.checkpoint.direction).toBe('pull');
+    expect(resolvedBody.checkpoint.status).toBe('in_sync');
+
+    // Negatives: a viewer may read but never push/pull; queries require auth.
+    expect(
+      (
+        await fetch(`${base}/push`, {
+          method: 'POST',
+          headers: bearer(viewer),
+          body: JSON.stringify({
+            remoteLabel: 'OneFP&A Cloud',
+            localSnapshotSha256: h(4),
+            remoteSnapshotSha256: h(4),
+          }),
+        })
+      ).status,
+    ).toBe(403);
+    expect((await fetch(`${base}/pull`, { method: 'POST', body: JSON.stringify({}) })).status).toBe(401);
+    expect(
+      (
+        await fetch(`${base}/status`, {
+          headers: bearer({
+            firebaseUid: 'sandbox:sync-intruder@onefpa.test',
+            email: 'sync-intruder@onefpa.test',
+            displayName: 'Intruder',
+          }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${base}/push`, {
+          method: 'POST',
+          headers: fixture.ownerHeaders,
+          body: JSON.stringify({ remoteLabel: '', localSnapshotSha256: h(1), remoteSnapshotSha256: h(1) }),
+        })
+      ).status,
+    ).toBe(422);
+
+    // Both sync mutations are on the verified audit chain.
+    const audit = await verifyCompanyAuditLog(db, fixture.companyId);
+    expect(audit.valid).toBe(true);
+    const actions = await db.query<{ action: string }>(
+      `SELECT action FROM audit_log WHERE company_id = $1 AND action LIKE 'desktop.sync%' ORDER BY occurred_at`,
+      [fixture.companyId],
+    );
+    expect(actions.rows.map((r) => r.action)).toEqual([
+      'desktop.sync_pushed',
+      'desktop.sync_pulled',
+    ]);
+  });
+});

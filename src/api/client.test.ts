@@ -3327,6 +3327,109 @@ describe('WI-0019 browser API client (relative URLs, typed errors, string money)
     expect(calls[3]?.headers['Idempotency-Key']).toBe('sheets-key-stale');
   });
 
+  it('WI-0098A: reads desktop sync status and drives push/pull with explicit conflict resolution', async () => {
+    const companyId = '11111111-1111-4111-8111-111111111111';
+    const hash = 'a'.repeat(64);
+    const checkpoint = {
+      id: '22222222-2222-4222-8222-222222222222',
+      companyId,
+      remoteLabel: 'OneFP&A Cloud',
+      direction: 'push',
+      lastAuditHash: 'audit-checked:2',
+      localSnapshotSha256: hash,
+      remoteSnapshotSha256: hash,
+      conflictPolicy: 'manual_review',
+      status: 'in_sync',
+      syncedAt: '2026-12-06T17:00:00.000Z',
+    };
+    const calls: Array<{ url: string; method: string; body: string | null }> = [];
+    const jsonResponse = (status: number, body: unknown): Response =>
+      new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      calls.push({
+        url,
+        method: init?.method ?? 'GET',
+        body: typeof init?.body === 'string' ? init.body : null,
+      });
+      if (url.includes('/desktop/sync/status')) {
+        return jsonResponse(200, {
+          companyId,
+          firstSync: false,
+          checkpoint,
+          evaluation: { state: 'local_ahead', action: 'push_ready' },
+          conflictNotice: null,
+        });
+      }
+      if (url.includes('/desktop/sync/push')) {
+        return jsonResponse(201, {
+          checkpoint: { ...checkpoint, direction: 'push' },
+          state: 'in_sync',
+          action: 'push_ready',
+          replayed: false,
+        });
+      }
+      if (url.includes('/desktop/sync/pull')) {
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as { resolution?: string };
+        if (parsed.resolution === undefined) {
+          return jsonResponse(409, {
+            error: {
+              code: 'SYNC_CONFLICT_MANUAL_REVIEW',
+              userMessage: 'Local and remote snapshots have diverged.',
+              details: { availableResolutions: ['prefer_local', 'prefer_remote'] },
+            },
+          });
+        }
+        return jsonResponse(201, {
+          checkpoint: { ...checkpoint, direction: 'pull', conflictPolicy: parsed.resolution },
+          state: 'in_sync',
+          action: 'pull_ready',
+          replayed: false,
+        });
+      }
+      return jsonResponse(404, { error: { code: 'NOT_FOUND', userMessage: 'Not found.' } });
+    }) as unknown as typeof fetch;
+
+    const client = createApiClient({ getToken: () => 'tok-123', fetchImpl });
+
+    const status = await client.getDesktopSyncStatus(companyId, {
+      localSnapshotSha256: hash,
+      remoteSnapshotSha256: hash,
+    });
+    expect(calls[0]?.url).toBe(
+      `/api/companies/${companyId}/desktop/sync/status?localSnapshotSha256=${hash}&remoteSnapshotSha256=${hash}`,
+    );
+    expect(status.evaluation.action).toBe('push_ready');
+    expect(status.checkpoint?.remoteLabel).toBe('OneFP&A Cloud');
+
+    const pushed = await client.pushDesktopSync(companyId, {
+      remoteLabel: 'OneFP&A Cloud',
+      localSnapshotSha256: hash,
+      remoteSnapshotSha256: hash,
+    });
+    expect(calls[1]?.method).toBe('POST');
+    expect(pushed.checkpoint.direction).toBe('push');
+
+    // Divergence without a resolution is a real 409 the caller must handle.
+    await expect(
+      client.pullDesktopSync(companyId, {
+        remoteLabel: 'OneFP&A Cloud',
+        localSnapshotSha256: hash,
+        remoteSnapshotSha256: 'b'.repeat(64),
+      }),
+    ).rejects.toMatchObject({ code: 'SYNC_CONFLICT_MANUAL_REVIEW', httpStatus: 409 });
+
+    const resolved = await client.pullDesktopSync(companyId, {
+      remoteLabel: 'OneFP&A Cloud',
+      localSnapshotSha256: hash,
+      remoteSnapshotSha256: 'b'.repeat(64),
+      resolution: 'prefer_remote',
+    });
+    expect(resolved.checkpoint.conflictPolicy).toBe('prefer_remote');
+    expect(JSON.parse(String(calls[3]?.body)).resolution).toBe('prefer_remote');
+  });
+
   it('WI-0097B: fetches the loopback desktop Excel manifest and surfaces a server refusal', async () => {
     const companyId = '11111111-1111-4111-8111-111111111111';
     const calls: Array<{ url: string; method: string }> = [];
