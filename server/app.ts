@@ -1,7 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { generateFiscalYears, type CalendarGenerateOptions } from '../core/calendar/index.js';
+import { generateFiscalYears, type CalendarGenerateOptions, buildSlackSignatureBaseString, parseOmniApprovalAction, buildOmniNotificationPayload } from '../core/index.js';
 import { evaluateMessyGlCsv } from '../core/import/index.js';
 import { money, serialize } from '../core/money/index.js';
 import { AppError } from '../shared/errors.js';
@@ -65,6 +65,8 @@ import { verifyStripeWebhookSignature } from './billing/stripe.js';
 import { listDsrRequests, createDsrRequest, executeDsrRequest } from './db/repositories/dsr.js';
 import { DsrRequestSchema, CreateDsrRequestSchema } from '../shared/privacy.js';
 import { CreateApiKeySchema, CreateWebhookSubscriptionSchema, SetFeatureFlagSchema } from '../shared/publicApi.js';
+import { BiDatasetNameSchema } from '../shared/biServing.js';
+import { exportBiDataset, listBiManifests } from './db/repositories/biServing.js';
 import {
   createApiKey,
   listApiKeys,
@@ -4340,6 +4342,182 @@ export function createSpineApp(context: SpineContext) {
       next(error);
     }
   });
+
+  async function resolveCompanyActorId(companyId: string): Promise<string> {
+    const res = await db.query<{ user_id: string }>(
+      `SELECT user_id FROM membership WHERE company_id = $1 ORDER BY CASE role WHEN 'owner' THEN 1 WHEN 'editor' THEN 2 ELSE 3 END LIMIT 1`,
+      [companyId],
+    );
+    return res.rows[0]?.user_id ?? '00000000-0000-0000-0000-000000000000';
+  }
+
+  app.get('/v1/bi/exports/:dataset', standardJson, async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { companyId } = await requireApiKeyActor(req);
+      const dataset = String(req.params['dataset'] ?? '');
+      const parsedDataset = BiDatasetNameSchema.safeParse(dataset);
+      if (!parsedDataset.success) {
+        throw new AppError('VALIDATION_FAILED', { userMessage: `Invalid BI dataset: ${dataset}` });
+      }
+      const actorId = await resolveCompanyActorId(companyId);
+      const result = await exportBiDataset(db, {
+        companyId,
+        actorId,
+        datasetName: parsedDataset.data,
+      });
+      res.status(200).json({
+        dataset: parsedDataset.data,
+        rowCount: result.manifest.rowCount,
+        payloadSha256: result.manifest.payloadSha256,
+        totalDebit: result.manifest.totalDebit,
+        totalCredit: result.manifest.totalCredit,
+        rows: result.rows,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.use('/v1/bi', (req: Request, _res: Response, next: NextFunction) => {
+    const method = req.method.toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+      next(new AppError('TENANT_FORBIDDEN', { userMessage: 'BI export endpoints are read-only; mutations are prohibited' }));
+      return;
+    }
+    next();
+  });
+
+  app.get('/api/companies/:companyId/bi/manifests', requireAuth, standardJson, async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { companyId } = await requireCompanyActor(req);
+      const manifests = await listBiManifests(db, companyId);
+      res.status(200).json({ manifests });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post(
+    '/api/integrations/slack/actions',
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const timestamp = req.headers['x-slack-request-timestamp'] as string | undefined;
+        const signature = req.headers['x-slack-signature'] as string | undefined;
+        if (!timestamp || !signature) {
+          throw new AppError('OMNI_SIGNATURE_INVALID');
+        }
+        const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {});
+        const baseString = buildSlackSignatureBaseString(timestamp, rawBody);
+        const secret = process.env.ONEFPA_SLACK_SIGNING_SECRET ?? 'onefpa-dev-slack-secret';
+        const expectedSig = 'v0=' + createHmac('sha256', secret).update(baseString).digest('hex');
+        let expectedBuf: Buffer;
+        let providedBuf: Buffer;
+        try {
+          expectedBuf = Buffer.from(expectedSig);
+          providedBuf = Buffer.from(signature);
+        } catch {
+          throw new AppError('OMNI_SIGNATURE_INVALID');
+        }
+        if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
+          throw new AppError('OMNI_SIGNATURE_INVALID');
+        }
+
+        const action = parseOmniApprovalAction(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
+        const isMember = await isActorMember(db, action.companyId, action.actorId);
+        if (!isMember) {
+          throw new AppError('TENANT_FORBIDDEN');
+        }
+
+        const task = await db.transaction((tx) =>
+          transitionApprovalTaskRecord(tx, {
+            companyId: action.companyId,
+            actorId: action.actorId,
+            taskId: action.taskId,
+            request: {
+              targetStatus: action.decision === 'approve' ? 'approved' : 'rejected',
+              reason: action.comment,
+            },
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+
+        res.status(200).json({
+          success: true,
+          status: task.status,
+          notification: buildOmniNotificationPayload({
+            channel: '#finance-approvals',
+            taskId: task.id,
+            status: task.status === 'approved' ? 'approved' : task.status === 'rejected' ? 'rejected' : 'pending',
+            deepLinkPath: `/board-pack`,
+            summary: `Task ${task.title} was ${task.status} via Slack interactive action`,
+          }),
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/integrations/teams/actions',
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const signature = req.headers['x-teams-signature'] as string | undefined;
+        if (!signature) {
+          throw new AppError('OMNI_SIGNATURE_INVALID');
+        }
+        const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {});
+        const secret = process.env.ONEFPA_TEAMS_SIGNING_SECRET ?? 'onefpa-dev-teams-secret';
+        const expectedSig = createHmac('sha256', secret).update(rawBody).digest('hex');
+        let expectedBuf: Buffer;
+        let providedBuf: Buffer;
+        try {
+          expectedBuf = Buffer.from(expectedSig, 'hex');
+          providedBuf = Buffer.from(signature, 'hex');
+        } catch {
+          throw new AppError('OMNI_SIGNATURE_INVALID');
+        }
+        if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
+          throw new AppError('OMNI_SIGNATURE_INVALID');
+        }
+
+        const action = parseOmniApprovalAction(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
+        const isMember = await isActorMember(db, action.companyId, action.actorId);
+        if (!isMember) {
+          throw new AppError('TENANT_FORBIDDEN');
+        }
+
+        const task = await db.transaction((tx) =>
+          transitionApprovalTaskRecord(tx, {
+            companyId: action.companyId,
+            actorId: action.actorId,
+            taskId: action.taskId,
+            request: {
+              targetStatus: action.decision === 'approve' ? 'approved' : 'rejected',
+              reason: action.comment,
+            },
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+
+        res.status(200).json({
+          success: true,
+          status: task.status,
+          notification: buildOmniNotificationPayload({
+            channel: 'Teams Finance Channel',
+            taskId: task.id,
+            status: task.status === 'approved' ? 'approved' : task.status === 'rejected' ? 'rejected' : 'pending',
+            deepLinkPath: `/board-pack`,
+            summary: `Task ${task.title} was ${task.status} via Microsoft Teams interactive action`,
+          }),
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   app.use('/api', (_req: Request, _res: Response, next: NextFunction) => {
 

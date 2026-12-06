@@ -1,5 +1,5 @@
--- OneFP&A M5 Warehouse Connectors: Snowflake, BigQuery, Redshift, Databricks (Migration 0028, DEC-045, CON1-CON5, WI-0081B)
--- Widens connector_config_source_system_check to allow warehouse sources.
+-- OneFP&A M5 Cloud Data Warehouse Ingest: Snowflake, BigQuery, Redshift, Databricks (Migration 0028, DEC-045, CON1-CON5, WI-0081B)
+-- Widens connector_config_source_system_check to allow warehouse connectors ('snowflake', 'bigquery', 'redshift', 'databricks')
 -- Creates table warehouse_sync_schema (#69).
 
 ALTER TABLE connector_config

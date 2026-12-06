@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import { createHmac } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8621,6 +8622,7 @@ describe('M1 Express spine API (/server/app.ts)', () => {
     ) as { openapi: string; paths: Record<string, unknown> };
     expect(openApiDoc.openapi).toBe('3.1.0');
     expect(Object.keys(openApiDoc.paths).sort()).toEqual([
+      '/bi/exports/{dataset}',
       '/flags',
       '/statements',
       '/trial-balance',
@@ -8784,7 +8786,8 @@ describe('M1 Express spine API (/server/app.ts)', () => {
           currency: 'USD',
           expectedRowCount: 2,
           rows: [
-            { entry_ref: 'SNOW-TST-1', entry_date: '2026-02-10', account_code: '1100', debit: '15000.00', credit: '15000.00', currency: 'USD' },
+            { entry_ref: 'SNOW-TST-1', entry_date: '2026-02-10', account_code: '1100', debit: '15000.00', credit: '0.00', currency: 'USD' },
+            { entry_ref: 'SNOW-TST-1', entry_date: '2026-02-10', account_code: '2000', debit: '0.00', credit: '15000.00', currency: 'USD' },
           ],
         },
       }),
@@ -8793,6 +8796,141 @@ describe('M1 Express spine API (/server/app.ts)', () => {
     const snowSyncData = (await snowSyncRes.json()) as any;
     expect(snowSyncData.run.status).toBe('completed');
     expect(snowSyncData.run.totalDebits).toBe('15000.00');
+  }, 45_000);
+
+  it('WI-0083 Slack & Teams Signed Interactive Approvals', async () => {
+    const ownerIdentity = { email: 'owner-omni@onefpa.test', displayName: 'Omni Owner', firebaseUid: 'fb-owner-1' };
+    const editorIdentity = { email: 'editor-omni@onefpa.test', displayName: 'Omni Editor', firebaseUid: 'fb-editor-1' };
+    const reviewerIdentity = { email: 'reviewer-omni@onefpa.test', displayName: 'Omni Reviewer', firebaseUid: 'fb-reviewer-1' };
+
+    const ownerToken = issueSandboxToken({ identity: ownerIdentity, secret: SECRET, ttlMs: 600_000 });
+    const editorToken = issueSandboxToken({ identity: editorIdentity, secret: SECRET, ttlMs: 600_000 });
+    const reviewerToken = issueSandboxToken({ identity: reviewerIdentity, secret: SECRET, ttlMs: 600_000 });
+
+    const bearer = (token: string) => ({ authorization: `Bearer ${token}`, 'content-type': 'application/json' });
+
+    const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(ownerToken),
+      body: JSON.stringify({
+        companyName: 'Omni Test Corp',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'OMNI-HQ',
+        entityName: 'Omni Headquarters',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const setupJson = (await setupRes.json()) as any;
+    const companyId = setupJson.companyId;
+
+    await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+      method: 'POST',
+      headers: bearer(ownerToken),
+      body: JSON.stringify({ email: editorIdentity.email, displayName: editorIdentity.displayName, role: 'editor' }),
+    });
+    const addRev = await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+      method: 'POST',
+      headers: bearer(ownerToken),
+      body: JSON.stringify({ email: reviewerIdentity.email, displayName: reviewerIdentity.displayName, role: 'reviewer' }),
+    });
+    const addRevJson = (await addRev.json()) as any;
+    const reviewerUserId = addRevJson.user_id;
+
+    const chartCsv = [
+      'code,name,type,normal_side,statement_line_key',
+      '4000,Revenue,revenue,credit,pl.revenue.product',
+    ].join('\n');
+    await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+      method: 'POST',
+      headers: bearer(ownerToken),
+      body: JSON.stringify({ csvText: chartCsv }),
+    });
+
+    const commitPlanRes = await fetch(`${baseUrl}/api/companies/${companyId}/planning/drivers/commit`, {
+      method: 'POST',
+      headers: bearer(ownerToken),
+      body: JSON.stringify({
+        fiscalYear: 2026,
+        scenarioName: 'Budget FY2026',
+        scenarioKind: 'budget',
+        periods: ['P01'],
+        drivers: [
+          {
+            kind: 'fixed',
+            driverKey: 'rev',
+            accountCode: '4000',
+            assumptionLabel: 'Core',
+            amount: '1000.00',
+          },
+        ],
+      }),
+    });
+    expect(commitPlanRes.status).toBe(201);
+    const commitPlanJson = (await commitPlanRes.json()) as { planVersionId: string };
+    const planVersionId = commitPlanJson.planVersionId;
+
+    const createSlackTask = await fetch(`${baseUrl}/api/companies/${companyId}/workflow/approvals`, {
+      method: 'POST',
+      headers: bearer(ownerToken),
+      body: JSON.stringify({
+        planVersionId,
+        title: 'Slack Interactive Approval',
+      }),
+    });
+    expect(createSlackTask.status).toBe(201);
+    const slackTask = (await createSlackTask.json()) as { id: string };
+
+    await fetch(`${baseUrl}/api/companies/${companyId}/workflow/approvals/${slackTask.id}/transition`, {
+      method: 'POST',
+      headers: bearer(ownerToken),
+      body: JSON.stringify({ targetStatus: 'submitted' }),
+    });
+
+    const badSlackRes = await fetch(`${baseUrl}/api/integrations/slack/actions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-slack-request-timestamp': String(Math.floor(Date.now() / 1000)),
+        'x-slack-signature': 'v0=invalidsig',
+      },
+      body: JSON.stringify({
+        companyId,
+        taskId: slackTask.id,
+        actorId: reviewerUserId,
+        decision: 'approve',
+      }),
+    });
+    expect(badSlackRes.status).toBe(401);
+
+    const slackSecret = 'onefpa-dev-slack-secret';
+    const ts = String(Math.floor(Date.now() / 1000));
+    const slackBodyObj = {
+      companyId,
+      taskId: slackTask.id,
+      actorId: reviewerUserId,
+      decision: 'approve',
+      comment: 'Approved via Slack bot',
+    };
+    const rawSlack = JSON.stringify(slackBodyObj);
+    const slackBaseStr = `v0:${ts}:${rawSlack}`;
+    const validSlackSig = 'v0=' + createHmac('sha256', slackSecret).update(slackBaseStr).digest('hex');
+
+    const goodSlackRes = await fetch(`${baseUrl}/api/integrations/slack/actions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-slack-request-timestamp': ts,
+        'x-slack-signature': validSlackSig,
+      },
+      body: rawSlack,
+    });
+    expect(goodSlackRes.status).toBe(200);
+    const goodSlackJson = (await goodSlackRes.json()) as any;
+    expect(goodSlackJson.success).toBe(true);
+    expect(goodSlackJson.status).toBe('approved');
+    expect(goodSlackJson.notification.channel).toBe('#finance-approvals');
   }, 45_000);
 });
 

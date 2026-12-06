@@ -435,7 +435,14 @@ function normalizeWarehouseTableBatch(
   const currency = (payload.currency ?? defaultCurrency).trim().toUpperCase();
   const scale = resolveCurrencyScale(currency);
 
-  const entries: NormalizedJournalEntry[] = [];
+  interface GroupedWarehouseEntry {
+    readonly entryRef: string;
+    readonly entryDate: string;
+    readonly period: string;
+    readonly lines: NormalizedEntryLine[];
+  }
+
+  const grouped = new Map<string, GroupedWarehouseEntry>();
   let lineCount = 0;
 
   for (let i = 0; i < payload.rows.length; i += 1) {
@@ -478,38 +485,39 @@ function normalizeWarehouseTableBatch(
       creditRaw: row.credit,
       lineLabel: rowLabel,
     });
-    const hasDebit = !debit.isZero();
-    const hasCredit = !credit.isZero();
-    if (hasDebit && hasCredit && compare(debit, credit) !== 0) {
-      throw new Error(`WAREHOUSE_SCHEMA_DRIFT:RECONCILIATION_IMBALANCE:debit=${row.debit}:credit=${row.credit}`);
-    }
-    const zeroStr = serialize(money('0'), scale);
-    const lines: NormalizedEntryLine[] = [
-      {
-        account_code: accountCode,
-        description: cleanText(row.description ?? `Warehouse Entry ${entryRef}`),
-        debit: serialize(debit, scale),
-        credit: zeroStr,
-        dims: {},
-      },
-      {
-        account_code: '2000',
-        description: cleanText(row.description ?? `Warehouse Clearing ${entryRef}`),
-        debit: zeroStr,
-        credit: serialize(credit, scale),
-        dims: {},
-      },
-    ];
-    lineCount += 2;
 
-    entries.push(
-      buildEntryWithHash({
-        sourceSystem: payload.sourceSystem,
+    const normalizedLine: NormalizedEntryLine = {
+      account_code: accountCode,
+      description: cleanText(row.description ?? `Warehouse Line ${entryRef}`),
+      debit: serialize(debit, scale),
+      credit: serialize(credit, scale),
+      dims: {},
+    };
+    lineCount += 1;
+
+    const existing = grouped.get(entryRef);
+    if (!existing) {
+      grouped.set(entryRef, {
         entryRef,
         entryDate,
         period,
+        lines: [normalizedLine],
+      });
+    } else {
+      existing.lines.push(normalizedLine);
+    }
+  }
+
+  const entries: NormalizedJournalEntry[] = [];
+  for (const item of grouped.values()) {
+    entries.push(
+      buildEntryWithHash({
+        sourceSystem: payload.sourceSystem,
+        entryRef: item.entryRef,
+        entryDate: item.entryDate,
+        period: item.period,
         currency,
-        lines,
+        lines: item.lines,
       }),
     );
   }

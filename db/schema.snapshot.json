@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "0027_m5_erp_enterprise",
-  "migration": "db/migrations/0027_m5_erp_enterprise.sql",
-  "tableCount": 68,
+  "schemaVersion": "0029_m5_bi_serving",
+  "migration": "db/migrations/0029_m5_bi_serving.sql",
+  "tableCount": 70,
   "tables": [
     "account",
     "ai_egress_audit",
@@ -12,6 +12,7 @@
     "approval_matrix_rule",
     "approval_task",
     "audit_log",
+    "bi_export_manifest",
     "capex_asset",
     "capex_schedule_event",
     "close_cycle",
@@ -68,6 +69,7 @@
     "sync_run",
     "treasury_forecast_line",
     "usage_meter_event",
+    "warehouse_sync_schema",
     "webhook_delivery",
     "webhook_subscription",
     "workforce_position"
@@ -86,6 +88,16 @@
     {
       "table": "approval_matrix_rule",
       "column": "max_amount",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "bi_export_manifest",
+      "column": "total_debit",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "bi_export_manifest",
+      "column": "total_credit",
       "type": "NUMERIC(28,6)"
     },
     {
@@ -180,6 +192,21 @@
     },
     {
       "table": "exception_finding",
+      "column": "amount",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "fact_gl_actuals",
+      "column": "debit",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "fact_gl_actuals",
+      "column": "credit",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "fact_plan",
       "column": "amount",
       "type": "NUMERIC(28,6)"
     },
@@ -1054,6 +1081,69 @@
     },
     {
       "table": "audit_log",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "bi_export_manifest",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "bi_export_manifest",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "bi_export_manifest",
+      "column": "dataset_name",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "bi_export_manifest",
+      "column": "row_count",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "bi_export_manifest",
+      "column": "payload_sha256",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "bi_export_manifest",
+      "column": "total_debit",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0"
+    },
+    {
+      "table": "bi_export_manifest",
+      "column": "total_credit",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": "0"
+    },
+    {
+      "table": "bi_export_manifest",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "bi_export_manifest",
       "column": "created_at",
       "type": "timestamp with time zone",
       "nullable": false,
@@ -2264,6 +2354,118 @@
       "default": "now()"
     },
     {
+      "table": "dim_account",
+      "column": "account_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_account",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_account",
+      "column": "code",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_account",
+      "column": "name",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_account",
+      "column": "account_type",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_account",
+      "column": "is_postable",
+      "type": "boolean",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_entity",
+      "column": "entity_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_entity",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_entity",
+      "column": "code",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_entity",
+      "column": "name",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_entity",
+      "column": "functional_currency",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_period",
+      "column": "period_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_period",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_period",
+      "column": "period_code",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_period",
+      "column": "start_date",
+      "type": "date",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dim_period",
+      "column": "end_date",
+      "type": "date",
+      "nullable": true,
+      "default": null
+    },
+    {
       "table": "dimension_access_policy",
       "column": "id",
       "type": "uuid",
@@ -2857,6 +3059,132 @@
       "type": "timestamp with time zone",
       "nullable": false,
       "default": "now()"
+    },
+    {
+      "table": "fact_gl_actuals",
+      "column": "gl_line_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_gl_actuals",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_gl_actuals",
+      "column": "period_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_gl_actuals",
+      "column": "account_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_gl_actuals",
+      "column": "entity_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_gl_actuals",
+      "column": "department_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_gl_actuals",
+      "column": "debit",
+      "type": "numeric(28,6)",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_gl_actuals",
+      "column": "credit",
+      "type": "numeric(28,6)",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_gl_actuals",
+      "column": "entry_date",
+      "type": "date",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_plan",
+      "column": "plan_line_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_plan",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_plan",
+      "column": "scenario_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_plan",
+      "column": "version_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_plan",
+      "column": "period_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_plan",
+      "column": "account_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_plan",
+      "column": "entity_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_plan",
+      "column": "department_id",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "fact_plan",
+      "column": "amount",
+      "type": "numeric(28,6)",
+      "nullable": true,
+      "default": null
     },
     {
       "table": "feature_flag",
@@ -5498,6 +5826,55 @@
       "default": "now()"
     },
     {
+      "table": "warehouse_sync_schema",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "column": "connector_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "column": "source_dataset",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "column": "column_map_json",
+      "type": "jsonb",
+      "nullable": false,
+      "default": "'{}'::jsonb"
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "column": "last_row_digest",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "webhook_delivery",
       "column": "id",
       "type": "uuid",
@@ -6886,6 +7263,120 @@
         "id"
       ],
       "references": "audit_log.id"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "bi_export_manifest.company_id"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "bi_export_manifest.created_at"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_created_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "bi_export_manifest.created_by"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_dataset_name_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "bi_export_manifest.dataset_name"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_dataset_name_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "bi_export_manifest.dataset_name"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "bi_export_manifest.id"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_payload_sha256_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "bi_export_manifest.payload_sha256"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_row_count_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "bi_export_manifest.row_count"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_row_count_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "bi_export_manifest.row_count"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_total_credit_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "bi_export_manifest.total_credit"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_total_debit_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "bi_export_manifest.total_debit"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "created_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "bi_export_manifest.id"
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "bi_export_manifest.id"
     },
     {
       "table": "capex_asset",
@@ -15285,6 +15776,86 @@
       "references": "usage_meter_event.company_id"
     },
     {
+      "table": "warehouse_sync_schema",
+      "name": "warehouse_sync_schema_column_map_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "warehouse_sync_schema.column_map_json"
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "name": "warehouse_sync_schema_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "warehouse_sync_schema.company_id"
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "name": "warehouse_sync_schema_connector_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "warehouse_sync_schema.connector_id"
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "name": "warehouse_sync_schema_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "warehouse_sync_schema.created_at"
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "name": "warehouse_sync_schema_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "warehouse_sync_schema.id"
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "name": "warehouse_sync_schema_source_dataset_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "warehouse_sync_schema.source_dataset"
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "name": "warehouse_sync_schema_company_id_connector_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "connector_id"
+      ],
+      "references": "connector_config.id"
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "name": "warehouse_sync_schema_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "name": "warehouse_sync_schema_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "warehouse_sync_schema.id"
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "name": "warehouse_sync_schema_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "warehouse_sync_schema.id"
+    },
+    {
       "table": "webhook_delivery",
       "name": "webhook_delivery_company_id_not_null",
       "type": "CHECK",
@@ -15993,6 +16564,31 @@
         "company_id",
         "occurred_at",
         "id"
+      ]
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "bi_export_manifest_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "bi_export_manifest",
+      "name": "idx_bi_export_manifest_company",
+      "unique": false,
+      "columns": [
+        "company_id"
       ]
     },
     {
@@ -17783,6 +18379,40 @@
     {
       "table": "usage_meter_event",
       "name": "usage_meter_event_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "name": "idx_warehouse_sync_schema_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "name": "idx_warehouse_sync_schema_connector",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "connector_id"
+      ]
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "name": "warehouse_sync_schema_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "warehouse_sync_schema",
+      "name": "warehouse_sync_schema_pkey",
       "unique": true,
       "columns": [
         "id"

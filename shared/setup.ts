@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CalendarKindSchema } from './spine.js';
+import { DataRegionSchema } from './residency.js';
 
 /**
  * Canonical ISO-4217 codes with a locked display scale (MASTER_PROMPT §5.2, SPEC §3.1).

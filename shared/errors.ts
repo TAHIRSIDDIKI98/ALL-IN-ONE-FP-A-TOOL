@@ -32,6 +32,8 @@ export const ERROR_CODES = [
   'AI_UNCITED_NUMERAL',
   'SUBSCRIPTION_INACTIVE',
   'ENTITLEMENT_REQUIRED',
+  'OMNI_SIGNATURE_INVALID',
+  'SOX_SOD_VIOLATION',
   'INTERNAL_ERROR',
 ] as const;
 
@@ -215,6 +217,18 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorSpec> = {
     retryable: false,
     defaultUserMessage: 'This feature requires a higher subscription tier.',
     hint: 'Upgrade your company subscription tier to access this feature.',
+  },
+  OMNI_SIGNATURE_INVALID: {
+    httpStatus: 401,
+    retryable: false,
+    defaultUserMessage: 'Webhook signature verification failed.',
+    hint: 'Check webhook signing secret and request headers.',
+  },
+  SOX_SOD_VIOLATION: {
+    httpStatus: 403,
+    retryable: false,
+    defaultUserMessage: 'Segregation of duties violation: preparer cannot approve their own item.',
+    hint: 'Assign an independent reviewer or approver.',
   },
   INTERNAL_ERROR: {
     httpStatus: 500,

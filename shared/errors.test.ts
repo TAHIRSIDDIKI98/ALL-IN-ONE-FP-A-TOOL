@@ -14,8 +14,8 @@ import {
 } from './index.js';
 
 describe('WI-0003 Typed Error Catalog & Shared Contracts (Port P12, §3.2, §5.2)', () => {
-  it('defines non-empty user message, hint, and valid 4xx/5xx HTTP status for all 29 error codes', () => {
-    expect(ERROR_CODES.length).toBe(29);
+  it('defines non-empty user message, hint, and valid 4xx/5xx HTTP status for all error codes', () => {
+    expect(ERROR_CODES.length).toBe(31);
     for (const code of ERROR_CODES) {
       const err = new AppError(code, { details: { probe: 'ok' } });
       const parsed = ErrorBodySchema.parse(err.toBody());

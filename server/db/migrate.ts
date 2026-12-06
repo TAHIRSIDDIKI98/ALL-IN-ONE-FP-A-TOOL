@@ -39,7 +39,9 @@ const MIGRATION_SENTINEL_CHECKS: Readonly<Record<string, string>> = {
   '0026_m5_connectors.sql': "SELECT to_regclass('public.connector_feed_mapping') AS reg",
   '0027_m5_erp_enterprise.sql': "SELECT to_regclass('public.erp_company_code_map') AS reg",
   '0028_m5_warehouses.sql': "SELECT to_regclass('public.warehouse_sync_schema') AS reg",
-};
+  '0029_m5_bi_serving.sql': "SELECT to_regclass('public.bi_export_manifest') AS reg",
+    '0030_m5_residency.sql': "SELECT to_regclass('public.residency_policy_event') AS reg",
+  };
 
 export function listMigrationFiles(migrationsDir: string): string[] {
   return readdirSync(migrationsDir)

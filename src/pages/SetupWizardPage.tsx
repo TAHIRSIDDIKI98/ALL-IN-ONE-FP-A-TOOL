@@ -7,6 +7,7 @@ import { SsoConfigPanel } from '../components/SsoConfigPanel.js';
 import { PrivacyDsrPanel } from '../components/PrivacyDsrPanel.js';
 import { BillingPanel } from '../components/BillingPanel.js';
 import { ApiWebhooksPanel } from '../components/ApiWebhooksPanel.js';
+import { BiServingPanel } from '../components/BiServingPanel.js';
 import { useWorkspaceStore } from '../state/workspaceStore.js';
 import type { SpinePageProps } from './SignInPage.js';
 
@@ -308,6 +309,11 @@ export default function SetupWizardPage({ onNavigate, forcedState }: SpinePagePr
             companyId={company.id}
             client={createApiClient({ getToken: () => authToken })}
             isOwner={true}
+          />
+          <BiServingPanel
+            companyId={company.id}
+            authToken={authToken ?? ''}
+            onNavigate={onNavigate}
           />
         </div>
       )}

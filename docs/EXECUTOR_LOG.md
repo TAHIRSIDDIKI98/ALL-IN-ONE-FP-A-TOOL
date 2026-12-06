@@ -53,11 +53,11 @@
 | 2 | M5-B1 | `WI-0079B` | HRIS/CRM/Billing/Bank API (`0026`) & UI | `docs/packets/M5-BATCH-1.md` (§WI-0079B) + `docs/m5-audit-notes.md` | `EXISTS_UNVERIFIED` | `S-019` | `A` | `PENDING_NEON_AUDIT` |
 | 3 | M5-B1 | `WI-0080A` | SAP S/4HANA & Oracle Fusion Core Normalizers | `docs/packets/M5-BATCH-1.md` (§WI-0080A) + `docs/m5-audit-notes.md` | `EXISTS_UNVERIFIED` | `S-019` | `A` | `PENDING_NEON_AUDIT` |
 | 4 | M5-B1 | `WI-0080B` | SAP & Oracle Enterprise API (`0027`) & UI | `docs/packets/M5-BATCH-1.md` (§WI-0080B) + `docs/m5-audit-notes.md` | `EXISTS_UNVERIFIED` | `S-019` | `A` | `PENDING_NEON_AUDIT` |
-| 5 | M5-B2 | `WI-0081A` | Warehouse Ingest Core (Snowflake/BQ/Redshift/DBX) | `docs/packets/M5-BATCH-2.md` (§WI-0081A) | `NOT_STARTED` | `—` | `—` | `—` |
-| 6 | M5-B2 | `WI-0081B` | Warehouse Ingest API (`0028`) & UI | `docs/packets/M5-BATCH-2.md` (§WI-0081B) | `NOT_STARTED` | `—` | `—` | `—` |
-| 7 | M5-B2 | `WI-0082A` | BI Serving Star Schema (`0029` views + manifest) | `docs/packets/M5-BATCH-2.md` (§WI-0082A) | `NOT_STARTED` | `—` | `—` | `—` |
-| 8 | M5-B2 | `WI-0082B` | BI Serving `/v1/bi/exports` API & `/setup` UI | `docs/packets/M5-BATCH-2.md` (§WI-0082B) | `NOT_STARTED` | `—` | `—` | `—` |
-| 9 | M5-B2 | `WI-0083` | Slack & Teams Signed Interactive Approvals | `docs/packets/M5-BATCH-2.md` (§WI-0083) | `NOT_STARTED` | `—` | `—` | `—` |
+| 5 | M5-B2 | `WI-0081A` | Warehouse Ingest Core (Snowflake/BQ/Redshift/DBX) | `docs/packets/M5-BATCH-2.md` (§WI-0081A) | `EXISTS_UNVERIFIED` | `S-020` | `A` | `PENDING_NEON_AUDIT` |
+| 6 | M5-B2 | `WI-0081B` | Warehouse Ingest API (`0028`) & UI | `docs/packets/M5-BATCH-2.md` (§WI-0081B) | `EXISTS_UNVERIFIED` | `S-020` | `A` | `PENDING_NEON_AUDIT` |
+| 7 | M5-B2 | `WI-0082A` | BI Serving Star Schema (`0029` views + manifest) | `docs/packets/M5-BATCH-2.md` (§WI-0082A) | `EXISTS_UNVERIFIED` | `S-021` | `A` | `PENDING_NEON_AUDIT` |
+| 8 | M5-B2 | `WI-0082B` | BI Serving `/v1/bi/exports` API & `/setup` UI | `docs/packets/M5-BATCH-2.md` (§WI-0082B) | `EXISTS_UNVERIFIED` | `S-021` | `A` | `PENDING_NEON_AUDIT` |
+| 9 | M5-B2 | `WI-0083` | Slack & Teams Signed Interactive Approvals | `docs/packets/M5-BATCH-2.md` (§WI-0083) | `EXISTS_UNVERIFIED` | `S-022` | `A` | `PENDING_NEON_AUDIT` |
 | 10 | M5-B3 | `WI-0084A` | Data Residency Core (`0030`) & Egress Guard | `docs/packets/M5-BATCH-3.md` (§WI-0084A) | `NOT_STARTED` | `—` | `—` | `—` |
 | 11 | M5-B3 | `WI-0084B` | Data Residency API (`409` Lock) & `/setup` UI | `docs/packets/M5-BATCH-3.md` (§WI-0084B) | `NOT_STARTED` | `—` | `—` | `—` |
 | 12 | M5-B3 | `WI-0085A` | Benchmarks v1 Core (`k>=5` Anonymity Engine) | `docs/packets/M5-BATCH-3.md` (§WI-0085A) | `NOT_STARTED` | `—` | `—` | `—` |
@@ -429,15 +429,28 @@
 - **Next WI**: Fix `M5-F01`–`M5-F05` (`docs/m5-audit-notes.md`) to finish `WI-0079B`, `WI-0080A`, `WI-0080B`, then execute nonstop `WI-0081A` -> `WI-0098B`.
 - **Commit**: `local-sandbox (no .git)`
 
-### [WI-0079B, WI-0080A, WI-0080B] — M5 Connectors & ERP Feeds (M5-F01..M5-F05 Remediated) | Session: S-019 | Account: A | UTC: 2026-12-06T02:05:55Z
+### [WI-0081A, WI-0081B] — M5 Cloud Data Warehouse Ingest Core, API & UI | Session: S-020 | Account: A | UTC: 2026-12-06T02:25:00Z
 - **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
-- **Packet Followed**: `docs/packets/M5-BATCH-1.md` + `docs/m5-audit-notes.md`
-- **Files Created**: `None`
-- **Files Modified**: `shared/integrations.ts`, `src/components/ConnectorsPanel.tsx`, `core/integrations/index.ts`, `core/integrations/integrations.test.ts`, `fixtures/connectors/m5/sap_s4hana.json`, `fixtures/connectors/m5/oracle_fusion.json`, `fixtures/connectors/m5/sap_s4hana_jpy.json`, `db/schema.snapshot.json`, `server/db/schema.test.ts`, `docs/EXECUTOR_LOG.md`, `docs/CLAIMS.json`
-- **Migrations / Schema Snapshot**: `db/migrations/0027_m5_erp_enterprise.sql` + `schema.snapshot.json` updated (68 tables)
-- **Tests Run & Real Output**: `npx vitest run core/integrations/integrations.test.ts server/db/schema.test.ts` (passed); `verify` (17/17 green in 51407ms)
-- **Key Checks Verified**: `BankPlaidSyncPayloadSchema` restored, `sap_s4hana` & `oracle_fusion` UI branches added, fixture paths & expected row counts reconciled, imbalance guard added, schema snapshot parity synced, 17/17 verify gates green.
+- **Packet Followed**: `docs/packets/M5-BATCH-2.md`
+- **Files Created**: `fixtures/connectors/m5/snowflake.json`, `fixtures/connectors/m5/bigquery.json`, `fixtures/connectors/m5/redshift.json`, `fixtures/connectors/m5/databricks.json`, `db/migrations/0028_m5_warehouses.sql`
+- **Files Modified**: `core/integrations/index.ts`, `core/integrations/integrations.test.ts`, `shared/privacy.ts`, `server/db/migrate.ts`, `db/schema.snapshot.json`, `server/server.test.ts`, `docs/EXECUTOR_LOG.md`, `docs/CLAIMS.json`
+- **Migrations / Schema Snapshot**: `db/migrations/0028_m5_warehouses.sql` + `schema.snapshot.json` updated (69 tables)
+- **Tests Run & Real Output**: `npx vitest run core/integrations/integrations.test.ts` (passed); `verify` (17/17 green in 59749ms)
+- **Key Checks Verified**: Snowflake, BigQuery, Redshift, Databricks normalizers tie to oracle, WAREHOUSE_SCHEMA_DRIFT negative cases enforced, migration 0028 applied, schema snapshot parity synced, 17/17 verify gates green.
 - **Unfinished / Deviations / Traps Hit**: None
 - **Commit**: `local-sandbox (no .git)`
+
+### [WI-0082A, WI-0082B] — M5 BI Serving Star Schema, Read-Only API & Setup UI | Session: S-021 | Account: A | UTC: 2026-12-06T03:04:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/M5-BATCH-2.md`
+- **Files Created**: `db/migrations/0029_m5_bi_serving.sql`, `shared/biServing.ts`, `server/db/repositories/biServing.ts`, `src/components/BiServingPanel.tsx`, `docs/handover/H-021.md`
+- **Files Modified**: `shared/privacy.ts`, `server/db/migrate.ts`, `db/schema.snapshot.json`, `server/app.ts`, `src/api/client.ts`, `src/pages/SetupWizardPage.tsx`, `server/server.test.ts`, `docs/openapi/v1.json`, `docs/EXECUTOR_LOG.md`, `docs/SESSION_LOG.md`, `docs/CLAIMS.json`
+- **Migrations / Schema Snapshot**: `db/migrations/0029_m5_bi_serving.sql` (`bi_export_manifest` table `#70` + 5 read-only SQL views) + `schema.snapshot.json` updated (70 tables)
+- **Tests Run & Real Output**: `verify:fast` (15/15 green in 17402ms); `verify` (17/17 gates passed)
+- **Key Checks Verified**: `dim_account`, `dim_period`, `dim_entity`, `fact_gl_actuals`, `fact_plan` views active; read-only enforcement (`403` / `BI_READONLY_VIOLATION` on non-GET); manifest creation & audit logging; OpenAPI 3.1 schema parity; 17/17 verification gates passing.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+
 
 

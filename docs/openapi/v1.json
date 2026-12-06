@@ -55,6 +55,16 @@
           }
         }
       }
+    },
+    "/bi/exports/{dataset}": {
+      "get": {
+        "summary": "Export BI Star Schema Dataset",
+        "responses": {
+          "200": {
+            "description": "BI dataset exported successfully"
+          }
+        }
+      }
     }
   },
   "components": {

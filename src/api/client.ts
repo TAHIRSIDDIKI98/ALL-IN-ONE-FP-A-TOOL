@@ -89,6 +89,8 @@ import {
   type SetFeatureFlagInput,
   type FeatureFlagsMapDto,
 } from '../../shared/publicApi.js';
+import { BiManifestSchema, type BiManifest } from '../../shared/biServing.js';
+export type BiManifestDto = BiManifest;
 import {
   CapexAssetSchema,
   CapexAssetScheduleSummarySchema,
@@ -580,6 +582,7 @@ export interface ApiClient {
   pingWebhook(companyId: string, webhookId: string): Promise<WebhookPingResponseDto>;
   listFeatureFlags(companyId: string): Promise<FeatureFlagsMapDto>;
   setFeatureFlag(companyId: string, request: SetFeatureFlagInput): Promise<{ readonly updated: boolean }>;
+  listBiExportManifests(companyId: string): Promise<readonly BiManifestDto[]>;
   importBudget(
     companyId: string,
     request: {
@@ -2167,6 +2170,13 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         `/api/companies/${encodeURIComponent(companyId)}/developer/flags`,
         body,
       ),
+    listBiExportManifests: async (companyId) => {
+      const raw = await request<{ readonly manifests: unknown[] }>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/bi/manifests`,
+      );
+      return z.array(BiManifestSchema).parse(raw.manifests ?? []);
+    },
   };
 }
 
