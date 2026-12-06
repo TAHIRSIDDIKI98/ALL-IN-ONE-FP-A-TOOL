@@ -34,6 +34,15 @@
 
 ---
 
+## §0.3 · Wave 10 Desktop Delta 3 (added `S-024`, `WI-0098A`)
+
+- **New on disk (`EXISTS_UNVERIFIED`)**: `WI-0098A` — optional local↔cloud desktop sync. `db/migrations/0038_desktop_sync.sql` brings the schema to **`83` base tables / `944` columns**, `core/ops/desktopSync.ts` evaluates checkpoints by hash only, and `status`/`push`/`pull` routes plus the `/setup` `DesktopSyncPanel` expose it.
+- **Policy**: divergence is `409 SYNC_CONFLICT_MANUAL_REVIEW` unless an operator supplies an explicit `resolution`; a broken audit chain is `409 AUDIT_CHAIN_BROKEN`. There is no last-write-wins path anywhere (DB `conflict_policy` CHECK even rejects `last_write_wins`).
+- **Real run**: `core/ops/desktopSync` 4/4 (all 5 oracle vectors), `server/db/schema.test.ts` 38/38, `server/desktop.test.ts` 5/5, full `vitest` `519 passed / 3 failed` (2 environmental `repo-layout` PR5 + 1 error-catalog count, since fixed). Ratchet `73` / `526` / `5190`.
+- **Still open**: `WI-0098B` (dotnet bridge, MSIX packaging, `docs/desktop-gate-review.md`) and every `OWNER`/`EXTERNAL` gate, including `WI-0098-OWN`.
+
+---
+
 ## §1 · Honest Release Posture & Sandbox Boundary Disclosure
 
 - **Current Milestone**: `M4 Launch Scale (SANDBOX UNLOCKED VIA OWNER-DELEGATED DEC-039..044 · 25 WIs DISPATCHED ACROSS 6 BATCHES)` — `M3 xP&A + Intelligence` (`Waves 0–3`, `WI-0059`), Continuity Repair Wave (`WI-D1`–`WI-D8`), and M4 `WI-0060A`–`WI-0061B` are `VERIFIED` in sandbox (`S-006`/`S-007` Neon audits; `DEC-039`–`DEC-044` ratified); all `25` remaining M4 Agent WIs (`WI-0062A`..`WI-0074`, Batches 1–6) are dispatched under Multi-WI Batch Execution (`DEC-043`) with live executor tracking in `docs/EXECUTOR_LOG.md`. Live design-partner `FX1–5` sign-off, external store certs (`WI-0057-EXT`, `WI-0058-EXT`), and remote Neon `Q-004` remain honestly `UNMET` / `CI-gated`.

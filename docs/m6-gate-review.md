@@ -110,3 +110,11 @@ Every gate below remains honestly **`UNMET`**. None is self-approved, waived, or
 
 **Still `NOT_STARTED`**: `WI-0098A` (`0038` → `83` tables), `WI-0098B` (dotnet bridge, MSIX, `docs/desktop-gate-review.md`).
 **Sealed / `UNMET`**: `WI-0098-OWN` — Authenticode EV signing, SmartScreen reputation, Win11 hardware QA, **`dotnet build`/`dotnet test`** and the Excel sideload run.
+
+### Wave 10 Desktop B2 addendum 2 (`S-024`, `WI-0098A`)
+
+| WI | Deliverable on disk | Real evidence | Status |
+|---|---|---|---|
+| `WI-0098A` | `0038 desktop_sync_checkpoint` (**83 tables / 944 columns**), `core/ops/desktopSync.ts`, status/push/pull routes, `DesktopSyncPanel` | `desktopSync` 4/4 (5/5 oracle vectors), `schema` 38/38, `desktop` 5/5 | `EXISTS_UNVERIFIED` |
+
+**Still `NOT_STARTED`**: `WI-0098B` (NDJSON dotnet bridge, MSIX/portable packaging, `docs/desktop-gate-review.md`).
