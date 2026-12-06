@@ -170,6 +170,70 @@ export const APPROVED_M4_API_WEBHOOK_TABLES = [
   'feature_flag',
 ];
 
+/** Opened in M5 Wave 7 under DEC-045 (SPEC §9.1 HRIS/CRM/Billing/Bank Connectors, 0026). */
+export const APPROVED_M5_CONNECTOR_FEED_TABLES = [
+  'connector_feed_mapping',
+];
+
+/** Opened in M5 Wave 7 under DEC-045 (SPEC §9.2 SAP S/4HANA & Oracle Fusion, 0027). */
+export const APPROVED_M5_ERP_ENTERPRISE_TABLES = [
+  'erp_company_code_map',
+];
+
+/** Opened in M5 Wave 7 under DEC-045 (SPEC §9.3 Warehouse Ingest, 0028). */
+export const APPROVED_M5_WAREHOUSE_TABLES = [
+  'warehouse_sync_schema',
+];
+
+/** Opened in M5 Wave 7 under DEC-045 (SPEC §9.4 BI Serving Star Schema, 0029). */
+export const APPROVED_M5_BI_SERVING_TABLES = [
+  'bi_export_manifest',
+];
+
+/** Opened in M5 Wave 8 under DEC-045 (SPEC §9.6 Data Residency, 0030). */
+export const APPROVED_M5_RESIDENCY_TABLES = [
+  'residency_policy_event',
+];
+
+/** Opened in M5 Wave 8 under DEC-045 (SPEC §9.7 Public Benchmarks v1, 0031). */
+export const APPROVED_M5_BENCHMARK_TABLES = [
+  'public_benchmark_series',
+];
+
+/** Opened in M5 Wave 8 under DEC-045 (SPEC §9.8 Marketplace Foundation, 0032). */
+export const APPROVED_M5_MARKETPLACE_TABLES = [
+  'marketplace_listing',
+  'marketplace_install',
+];
+
+/** Opened in M6 Wave 9 under DEC-045 (SPEC §10.1 M&A & Fundraising Dilution, 0033). */
+export const APPROVED_M6_MA_TABLES = [
+  'ma_transaction',
+  'equity_round_instrument',
+];
+
+/** Opened in M6 Wave 9 under DEC-045 (SPEC §10.2 Sandboxed Plugin Runtime, 0034). */
+export const APPROVED_M6_PLUGIN_TABLES = [
+  'plugin_execution_run',
+];
+
+/** Opened in M6 Wave 9 under DEC-045 (SPEC §10.3 AI Copilot Proposals, 0035). */
+export const APPROVED_M6_COPILOT_TABLES = [
+  'ai_copilot_session',
+];
+
+/** Opened in M6 Wave 9 under DEC-045 (SPEC §10.4 Ecosystem Billing & Payouts, 0036). */
+export const APPROVED_M6_ECOSYSTEM_TABLES = [
+  'publisher_account',
+  'marketplace_usage_payout',
+];
+
+/** Opened in M6 Wave 9 under DEC-045 (SPEC §10.5 Licensed Partner Benchmarks, 0037). */
+export const APPROVED_M6_PARTNER_BENCHMARK_TABLES = [
+  'licensed_benchmark_feed',
+  'licensed_benchmark_point',
+];
+
 const APPROVED_SET = new Set([
   ...APPROVED_M1_TABLES,
   ...APPROVED_M2_COLLABORATION_TABLES,
@@ -195,6 +259,18 @@ const APPROVED_SET = new Set([
   ...APPROVED_M4_DSR_TABLES,
   ...APPROVED_M4_BILLING_TABLES,
   ...APPROVED_M4_API_WEBHOOK_TABLES,
+  ...APPROVED_M5_CONNECTOR_FEED_TABLES,
+  ...APPROVED_M5_ERP_ENTERPRISE_TABLES,
+  ...APPROVED_M5_WAREHOUSE_TABLES,
+  ...APPROVED_M5_BI_SERVING_TABLES,
+  ...APPROVED_M5_RESIDENCY_TABLES,
+  ...APPROVED_M5_BENCHMARK_TABLES,
+  ...APPROVED_M5_MARKETPLACE_TABLES,
+  ...APPROVED_M6_MA_TABLES,
+  ...APPROVED_M6_PLUGIN_TABLES,
+  ...APPROVED_M6_COPILOT_TABLES,
+  ...APPROVED_M6_ECOSYSTEM_TABLES,
+  ...APPROVED_M6_PARTNER_BENCHMARK_TABLES,
 ]);
 
 export function checkSchemaScope(rootDir = process.cwd(), { requireComplete = false } = {}) {

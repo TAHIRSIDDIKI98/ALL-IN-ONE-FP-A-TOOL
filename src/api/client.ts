@@ -75,6 +75,21 @@ import {
 } from '../../shared/privacy.js';
 import type { SubscriptionState, UpsertSubscriptionRequest } from '../../shared/billing.js';
 import {
+  ApiKeyRecordSchema,
+  CreateApiKeyResponseSchema,
+  WebhookSubscriptionRecordSchema,
+  WebhookPingResponseSchema,
+  FeatureFlagsMapSchema,
+  type ApiKeyRecordDto,
+  type CreateApiKeyInput,
+  type CreateApiKeyResponseDto,
+  type CreateWebhookSubscriptionInput,
+  type WebhookSubscriptionRecordDto,
+  type WebhookPingResponseDto,
+  type SetFeatureFlagInput,
+  type FeatureFlagsMapDto,
+} from '../../shared/publicApi.js';
+import {
   CapexAssetSchema,
   CapexAssetScheduleSummarySchema,
   CapexCommitResponseSchema,
@@ -557,6 +572,14 @@ export interface ApiClient {
   listDsrRequests(companyId: string): Promise<readonly DsrRequest[]>;
   createDsrRequest(companyId: string, request: CreateDsrRequest): Promise<DsrRequest>;
   executeDsrRequest(companyId: string, requestId: string): Promise<DsrRequest>;
+  listApiKeys(companyId: string): Promise<readonly ApiKeyRecordDto[]>;
+  createApiKey(companyId: string, request: CreateApiKeyInput): Promise<CreateApiKeyResponseDto>;
+  revokeApiKey(companyId: string, keyId: string): Promise<{ readonly revoked: boolean }>;
+  listWebhooks(companyId: string): Promise<readonly WebhookSubscriptionRecordDto[]>;
+  createWebhook(companyId: string, request: CreateWebhookSubscriptionInput): Promise<WebhookSubscriptionRecordDto>;
+  pingWebhook(companyId: string, webhookId: string): Promise<WebhookPingResponseDto>;
+  listFeatureFlags(companyId: string): Promise<FeatureFlagsMapDto>;
+  setFeatureFlag(companyId: string, request: SetFeatureFlagInput): Promise<{ readonly updated: boolean }>;
   importBudget(
     companyId: string,
     request: {
@@ -2088,6 +2111,61 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     executeDsrRequest: async (companyId, requestId) =>
       DsrRequestSchema.parse(
         await request<unknown>('POST', `/api/companies/${encodeURIComponent(companyId)}/dsr/${encodeURIComponent(requestId)}/execute`),
+      ),
+    listApiKeys: async (companyId) => {
+      const raw = await request<{ readonly keys: unknown[] }>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/developer/keys`,
+      );
+      return z.array(ApiKeyRecordSchema).parse(raw.keys ?? []);
+    },
+    createApiKey: async (companyId, body) =>
+      CreateApiKeyResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/developer/keys`,
+          body,
+        ),
+      ),
+    revokeApiKey: async (companyId, keyId) =>
+      request<{ readonly revoked: boolean }>(
+        'DELETE',
+        `/api/companies/${encodeURIComponent(companyId)}/developer/keys/${encodeURIComponent(keyId)}`,
+      ),
+    listWebhooks: async (companyId) => {
+      const raw = await request<{ readonly subscriptions: unknown[] }>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/developer/webhooks`,
+      );
+      return z.array(WebhookSubscriptionRecordSchema).parse(raw.subscriptions ?? []);
+    },
+    createWebhook: async (companyId, body) =>
+      WebhookSubscriptionRecordSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/developer/webhooks`,
+          body,
+        ),
+      ),
+    pingWebhook: async (companyId, webhookId) =>
+      WebhookPingResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/developer/webhooks/${encodeURIComponent(webhookId)}/ping`,
+        ),
+      ),
+    listFeatureFlags: async (companyId) => {
+      const raw = await request<{ readonly flags: unknown }>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/developer/flags`,
+      );
+      return FeatureFlagsMapSchema.parse(raw.flags ?? {});
+    },
+    setFeatureFlag: async (companyId, body) =>
+      request<{ readonly updated: boolean }>(
+        'PUT',
+        `/api/companies/${encodeURIComponent(companyId)}/developer/flags`,
+        body,
       ),
   };
 }

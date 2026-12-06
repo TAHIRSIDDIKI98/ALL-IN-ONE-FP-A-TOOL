@@ -11,6 +11,8 @@ export const COLUMN_CLASSIFICATION_OVERRIDES: Record<string, DataClassification>
   'dsr_request.subject_email_hash': 'pii',
   'sso_provider_config.client_secret': 'secret',
   'connector_config.client_secret': 'secret',
+  'api_key.key_hash': 'secret',
+  'webhook_subscription.secret_hash': 'secret',
   'company.id': 'system',
 };
 
@@ -77,6 +79,10 @@ export const TABLE_DEFAULT_CLASSIFICATION: Record<string, DataClassification> = 
   treasury_transaction: 'financial',
   usage_meter_event: 'system',
   vendor_invoice: 'financial',
+  api_key: 'secret',
+  webhook_subscription: 'system',
+  webhook_delivery: 'system',
+  feature_flag: 'system',
 };
 
 export function classifySchemaColumn(tableName: string, columnName: string): DataClassification {

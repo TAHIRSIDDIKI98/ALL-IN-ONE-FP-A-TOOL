@@ -1,0 +1,45 @@
+{
+  "derivationMethod": "hand-computed-m5-warehouse-ingest-oracle",
+  "approvedBy": "Gemini 4 Neon (DEC-045)",
+  "approvedDate": "2026-12-05",
+  "requiredCanonicalColumns": ["entry_ref", "entry_date", "account_code", "debit", "credit", "currency"],
+  "warehouses": {
+    "snowflake": {
+      "entryCount": 1,
+      "lineCount": 2,
+      "totalDebits": "15000.00",
+      "totalCredits": "15000.00",
+      "currency": "USD",
+      "reconciliationStatus": "matched"
+    },
+    "bigquery": {
+      "entryCount": 1,
+      "lineCount": 2,
+      "totalDebits": "22500.75",
+      "totalCredits": "22500.75",
+      "currency": "USD",
+      "reconciliationStatus": "matched"
+    },
+    "redshift": {
+      "entryCount": 1,
+      "lineCount": 2,
+      "totalDebits": "8400.00",
+      "totalCredits": "8400.00",
+      "currency": "USD",
+      "reconciliationStatus": "matched"
+    },
+    "databricks": {
+      "entryCount": 1,
+      "lineCount": 2,
+      "totalDebits": "31200.50",
+      "totalCredits": "31200.50",
+      "currency": "USD",
+      "reconciliationStatus": "matched"
+    }
+  },
+  "negativeCases": {
+    "floatDriftAmount": "100.1234567",
+    "missingColumn": "credit",
+    "expectedErrorCode": "WAREHOUSE_SCHEMA_DRIFT"
+  }
+}

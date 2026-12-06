@@ -1,4 +1,5 @@
 import React, { useEffect, useState, type ReactElement } from 'react';
+import type { SpineRoutePath } from '../../shared/spine.js';
 import { createApiClient } from '../api/client.js';
 import type { ApprovalMatrixRule, ControlAttestation } from '../../shared/sox.js';
 import { InlineEmptyState, InlineErrorState, LoadingState } from './StateFrame.js';
@@ -6,14 +7,18 @@ import { InlineEmptyState, InlineErrorState, LoadingState } from './StateFrame.j
 interface SoxControlsPanelProps {
   readonly companyId: string | null;
   readonly authToken: string | null;
+  readonly onNavigate?: (path: SpineRoutePath) => void;
   readonly forcedState?: 'loading' | 'empty' | 'error';
+  readonly initialRules?: readonly ApprovalMatrixRule[];
+  readonly initialAttestations?: readonly ControlAttestation[];
 }
 
 export function SoxControlsPanel(props: SoxControlsPanelProps): ReactElement {
-  const { companyId, authToken, forcedState } = props;
-  const [rules, setRules] = useState<readonly ApprovalMatrixRule[]>([]);
-  const [attestations, setAttestations] = useState<readonly ControlAttestation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { companyId, authToken, onNavigate, forcedState, initialRules, initialAttestations } = props;
+  const hasInitial = initialRules !== undefined || initialAttestations !== undefined;
+  const [rules, setRules] = useState<readonly ApprovalMatrixRule[]>(initialRules ?? []);
+  const [attestations, setAttestations] = useState<readonly ControlAttestation[]>(initialAttestations ?? []);
+  const [loading, setLoading] = useState(!hasInitial && forcedState === undefined && companyId !== null && authToken !== null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -48,7 +53,9 @@ export function SoxControlsPanel(props: SoxControlsPanelProps): ReactElement {
   };
 
   useEffect(() => {
-    void loadData();
+    if (!hasInitial && forcedState === undefined) {
+      void loadData();
+    }
   }, [companyId, authToken]);
 
   const handleCreateRule = async (e: React.FormEvent): Promise<void> => {
@@ -101,7 +108,13 @@ export function SoxControlsPanel(props: SoxControlsPanelProps): ReactElement {
     return <InlineErrorState code="SOX_CONTROLS_ERROR" message={errorMsg ?? 'Failed to load SOX controls.'} onRetry={() => void loadData()} />;
   }
   if (forcedState === 'empty' || companyId === null || authToken === null) {
-    return <InlineEmptyState disclosure="Sign in and configure a company workspace to inspect SOX controls and control attestations." ctaLabel="Go to Sign In" onAction={() => {}} />;
+    return (
+      <InlineEmptyState
+        disclosure="Sign in and configure a company workspace to inspect SOX controls and control attestations."
+        ctaLabel="Go to Sign In"
+        onAction={() => onNavigate?.('/sign-in')}
+      />
+    );
   }
 
   return (

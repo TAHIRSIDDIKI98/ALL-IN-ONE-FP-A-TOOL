@@ -3736,5 +3736,126 @@ describe('WI-0019 browser API client (relative URLs, typed errors, string money)
     expect(calls[5]?.url).toBe(`/api/companies/${companyId}/archiving/restore`);
     expect(restored.archive.status).toBe('restored');
   });
+
+  it('WI-0070B: lists, creates, revokes API keys, manages webhooks/ping, toggles feature flags, and surfaces 403 errors', async () => {
+    const companyId = '00000000-0000-4000-8000-000000000070';
+    const keyId = '11111111-1111-4111-8111-111111111170';
+    const webhookId = '22222222-2222-4222-8222-222222222270';
+    const userId = '33333333-3333-4333-8333-333333333370';
+
+    const sampleKey = {
+      id: keyId,
+      companyId,
+      name: 'BI Sync Key',
+      keyPrefix: 'ofpa_live_1234',
+      scopes: ['read:statements', 'read:trial-balance'],
+      revokedAt: null,
+      createdBy: userId,
+      createdAt: '2026-12-05T00:00:00.000Z',
+    };
+
+    const sampleWebhook = {
+      id: webhookId,
+      companyId,
+      url: 'https://hooks.example.com/fpa',
+      events: ['plan.approved'],
+      status: 'active' as const,
+      createdBy: userId,
+      createdAt: '2026-12-05T00:00:00.000Z',
+    };
+
+    let forceForbidden = false;
+    const { fetchImpl, calls } = fakeFetch((req) => {
+      if (forceForbidden) {
+        return {
+          status: 403,
+          body: {
+            error: {
+              code: 'TENANT_FORBIDDEN',
+              userMessage: 'Only workspace owners may manage API keys, webhooks, or feature flags.',
+              httpStatus: 403,
+              details: {},
+            },
+          },
+        };
+      }
+      if (req.method === 'GET' && req.url.endsWith('/developer/keys')) {
+        return { status: 200, body: { keys: [sampleKey] } };
+      }
+      if (req.method === 'POST' && req.url.endsWith('/developer/keys')) {
+        return { status: 201, body: { record: sampleKey, rawToken: 'ofpa_live_1234_secret_once' } };
+      }
+      if (req.method === 'DELETE' && req.url.endsWith(`/developer/keys/${keyId}`)) {
+        return { status: 200, body: { revoked: true } };
+      }
+      if (req.method === 'GET' && req.url.endsWith('/developer/webhooks')) {
+        return { status: 200, body: { subscriptions: [sampleWebhook] } };
+      }
+      if (req.method === 'POST' && req.url.endsWith('/developer/webhooks')) {
+        return { status: 201, body: sampleWebhook };
+      }
+      if (req.method === 'POST' && req.url.endsWith(`/developer/webhooks/${webhookId}/ping`)) {
+        return {
+          status: 200,
+          body: {
+            status: 'delivered',
+            signature: 't=1700000000,v1=' + 'a'.repeat(64),
+          },
+        };
+      }
+      if (req.method === 'GET' && req.url.endsWith('/developer/flags')) {
+        return { status: 200, body: { flags: { 'public-api-v1': true } } };
+      }
+      if (req.method === 'PUT' && req.url.endsWith('/developer/flags')) {
+        return { status: 200, body: { updated: true } };
+      }
+      return {
+        status: 404,
+        body: {
+          error: { code: 'NOT_FOUND', userMessage: 'Unexpected route.', httpStatus: 404, details: {} },
+        },
+      };
+    });
+
+    const client = createApiClient({ getToken: () => 'tok-dev', fetchImpl });
+
+    const listedKeys = await client.listApiKeys(companyId);
+    expect(listedKeys).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`/api/companies/${companyId}/developer/keys`);
+
+    const createdKey = await client.createApiKey(companyId, {
+      name: 'BI Sync Key',
+      scopes: ['read:statements'],
+    });
+    expect(createdKey.rawToken).toBe('ofpa_live_1234_secret_once');
+
+    await client.revokeApiKey(companyId, keyId);
+    expect(calls[2]?.method).toBe('DELETE');
+
+    const webhooks = await client.listWebhooks(companyId);
+    expect(webhooks[0]?.url).toBe('https://hooks.example.com/fpa');
+
+    const createdHook = await client.createWebhook(companyId, {
+      url: 'https://hooks.example.com/fpa',
+      secret: '1234567890abcdef',
+      events: ['plan.approved'],
+    });
+    expect(createdHook.id).toBe(webhookId);
+
+    const ping = await client.pingWebhook(companyId, webhookId);
+    expect(ping.signature).toMatch(/^t=\d+,v1=[0-9a-f]{64}$/);
+
+    const flags = await client.listFeatureFlags(companyId);
+    expect(flags['public-api-v1']).toBe(true);
+
+    const toggled = await client.setFeatureFlag(companyId, { flagKey: 'public-api-v1', enabled: false });
+    expect(toggled.updated).toBe(true);
+
+    forceForbidden = true;
+    await expect(
+      client.createApiKey(companyId, { name: 'Blocked', scopes: ['read:statements'] }),
+    ).rejects.toMatchObject({ code: 'TENANT_FORBIDDEN', httpStatus: 403 });
+  });
 });
+
 

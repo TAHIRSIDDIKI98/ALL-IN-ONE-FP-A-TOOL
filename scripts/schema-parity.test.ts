@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -68,13 +68,13 @@ describe('WI-0014 schema parity & drift gate (D1, §3.4)', () => {
     const root = mkdtempSync(join(tmpdir(), 'onefpa-schema-parity-'));
     tempDirs.push(root);
     mkdirSync(join(root, 'db', 'migrations'), { recursive: true });
-    copyFileSync(
-      join(process.cwd(), 'db', 'migrations', '0001_m1_spine.sql'),
-      join(root, 'db', 'migrations', '0001_m1_spine.sql'),
-    );
+    const migrationsSrc = join(process.cwd(), 'db', 'migrations');
+    for (const file of readdirSync(migrationsSrc).filter((f) => f.endsWith('.sql')).sort()) {
+      copyFileSync(join(migrationsSrc, file), join(root, 'db', 'migrations', file));
+    }
     copyFileSync(join(process.cwd(), 'db', 'schema.snapshot.json'), join(root, 'db', 'schema.snapshot.json'));
     writeFileSync(
-      join(root, 'db', 'migrations', '0002_drift.sql'),
+      join(root, 'db', 'migrations', '9999_drift.sql'),
       'ALTER TABLE account ADD COLUMN unapproved_flag boolean NOT NULL DEFAULT false;\n',
     );
 

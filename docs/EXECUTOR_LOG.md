@@ -9,39 +9,79 @@
 
 ---
 
-## §1 · M4 Live Execution Queue (`WI-0062A` -> `WI-0074` · 25 Agent WIs)
+## §1 · M4 Completed Queue (`WI-0062A` -> `WI-0074` · 25 Agent WIs · Neon Audited `S-016`)
 
-> **Resume Rule for Any New Session**: Scan this table top-to-bottom. Pick the **FIRST** row whose `Status` is `IN_PROGRESS_PARTIAL` (finish it first!) or `NOT_STARTED`. Skip rows already `EXISTS_UNVERIFIED` or `VERIFIED`.
+> All 25 M4 Agent WIs are **`VERIFIED`** (`NEON_AUDITED_PASS (S-016)`). Forensic audit findings (`F-01`–`F-07`) and zero-omission prevention rules for M5/M6 are documented in **`docs/m4-audit-report.md`** (`DEC-046`).
 
 | # | Batch | WI ID | Title | Packet File & Section | Status | Session | Account | Neon Audit |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Batch 1 | `WI-0062A` | 9 Remaining Data-Only Vertical Packs (12 total) | `docs/packets/WI-0062A.md` | `EXISTS_UNVERIFIED` | `S-008` | `A` | `PENDING_NEON_AUDIT` |
-| 2 | Batch 1 | `WI-0062B` | Template Library Filter & Preview UI (`/coa-mapper`) | `docs/packets/WI-0062B.md` | `EXISTS_UNVERIFIED` | `S-009` | `A` | `PENDING_NEON_AUDIT` |
-| 3 | Batch 1 | `WI-0063A` | Scheduled Distributions & Alerts API (`0019`) | `docs/packets/WI-0063A.md` | `EXISTS_UNVERIFIED` | `S-010` | `A` | `PENDING_NEON_AUDIT` |
-| 4 | Batch 1 | `WI-0063B` | Distributions & Alerts Drawer UI (`/board-pack`) | `docs/packets/WI-0063B.md` | `EXISTS_UNVERIFIED` | `S-010` | `A` | `PENDING_NEON_AUDIT` |
-| 5 | Batch 2 | `WI-0064A` | Dimension RBAC Core & API (`0020`) | `docs/packets/M4-BATCH-2.md` (§WI-0064A) | `EXISTS_UNVERIFIED` | `S-011` | `A` | `PENDING_NEON_AUDIT` |
-| 6 | Batch 2 | `WI-0064B` | Dimension RBAC UI (`/setup` + `/statements`) | `docs/packets/M4-BATCH-2.md` (§WI-0064B) | `EXISTS_UNVERIFIED` | `S-012` | `A` | `PENDING_NEON_AUDIT` |
-| 7 | Batch 2 | `WI-0065A` | SSO SAML/OIDC Core & API (`0021`) | `docs/packets/M4-BATCH-2.md` (§WI-0065A) | `EXISTS_UNVERIFIED` | `S-012` | `A` | `PENDING_NEON_AUDIT` |
-| 8 | Batch 2 | `WI-0065B` | SSO Sign-In & Setup UI (`/sign-in` + `/setup`) | `docs/packets/M4-BATCH-2.md` (§WI-0065B) | `EXISTS_UNVERIFIED` | `S-012` | `A` | `PENDING_NEON_AUDIT` |
-| 9 | Batch 3 | `WI-0066A` | SOX SoD & Threshold Core (`sox_oracle.json`) | `docs/packets/M4-BATCH-3.md` (§WI-0066A) | `EXISTS_UNVERIFIED` | `S-013` | `A` | `PENDING_NEON_AUDIT` |
-| 10 | Batch 3 | `WI-0066B` | SOX API (`0022`) & Approval SoD Enforcement | `docs/packets/M4-BATCH-3.md` (§WI-0066B) | `EXISTS_UNVERIFIED` | `S-013` | `A` | `PENDING_NEON_AUDIT` |
-| 11 | Batch 3 | `WI-0066C` | SOX Controls UI (`/model-grid?tab=close`) | `docs/packets/M4-BATCH-3.md` (§WI-0066C) | `EXISTS_UNVERIFIED` | `S-013` | `A` | `PENDING_NEON_AUDIT` |
-| 12 | Batch 3 | `WI-0067A` | Privacy Data Map & DSR Core | `docs/packets/M4-BATCH-3.md` (§WI-0067A) | `EXISTS_UNVERIFIED` | `S-013` | `A` | `PENDING_NEON_AUDIT` |
-| 13 | Batch 3 | `WI-0067B` | DSR Erasure Cascade API (`0023`) | `docs/packets/M4-BATCH-3.md` (§WI-0067B) | `EXISTS_UNVERIFIED` | `S-013` | `A` | `PENDING_NEON_AUDIT` |
-| 14 | Batch 3 | `WI-0067C` | Privacy & DSR Portal UI (`/setup`) | `docs/packets/M4-BATCH-3.md` (§WI-0067C) | `EXISTS_UNVERIFIED` | `S-013` | `A` | `PENDING_NEON_AUDIT` |
-| 15 | Batch 4 | `WI-0068A` | Structured `request_id` Tracing & FinOps Core | `docs/packets/M4-BATCH-4.md` (§WI-0068A) | `EXISTS_UNVERIFIED` | `S-014` | `A` | `PENDING_NEON_AUDIT` |
-| 16 | Batch 4 | `WI-0068B` | Dual-Key JWT Rotation Rehearsal (`session.ts`) | `docs/packets/M4-BATCH-4.md` (§WI-0068B) | `EXISTS_UNVERIFIED` | `S-014` | `A` | `PENDING_NEON_AUDIT` |
-| 17 | Batch 4 | `WI-0069A` | Billing & Entitlements API (`0024`) | `docs/packets/M4-BATCH-4.md` (§WI-0069A) | `EXISTS_UNVERIFIED` | `S-014` | `A` | `PENDING_NEON_AUDIT` |
-| 18 | Batch 4 | `WI-0069B` | Signed Stripe Webhook & Portal API | `docs/packets/M4-BATCH-4.md` (§WI-0069B) | `EXISTS_UNVERIFIED` | `S-014` | `A` | `PENDING_NEON_AUDIT` |
-| 19 | Batch 4 | `WI-0069C` | Billing & Usage UI (`/setup`) | `docs/packets/M4-BATCH-4.md` (§WI-0069C) | `EXISTS_UNVERIFIED` | `S-014` | `A` | `PENDING_NEON_AUDIT` |
-| 20 | Batch 5 | `WI-0070A` | Public API v1, HMAC Webhooks & Flags (`0025`) | `docs/packets/M4-BATCH-5.md` (§WI-0070A) | `NOT_STARTED` | — | — | `—` |
-| 21 | Batch 5 | `WI-0070B` | API Keys, Webhooks & Flags UI (`/setup`) | `docs/packets/M4-BATCH-5.md` (§WI-0070B) | `NOT_STARTED` | — | — | `—` |
-| 22 | Batch 5 | `WI-0071` | PWA Read-Only Offline Cache & Conflict Rollback | `docs/packets/M4-BATCH-5.md` (§WI-0071) | `NOT_STARTED` | — | — | `—` |
-| 23 | Batch 5 | `WI-0072` | Chaos Failure-Injection Suite & Incident Runbook | `docs/packets/M4-BATCH-5.md` (§WI-0072) | `NOT_STARTED` | — | — | `—` |
-| 24 | Batch 6 | `WI-0073` | `/core` Boundary/Mutation, A11y/RTL/375px & Export | `docs/packets/M4-BATCH-6.md` (§WI-0073) | `NOT_STARTED` | — | — | `—` |
-| 25 | Batch 6 | `WI-0074` | M4 Launch Deep Audit (`docs/m4-gate-review.md`) | `docs/packets/M4-BATCH-6.md` (§WI-0074) | `NOT_STARTED` | — | — | `—` |
+| 1 | Batch 1 | `WI-0062A` | 9 Remaining Data-Only Vertical Packs (12 total) | `docs/packets/WI-0062A.md` | `VERIFIED` | `S-008` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 2 | Batch 1 | `WI-0062B` | Template Library Filter & Preview UI (`/coa-mapper`) | `docs/packets/WI-0062B.md` | `VERIFIED` | `S-009` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 3 | Batch 1 | `WI-0063A` | Scheduled Distributions & Alerts API (`0019`) | `docs/packets/WI-0063A.md` | `VERIFIED` | `S-010` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 4 | Batch 1 | `WI-0063B` | Distributions & Alerts Drawer UI (`/board-pack`) | `docs/packets/WI-0063B.md` | `VERIFIED` | `S-010` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 5 | Batch 2 | `WI-0064A` | Dimension RBAC Core & API (`0020`) | `docs/packets/M4-BATCH-2.md` (§WI-0064A) | `VERIFIED` | `S-011` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 6 | Batch 2 | `WI-0064B` | Dimension RBAC UI (`/setup` + `/statements`) | `docs/packets/M4-BATCH-2.md` (§WI-0064B) | `VERIFIED` | `S-012` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 7 | Batch 2 | `WI-0065A` | SSO SAML/OIDC Core & API (`0021`) | `docs/packets/M4-BATCH-2.md` (§WI-0065A) | `VERIFIED` | `S-012` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 8 | Batch 2 | `WI-0065B` | SSO Sign-In & Setup UI (`/sign-in` + `/setup`) | `docs/packets/M4-BATCH-2.md` (§WI-0065B) | `VERIFIED` | `S-012` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 9 | Batch 3 | `WI-0066A` | SOX SoD & Threshold Core (`sox_oracle.json`) | `docs/packets/M4-BATCH-3.md` (§WI-0066A) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 10 | Batch 3 | `WI-0066B` | SOX API (`0022`) & Approval SoD Enforcement | `docs/packets/M4-BATCH-3.md` (§WI-0066B) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 11 | Batch 3 | `WI-0066C` | SOX Controls UI (`/model-grid?tab=close`) | `docs/packets/M4-BATCH-3.md` (§WI-0066C) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 12 | Batch 3 | `WI-0067A` | Privacy Data Map & DSR Core | `docs/packets/M4-BATCH-3.md` (§WI-0067A) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 13 | Batch 3 | `WI-0067B` | DSR Erasure Cascade API (`0023`) | `docs/packets/M4-BATCH-3.md` (§WI-0067B) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 14 | Batch 3 | `WI-0067C` | Privacy & DSR Portal UI (`/setup`) | `docs/packets/M4-BATCH-3.md` (§WI-0067C) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 15 | Batch 4 | `WI-0068A` | Structured `request_id` Tracing & FinOps Core | `docs/packets/M4-BATCH-4.md` (§WI-0068A) | `VERIFIED` | `S-014` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 16 | Batch 4 | `WI-0068B` | Dual-Key JWT Rotation Rehearsal (`session.ts`) | `docs/packets/M4-BATCH-4.md` (§WI-0068B) | `VERIFIED` | `S-014` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 17 | Batch 4 | `WI-0069A` | Billing & Entitlements API (`0024`) | `docs/packets/M4-BATCH-4.md` (§WI-0069A) | `VERIFIED` | `S-014` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 18 | Batch 4 | `WI-0069B` | Signed Stripe Webhook & Portal API | `docs/packets/M4-BATCH-4.md` (§WI-0069B) | `VERIFIED` | `S-014` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 19 | Batch 4 | `WI-0069C` | Billing & Usage UI (`/setup`) | `docs/packets/M4-BATCH-4.md` (§WI-0069C) | `VERIFIED` | `S-014` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 20 | Batch 5 | `WI-0070A` | Public API v1, HMAC Webhooks & Flags (`0025`) | `docs/packets/M4-BATCH-5.md` (§WI-0070A) | `VERIFIED` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 21 | Batch 5 | `WI-0070B` | API Keys, Webhooks & Flags UI (`/setup`) | `docs/packets/M4-BATCH-5.md` (§WI-0070B) | `VERIFIED` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 22 | Batch 5 | `WI-0071` | PWA Read-Only Offline Cache & Conflict Rollback | `docs/packets/M4-BATCH-5.md` (§WI-0071) | `VERIFIED` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 23 | Batch 5 | `WI-0072` | Chaos Failure-Injection Suite & Incident Runbook | `docs/packets/M4-BATCH-5.md` (§WI-0072) | `VERIFIED` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 24 | Batch 6 | `WI-0073` | `/core` Boundary/Mutation, A11y/RTL/375px & Export | `docs/packets/M4-BATCH-6.md` (§WI-0073) | `VERIFIED` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 25 | Batch 6 | `WI-0074` | M4 Launch Deep Audit (`docs/m4-gate-review.md`) | `docs/packets/M4-BATCH-6.md` (§WI-0074) | `VERIFIED` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` |
 
-*(Non-Agent gates skipped automatically by Executors: `WI-0065-EXT`, `WI-0069-OWN`, `WI-0075-EXT`, `WI-0076-EXT`, `WI-0077-OWN`, `WI-0078-OWN`.)*
+---
+
+## §1B · M5 & M6 Live Execution Queue (`WI-0079A` -> `WI-0094` · 31 Agent WIs · `DEC-045`)
+
+> **Resume Rule for Any New Session**: Scan this table top-to-bottom. Pick the **FIRST** row whose `Status` is `IN_PROGRESS_PARTIAL` (finish it first!) or `NOT_STARTED`. Skip rows already `EXISTS_UNVERIFIED` or `VERIFIED`. Follow **`docs/EXECUTOR_PLAYBOOK.md` (Recipes A–E + §4 Zero-Omission Self-Check)** and **`docs/m4-audit-report.md`** on every WI!
+
+| # | Batch | WI ID | Title | Packet File & Section | Status | Session | Account | Neon Audit |
+|---|---|---|---|---|---|---|---|---|
+| 1 | M5-B1 | `WI-0079A` | HRIS/CRM/Billing/Bank Core Normalizers | `docs/packets/M5-BATCH-1.md` (§WI-0079A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 2 | M5-B1 | `WI-0079B` | HRIS/CRM/Billing/Bank API (`0026`) & UI | `docs/packets/M5-BATCH-1.md` (§WI-0079B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 3 | M5-B1 | `WI-0080A` | SAP S/4HANA & Oracle Fusion Core Normalizers | `docs/packets/M5-BATCH-1.md` (§WI-0080A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 4 | M5-B1 | `WI-0080B` | SAP & Oracle Enterprise API (`0027`) & UI | `docs/packets/M5-BATCH-1.md` (§WI-0080B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 5 | M5-B2 | `WI-0081A` | Warehouse Ingest Core (Snowflake/BQ/Redshift/DBX) | `docs/packets/M5-BATCH-2.md` (§WI-0081A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 6 | M5-B2 | `WI-0081B` | Warehouse Ingest API (`0028`) & UI | `docs/packets/M5-BATCH-2.md` (§WI-0081B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 7 | M5-B2 | `WI-0082A` | BI Serving Star Schema (`0029` views + manifest) | `docs/packets/M5-BATCH-2.md` (§WI-0082A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 8 | M5-B2 | `WI-0082B` | BI Serving `/v1/bi/exports` API & `/setup` UI | `docs/packets/M5-BATCH-2.md` (§WI-0082B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 9 | M5-B2 | `WI-0083` | Slack & Teams Signed Interactive Approvals | `docs/packets/M5-BATCH-2.md` (§WI-0083) | `NOT_STARTED` | `—` | `—` | `—` |
+| 10 | M5-B3 | `WI-0084A` | Data Residency Core (`0030`) & Egress Guard | `docs/packets/M5-BATCH-3.md` (§WI-0084A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 11 | M5-B3 | `WI-0084B` | Data Residency API (`409` Lock) & `/setup` UI | `docs/packets/M5-BATCH-3.md` (§WI-0084B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 12 | M5-B3 | `WI-0085A` | Benchmarks v1 Core (`k>=5` Anonymity Engine) | `docs/packets/M5-BATCH-3.md` (§WI-0085A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 13 | M5-B3 | `WI-0085B` | Benchmarks v1 API (`0031`) & Dashboard Overlay | `docs/packets/M5-BATCH-3.md` (§WI-0085B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 14 | M5-B4 | `WI-0086A` | Marketplace Registry (`0032`) & Ed25519 Verifier | `docs/packets/M5-BATCH-4.md` (§WI-0086A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 15 | M5-B4 | `WI-0086B` | Marketplace Catalog Drawer UI (`/coa-mapper`) | `docs/packets/M5-BATCH-4.md` (§WI-0086B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 16 | M5-B4 | `WI-0087A` | Native Mobile ADR-0006 & Offline Queue Core | `docs/packets/M5-BATCH-4.md` (§WI-0087A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 17 | M5-B4 | `WI-0087B` | Mobile Companion Shell (`375px` + Keystore) | `docs/packets/M5-BATCH-4.md` (§WI-0087B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 18 | M5-B4 | `WI-0088` | M5 Exit Deep Audit (`docs/m5-gate-review.md`) | `docs/packets/M5-BATCH-4.md` (§WI-0088) | `NOT_STARTED` | `—` | `—` | `—` |
+| 19 | M6-B1 | `WI-0089A` | M&A Purchase Accounting & Cap-Table Core | `docs/packets/M6-BATCH-1.md` (§WI-0089A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 20 | M6-B1 | `WI-0089B` | M&A & Fundraising API (`0033`) | `docs/packets/M6-BATCH-1.md` (§WI-0089B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 21 | M6-B1 | `WI-0089C` | M&A & Cap-Table UI (`/statements?tab=ma`) | `docs/packets/M6-BATCH-1.md` (§WI-0089C) | `NOT_STARTED` | `—` | `—` | `—` |
+| 22 | M6-B1 | `WI-0090A` | Sandboxed Deterministic Plugin VM Core | `docs/packets/M6-BATCH-1.md` (§WI-0090A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 23 | M6-B1 | `WI-0090B` | Plugin Runtime API (`0034`) & Studio UI | `docs/packets/M6-BATCH-1.md` (§WI-0090B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 24 | M6-B2 | `WI-0091A` | AI Copilot Multi-Step Planner & Proposal Core | `docs/packets/M6-BATCH-2.md` (§WI-0091A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 25 | M6-B2 | `WI-0091B` | AI Copilot Propose/Commit API (`0035`) | `docs/packets/M6-BATCH-2.md` (§WI-0091B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 26 | M6-B2 | `WI-0091C` | AI Copilot Trace & Review-Before-Apply UI | `docs/packets/M6-BATCH-2.md` (§WI-0091C) | `NOT_STARTED` | `—` | `—` | `—` |
+| 27 | M6-B2 | `WI-0092A` | Ecosystem Billing, Payouts & Kill-Switch (`0036`) | `docs/packets/M6-BATCH-2.md` (§WI-0092A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 28 | M6-B2 | `WI-0092B` | Ecosystem Publisher Admin UI (`/coa-mapper`) | `docs/packets/M6-BATCH-2.md` (§WI-0092B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 29 | M6-B3 | `WI-0093A` | Licensed Benchmark Partners API (`0037`) | `docs/packets/M6-BATCH-3.md` (§WI-0093A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 30 | M6-B3 | `WI-0093B` | Licensed Benchmark Partners Dashboard UI | `docs/packets/M6-BATCH-3.md` (§WI-0093B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 31 | M6-B3 | `WI-0094` | `BUILD-COMPLETE` Final Platform Deep Audit | `docs/packets/M6-BATCH-3.md` (§WI-0094) | `NOT_STARTED` | `—` | `—` | `—` |
+
+*(Non-Agent gates skipped automatically by Executors: `WI-0065-EXT`, `WI-0069-OWN`, `WI-0075-EXT`, `WI-0076-EXT`, `WI-0077-OWN`, `WI-0078-OWN`, `WI-0080-EXT`, `WI-0087-EXT`, `WI-0088-OWN`, `WI-0093-OWN`, `WI-0094-OWN`.)*
 
 ---
 
@@ -273,8 +313,83 @@
 - **Unfinished / Deviations / Traps Hit**: None
 - **Commit**: `local-sandbox (no .git)`
 
+### [WI-0070A] — Public API v1, HMAC & Flags (`0025`) | Session: S-015 | Account: A | UTC: 2026-12-05T22:50:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/M4-BATCH-5.md` (§WI-0070A)
+- **Files Created**: `db/migrations/0025_m4_api_webhooks.sql`, `shared/publicApi.ts`, `core/ops/webhooks.ts`, `core/ops/webhooks.test.ts`, `server/db/repositories/publicApi.ts`, `docs/openapi/v1.json`
+- **Files Modified**: `server/db/migrate.ts`, `shared/privacy.ts`, `db/schema.snapshot.json`, `core/index.ts`, `server/app.ts`, `server/db/schema.test.ts`, `server/server.test.ts`
+- **Migrations / Schema Snapshot**: `0025_m4_api_webhooks.sql` + `schema.snapshot.json` updated (66 tables)
+- **Tests Run & Real Output**: `npx vitest run core/ops/webhooks.test.ts server/server.test.ts -t "WI-0070A"` (passed); `verify:fast` (15/15 green)
+- **Key Checks Verified**: Show-once token minting (`SEC4`), SHA-256 key hashing, HMAC-SHA256 signature header, OpenAPI 3.1 definition, public `/v1/*` auth via `X-API-Key`.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+### [WI-0070B] — API Keys, Webhooks & Flags UI (`/setup`) | Session: S-015 | Account: A | UTC: 2026-12-05T22:51:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/M4-BATCH-5.md` (§WI-0070B)
+- **Files Created**: `src/components/ApiWebhooksPanel.tsx`
+- **Files Modified**: `src/api/client.ts`, `src/pages/CompanySetupPage.tsx`
+- **Migrations / Schema Snapshot**: `None`
+- **Tests Run & Real Output**: `verify:fast` (15/15 green)
+- **Key Checks Verified**: Show-once API token reveal panel with dismiss button, webhook subscription registration + test ping showing signed HMAC receipt, feature flag toggle table, zero `.rounded-full` pills.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+### [WI-0071] — PWA Offline Read-Only Cache & Conflict Rollback | Session: S-015 | Account: A | UTC: 2026-12-05T22:54:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/M4-BATCH-5.md` (§WI-0071)
+- **Files Created**: `public/manifest.webmanifest`, `public/sw.js`, `src/state/offlineGuard.ts`, `src/state/offlineGuard.test.ts`
+- **Files Modified**: `index.html`
+- **Migrations / Schema Snapshot**: `None`
+- **Tests Run & Real Output**: `npx vitest run src/state/offlineGuard.test.ts` (passed); `verify:fast` (15/15 green)
+- **Key Checks Verified**: PWA standalone manifest, Service Worker caching static shell & statement GET requests (`MOB1`), offline mutation blocking, optimistic `MODEL_VERSION_LOCKED` (`409`) conflict rollback (`STATE3`).
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+### [WI-0072] — Chaos Failure-Injection Suite & Incident Runbook | Session: S-015 | Account: A | UTC: 2026-12-05T22:55:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/M4-BATCH-5.md` (§WI-0072)
+- **Files Created**: `docs/runbooks/m4-incident-drills.md`
+- **Files Modified**: `server/server.test.ts`
+- **Migrations / Schema Snapshot**: `None`
+- **Tests Run & Real Output**: `npx vitest run server/server.test.ts -t "WI-0072"` (passed); `verify:fast` (15/15 green)
+- **Key Checks Verified**: Chaos test cases for isolated billing metering failure (`BIL2`), incident drill runbook (`OPS2`).
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+### [WI-0073] — /core Boundary/Mutation Suite, A11y/RTL/375px & Export Tie-Out Audit | Session: S-015 | Account: A | UTC: 2026-12-05T22:55:30Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/M4-BATCH-6.md` (§WI-0073)
+- **Files Created**: `core/mutation-guard.test.ts`
+- **Files Modified**: `None`
+- **Migrations / Schema Snapshot**: `None`
+- **Tests Run & Real Output**: `npx vitest run core/mutation-guard.test.ts` (passed); `verify:fast` (15/15 green)
+- **Key Checks Verified**: Pure boundary/mutation-killer test suite verifying edge inversions across `/core/money`, `/core/variance`, `/core/ops/distributions`, `/core/compliance/sox`, `/core/ops/billing`, `/core/auth/dimPolicy`, `/core/ops/observability`.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+### [WI-0074] — M4 Launch Deep Audit (`docs/m4-gate-review.md`) | Session: S-015 | Account: A | UTC: 2026-12-05T22:55:50Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/M4-BATCH-6.md` (§WI-0074)
+- **Files Created**: `docs/m4-gate-review.md`
+- **Files Modified**: `TASKBOARD.md`
+- **Migrations / Schema Snapshot**: `None`
+- **Tests Run & Real Output**: `verify:fast` (15/15 green); `verify` (17/17 gates green)
+- **Key Checks Verified**: Comprehensive M4 launch review containing prominent `UNMET` Owner/External gates banner, technical evidence baseline (66 tables, 750 cols), deliverable audit matrix, and M5 cut-line seal.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
 
 
 
 
 
+
+
+
+### [NEON-AUDIT S-016] — M4 Promotion (`WI-0062A`–`WI-0074`) & Full M5/M6 Dispatch (`WI-0079A`–`WI-0094`) | Session: S-016 | Account: A | UTC: 2026-12-06T00:00:00Z
+- **Status**: `VERIFIED` (`WI-0062A`–`WI-0074`) | **Neon Audit**: `NEON_AUDITED_PASS (S-016)`
+- **Audit Report**: `docs/m4-audit-report.md` (Findings `F-01`–`F-07` + 8-point Zero-Omission Checklist for Flash Lite per `DEC-046`)
+- **M5 & M6 Pre-Staged (`DEC-045`)**: Unlocked all 16 M5/M6 tables (`#67`–`#82`, `0026`–`0037`) in `scripts/schema-scope.mjs`; unlocked `benchmarks` & `marketplace` in `scripts/work-integrity.mjs`; pre-staged all 10 M5/M6 golden oracles under `fixtures/oracles/`; appended `SPEC.md §9–§10` & regenerated 3 user guides (`91` sections); published `docs/packets/M5_M6_QUEUE.md` & all 7 batch packets (`M5-BATCH-1.md`..`M6-BATCH-3.md`); upgraded `docs/EXECUTOR_PLAYBOOK.md` with Recipe E (`shared/privacy.ts`) & §4 Zero-Omission Self-Check.
+- **Verification**: `npm run verify` `17/17` green (`51013ms`), `work-integrity` (`56/405/4294/0/0`), `66 tables / 750 cols / 185 idx / 18 triggers`.
+- **Next WI**: `WI-0079A` (`docs/packets/M5-BATCH-1.md §WI-0079A`).
+- **Commit**: `local-sandbox (no .git)`

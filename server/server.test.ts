@@ -15,6 +15,7 @@ import { ApiClientError, createApiClient } from '../src/api/client.js';
 import { seedChartOfAccounts } from './db/repositories/import.js';
 import { MESSY_CSV } from './db/testing/corpus-fixtures.js';
 import { verifyCompanyAuditLog } from './audit/index.js';
+import { recordUsageMeterSafe } from './db/repositories/billing.js';
 import { CoaMappingReportSchema } from '../shared/coaMapping.js';
 import {
   computeDashboardSummaryUncached,
@@ -8511,6 +8512,183 @@ describe('M1 Express spine API (/server/app.ts)', () => {
       headers: bearer(owner),
     });
     expect(deletePolicyRes.status).toBe(200);
+
+    // WI-0070A: Public API keys, webhooks, feature flags, RBAC & OpenAPI 3.1 parity tests
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:m4-dev-viewer@onefpa.test',
+      email: 'm4-dev-viewer@onefpa.test',
+      displayName: 'Dev Viewer',
+    };
+    const addViewerRes = await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({ email: viewer.email, displayName: viewer.displayName, role: 'viewer' }),
+    });
+    expect(addViewerRes.status).toBe(201);
+
+    // Non-owner cannot mint keys, register webhooks, or toggle flags (403 TENANT_FORBIDDEN)
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/developer/keys`, {
+          method: 'POST',
+          headers: { ...bearer(viewer), 'content-type': 'application/json' },
+          body: JSON.stringify({ name: 'Viewer Key', scopes: ['read:statements'] }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/companies/${companyId}/developer/flags`, {
+          method: 'PUT',
+          headers: { ...bearer(viewer), 'content-type': 'application/json' },
+          body: JSON.stringify({ flagKey: 'public-api-v1', enabled: true }),
+        })
+      ).status,
+    ).toBe(403);
+
+    const createKeyRes = await fetch(`${baseUrl}/api/companies/${companyId}/developer/keys`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'CI Key', scopes: ['read:statements'] }),
+    });
+    expect(createKeyRes.status).toBe(201);
+    const keyData = (await createKeyRes.json()) as { record: { id: string }; rawToken: string };
+    expect(keyData.rawToken).toMatch(/^ofpa_live_/);
+
+    const listKeysRes = await fetch(`${baseUrl}/api/companies/${companyId}/developer/keys`, {
+      headers: bearer(owner),
+    });
+    expect(listKeysRes.status).toBe(200);
+
+    // Webhook subscription create + signed HMAC test ping
+    const createWhRes = await fetch(`${baseUrl}/api/companies/${companyId}/developer/webhooks`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        url: 'https://hooks.example.com/onefpa',
+        events: ['import.committed'],
+        secret: 'whsec_test_secret_1234',
+      }),
+    });
+    expect(createWhRes.status).toBe(201);
+    const createdWh = (await createWhRes.json()) as { id: string; url: string };
+    expect(createdWh.url).toBe('https://hooks.example.com/onefpa');
+
+    const pingRes = await fetch(`${baseUrl}/api/companies/${companyId}/developer/webhooks/${createdWh.id}/ping`, {
+      method: 'POST',
+      headers: bearer(owner),
+    });
+    expect(pingRes.status).toBe(200);
+    const pingBody = (await pingRes.json()) as { status: string; signature: string };
+    expect(pingBody.status).toBe('delivered');
+    expect(pingBody.signature).toMatch(/^t=\d+,v1=[0-9a-f]{64}$/);
+
+    const setFlagRes = await fetch(`${baseUrl}/api/companies/${companyId}/developer/flags`, {
+      method: 'PUT',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({ flagKey: 'public-api-v1', enabled: true }),
+    });
+    expect(setFlagRes.status).toBe(200);
+
+    // Public /v1/* authenticated via X-API-Key (all 4 endpoints)
+    const v1FlagsRes = await fetch(`${baseUrl}/v1/flags`, {
+      headers: { 'x-api-key': keyData.rawToken },
+    });
+    expect(v1FlagsRes.status).toBe(200);
+    const flagsJson = (await v1FlagsRes.json()) as { flags: Record<string, boolean> };
+    expect(flagsJson.flags['public-api-v1']).toBe(true);
+
+    const v1TbRes = await fetch(`${baseUrl}/v1/trial-balance`, {
+      headers: { 'x-api-key': keyData.rawToken },
+    });
+    expect(v1TbRes.status).toBe(200);
+
+    const v1StatementsRes = await fetch(`${baseUrl}/v1/statements`, {
+      headers: { 'x-api-key': keyData.rawToken },
+    });
+    expect(v1StatementsRes.status).toBe(200);
+
+    const v1WebhooksRes = await fetch(`${baseUrl}/v1/webhooks`, {
+      headers: { 'x-api-key': keyData.rawToken },
+    });
+    expect(v1WebhooksRes.status).toBe(200);
+    const v1WhJson = (await v1WebhooksRes.json()) as { subscriptions: readonly { id: string }[] };
+    expect(v1WhJson.subscriptions).toHaveLength(1);
+
+    // Verify deterministic OpenAPI 3.1 contract matches every mounted /v1/* route
+    const openApiDoc = JSON.parse(
+      readFileSync(join(process.cwd(), 'docs', 'openapi', 'v1.json'), 'utf8'),
+    ) as { openapi: string; paths: Record<string, unknown> };
+    expect(openApiDoc.openapi).toBe('3.1.0');
+    expect(Object.keys(openApiDoc.paths).sort()).toEqual([
+      '/flags',
+      '/statements',
+      '/trial-balance',
+      '/webhooks',
+    ]);
+
+    const revokeKeyRes = await fetch(`${baseUrl}/api/companies/${companyId}/developer/keys/${keyData.record.id}`, {
+      method: 'DELETE',
+      headers: bearer(owner),
+    });
+    expect(revokeKeyRes.status).toBe(200);
+
+    const revokedV1Res = await fetch(`${baseUrl}/v1/flags`, {
+      headers: { 'x-api-key': keyData.rawToken },
+    });
+    expect(revokedV1Res.status).toBe(401);
+
+    // WI-0072: Chaos failure-injection suite (AI6/RES3, BIL2, JOB2)
+    // (a) Billing metering success + forced DB error isolation (BIL2: never throws or blocks GL)
+    const meterRes = await recordUsageMeterSafe(db, companyId, 'api_calls', 5, 'chaos-meter-1');
+    expect(meterRes.ok).toBe(true);
+    const brokenExecutor = {
+      query: async () => {
+        throw new Error('SIMULATED_METERING_DB_OUTAGE');
+      },
+    };
+    const isolatedMeter = await recordUsageMeterSafe(
+      brokenExecutor as unknown as typeof db,
+      companyId,
+      'api_calls',
+      1,
+      'chaos-meter-fault',
+    );
+    expect(isolatedMeter.ok).toBe(false);
+
+    // (b) AI kill-switch OFF (default aiEnabled=false) degrades to deterministic fallback while GL/Statements remain 200 (AI6, RES3)
+    const aiDisabledGen = await fetch(`${baseUrl}/api/companies/${companyId}/ai/commentary/generate`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({ periodCode: 'P01', statementLineKey: 'pl.revenue.product', basis: 'YTD Growth' }),
+    });
+    expect(aiDisabledGen.status).toBe(201);
+    const aiDisabledJson = (await aiDisabledGen.json()) as { mode: string };
+    expect(aiDisabledJson.mode).toBe('deterministic_fallback');
+    const stmtsWhileAiOff = await fetch(`${baseUrl}/api/companies/${companyId}/statements?period=P01`, {
+      headers: bearer(owner),
+    });
+    expect(stmtsWhileAiOff.status).toBe(200);
+
+    // (c) Unbalanced / malformed GL import rolls back with zero partial gl_line rows committed (JOB2)
+    const badImportRes = await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        kind: 'actuals',
+        sourceFilename: 'chaos-unbalanced.csv',
+        csvText: 'entry_ref,date,account_code,description,debit,credit\nJE-BAD,2026-01-15,1000,Imbalanced,500.00,0.00\n',
+      }),
+    });
+    expect(badImportRes.status).toBe(201);
+    const badImportJson = (await badImportRes.json()) as { importedCount: number; quarantinedCount: number };
+    expect(badImportJson.importedCount).toBe(0);
+    expect(badImportJson.quarantinedCount).toBeGreaterThanOrEqual(1);
+    const glCountRes = await db.query<{ cnt: string }>(
+      `SELECT COUNT(*)::text AS cnt FROM gl_line WHERE company_id = $1`,
+      [companyId],
+    );
+    expect(Number(glCountRes.rows[0]?.cnt ?? '0')).toBe(0);
 
     expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
   }, 45_000);

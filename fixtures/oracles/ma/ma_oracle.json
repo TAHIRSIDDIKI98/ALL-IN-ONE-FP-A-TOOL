@@ -1,0 +1,66 @@
+{
+  "derivationMethod": "hand-computed-asc805-and-cap-table-dilution-oracle",
+  "approvedBy": "Gemini 4 Neon (DEC-045)",
+  "approvedDate": "2026-12-05",
+  "acquisitionCase": {
+    "inputs": {
+      "purchasePrice": "1000000.00",
+      "cashConsideration": "600000.00",
+      "stockConsideration": "400000.00",
+      "acquirerSharePrice": "20.00",
+      "acquirerAssets": "2000000.00",
+      "acquirerLiabilities": "500000.00",
+      "acquirerEquity": "1500000.00",
+      "targetIdentifiableAssets": "750000.00",
+      "targetLiabilitiesAssumed": "200000.00",
+      "acquirerNetIncome": "300000.00",
+      "acquirerShares": "100000",
+      "targetNetIncome": "84000.00",
+      "preTaxSynergies": "25000.00",
+      "incrementalAmortization": "10000.00",
+      "taxRate": "0.20"
+    },
+    "expected": {
+      "newSharesIssued": "20000",
+      "targetNetIdentifiableAssets": "550000.00",
+      "goodwill": "450000.00",
+      "proFormaAssets": "2600000.00",
+      "proFormaLiabilities": "700000.00",
+      "proFormaEquity": "1900000.00",
+      "proFormaImbalance": "0.00",
+      "standaloneEps": "3.00",
+      "afterTaxAdjustment": "12000.00",
+      "proFormaNetIncome": "396000.00",
+      "proFormaShares": "120000",
+      "proFormaEps": "3.30",
+      "epsDelta": "0.30",
+      "epsDeltaPct": "10.00",
+      "accretionStatus": "accretive"
+    }
+  },
+  "dilutionCase": {
+    "inputs": {
+      "preMoneyShares": "1000000",
+      "preMoneyValuation": "10000000.00",
+      "newMoneyInvested": "5000000.00",
+      "safePrincipal": "2500000.00",
+      "safeValuationCap": "5000000.00",
+      "safeDiscountPct": "20.00"
+    },
+    "expected": {
+      "pricedRoundSharePrice": "10.00",
+      "newInvestorShares": "500000",
+      "safeConversionPrice": "5.00",
+      "safeShares": "500000",
+      "postRoundTotalShares": "2000000",
+      "founderOwnershipPct": "50.00",
+      "newInvestorOwnershipPct": "25.00",
+      "safeHolderOwnershipPct": "25.00",
+      "totalOwnershipPct": "100.00"
+    }
+  },
+  "negativeCases": {
+    "considerationMismatchError": "MA_CONSIDERATION_MISMATCH",
+    "negativeSharesError": "MA_INVALID_SHARE_COUNT"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "derivationMethod": "hand-computed-largest-remainder-ecosystem-payout-oracle",
+  "approvedBy": "Gemini 4 Neon (DEC-045)",
+  "approvedDate": "2026-12-05",
+  "minPayoutThreshold": "25.00",
+  "cases": [
+    {
+      "id": "standard_80_20_split",
+      "grossAmount": "1000.00",
+      "publisherShareBps": 8000,
+      "platformShareBps": 2000,
+      "expected": {
+        "publisherAmount": "800.00",
+        "platformAmount": "200.00",
+        "sumCheck": "1000.00",
+        "payoutStatus": "eligible"
+      }
+    },
+    {
+      "id": "odd_cent_99_99_largest_remainder",
+      "grossAmount": "99.99",
+      "publisherShareBps": 8000,
+      "platformShareBps": 2000,
+      "expected": {
+        "publisherAmount": "79.99",
+        "platformAmount": "20.00",
+        "sumCheck": "99.99",
+        "payoutStatus": "eligible"
+      }
+    },
+    {
+      "id": "below_min_threshold_deferred",
+      "grossAmount": "30.00",
+      "publisherShareBps": 8000,
+      "platformShareBps": 2000,
+      "expected": {
+        "publisherAmount": "24.00",
+        "platformAmount": "6.00",
+        "sumCheck": "30.00",
+        "payoutStatus": "deferred_below_threshold"
+      }
+    },
+    {
+      "id": "revoked_publisher_blocked",
+      "publisherStatus": "revoked",
+      "expectedErrorCode": "PUBLISHER_REVOKED"
+    }
+  ]
+}

@@ -586,9 +586,9 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
 
   it.concurrent('INT1-INT13 work-integrity fails on TODO placeholder, dead button, empty catch, console.(log|error|warn|debug), assertionless test, cut-line breach, or missing attestation', async () => {
     await withTempWorkspace(async (ws) => {
-      mkdirSync(join(ws, 'src'), { recursive: true });
+      mkdirSync(join(ws, 'src', 'pages'), { recursive: true });
       mkdirSync(join(ws, 'server'), { recursive: true });
-      mkdirSync(join(ws, 'core', 'marketplace'), { recursive: true });
+      writeFileSync(join(ws, 'src', 'pages', 'AIChatPage.tsx'), 'export default function AIChatPage() { return null; }\n');
 
       // Construct tokens dynamically so our test file stays clean
       const todoWord = 'TO' + 'DO';

@@ -33,6 +33,7 @@ const ALLOWED_ROOT_ENTRIES = new Set([
   'package-lock.json',
   'package.json',
   'playwright-report',
+  'public',
   'scripts',
   'server',
   'shared',

@@ -1,0 +1,20 @@
+{
+  "derivationMethod": "hand-computed-m5-bi-star-schema-oracle",
+  "approvedBy": "Gemini 4 Neon (DEC-045)",
+  "approvedDate": "2026-12-05",
+  "views": [
+    "dim_account",
+    "dim_entity",
+    "dim_period",
+    "fact_gl_actuals",
+    "fact_plan"
+  ],
+  "expectedTieOut": {
+    "totalDebit": "125000.00",
+    "totalCredit": "125000.00",
+    "imbalanceDelta": "0.00",
+    "readOnlyEnforcement": true,
+    "readOnlyErrorCode": "BI_READONLY_VIOLATION"
+  },
+  "requiredScopes": ["read:bi-exports"]
+}

@@ -24,6 +24,7 @@ import {
   LoadingState,
   PartialBanner,
 } from '../components/StateFrame.js';
+import { SoxControlsPanel } from '../components/SoxControlsPanel.js';
 import type {
   AddCompanyMemberRequest,
   CreateApprovalTaskRequest,
@@ -1920,14 +1921,23 @@ export default function ModelGridPage({
             {...(forcedState !== undefined ? { forcedState } : {})}
           />
         ) : view === 'close' ? (
-          <CloseManagementPanel
-            companyId={companyId}
-            authToken={authToken}
-            fiscalYear={company?.fiscalYear ?? new Date().getFullYear()}
-            onNavigate={onNavigate}
-            onOpenExceptions={() => selectView('exceptions')}
-            {...(forcedState !== undefined ? { forcedState } : {})}
-          />
+          <div className="space-y-6">
+            <CloseManagementPanel
+              companyId={companyId}
+              authToken={authToken}
+              fiscalYear={company?.fiscalYear ?? new Date().getFullYear()}
+              onNavigate={onNavigate}
+              onOpenExceptions={() => selectView('exceptions')}
+              {...(forcedState !== undefined ? { forcedState } : {})}
+            />
+            {companyId !== null && authToken !== null && forcedState === undefined && (
+              <SoxControlsPanel
+                companyId={companyId}
+                authToken={authToken}
+                onNavigate={onNavigate}
+              />
+            )}
+          </div>
         ) : (
           <ExceptionsInboxPanel
             companyId={companyId}

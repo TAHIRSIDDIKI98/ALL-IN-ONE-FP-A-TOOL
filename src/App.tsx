@@ -3,6 +3,7 @@ import { isRtlLocale, translateMessage, type SupportedLocale } from '../shared/g
 import { SPINE_ROUTE_DEFS, type SpineRoutePath } from '../shared/spine.js';
 import { HelpGuidanceDrawer } from './components/HelpGuidanceDrawer.js';
 import { LoadingState } from './components/StateFrame.js';
+import { resolveOfflineMutationGuard } from './state/offlineGuard.js';
 import { useWorkspaceStore } from './state/workspaceStore.js';
 
 const SignInPage = lazy(() => import('./pages/SignInPage.js'));
@@ -31,6 +32,7 @@ export function App(props: {
   readonly initialPath?: string;
   readonly initialSearch?: string;
   readonly initialLocale?: SupportedLocale;
+  readonly initialOffline?: boolean;
 }): ReactElement {
   const [currentPath, setCurrentPath] = useState<SpineRoutePath>(() =>
     resolveRoutePath(
@@ -43,6 +45,13 @@ export function App(props: {
     ),
   );
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() => {
+    if (props.initialOffline !== undefined) return !props.initialOffline;
+    if (typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean') {
+      return navigator.onLine;
+    }
+    return true;
+  });
 
   const authToken = useWorkspaceStore((s) => s.authToken);
   const company = useWorkspaceStore((s) => s.company);
@@ -57,9 +66,19 @@ export function App(props: {
       setCurrentPath(resolveRoutePath(window.location.pathname));
       setForcedState(resolveForcedState(window.location.search));
     };
+    const onOnline = (): void => setIsOnline(true);
+    const onOffline = (): void => setIsOnline(false);
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
   }, []);
+
+  const offlineGuard = resolveOfflineMutationGuard(isOnline);
 
   const navigate = (path: SpineRoutePath): void => {
     if (typeof window !== 'undefined' && window.location.pathname !== path) {
@@ -119,6 +138,16 @@ export function App(props: {
           </button>
         </div>
       </header>
+
+      {!offlineGuard.allowed && offlineGuard.message && (
+        <div
+          role="status"
+          data-testid="offline-readonly-banner"
+          className="border-b border-amber-300 bg-amber-50 px-6 py-2 text-xs font-medium text-amber-900"
+        >
+          {offlineGuard.message}
+        </div>
+      )}
 
       <div className="flex flex-1 flex-col md:flex-row">
         <nav

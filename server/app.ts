@@ -64,6 +64,18 @@ import { UpsertSubscriptionRequestSchema, SubscriptionStateSchema } from '../sha
 import { verifyStripeWebhookSignature } from './billing/stripe.js';
 import { listDsrRequests, createDsrRequest, executeDsrRequest } from './db/repositories/dsr.js';
 import { DsrRequestSchema, CreateDsrRequestSchema } from '../shared/privacy.js';
+import { CreateApiKeySchema, CreateWebhookSubscriptionSchema, SetFeatureFlagSchema } from '../shared/publicApi.js';
+import {
+  createApiKey,
+  listApiKeys,
+  revokeApiKey,
+  verifyApiKey,
+  createWebhookSubscription,
+  listWebhookSubscriptions,
+  pingWebhook,
+  getFeatureFlags,
+  setFeatureFlag,
+} from './db/repositories/publicApi.js';
 import { BvaReportSchema } from '../shared/bva.js';
 import {
   CoaMappingCommitRequestSchema,
@@ -4075,6 +4087,216 @@ export function createSpineApp(context: SpineContext) {
       }
     },
   );
+
+  // Developer & Public API routes (WI-0070A)
+  async function assertCompanyOwner(companyId: string, userId: string, message: string): Promise<void> {
+    const memRes = await db.query<{ role: string }>(
+      `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+      [companyId, userId],
+    );
+    const role = memRes.rows[0]?.role || 'viewer';
+    if (role !== 'owner') {
+      throw new AppError('TENANT_FORBIDDEN', { userMessage: message });
+    }
+  }
+
+  app.get(
+    '/api/companies/:companyId/developer/keys',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const keys = await listApiKeys(db, companyId);
+        res.status(200).json({ keys });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/developer/keys',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await assertCompanyOwner(companyId, userId, 'Only company owners can mint API keys.');
+        const body = parseBody(CreateApiKeySchema, req.body);
+        const nowIso = new Date().toISOString();
+        const result = await db.transaction((tx) =>
+          createApiKey(tx, companyId, userId, body.name, body.scopes, nowIso),
+        );
+        res.status(201).json(result);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.delete(
+    '/api/companies/:companyId/developer/keys/:keyId',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await assertCompanyOwner(companyId, userId, 'Only company owners can revoke API keys.');
+        const keyId = readUuidParam(req.params['keyId']);
+        const nowIso = new Date().toISOString();
+        await db.transaction((tx) =>
+          revokeApiKey(tx, companyId, keyId, userId, nowIso),
+        );
+        res.status(200).json({ revoked: true });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/developer/webhooks',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const subscriptions = await listWebhookSubscriptions(db, companyId);
+        res.status(200).json({ subscriptions });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/developer/webhooks',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await assertCompanyOwner(companyId, userId, 'Only company owners can register webhook subscriptions.');
+        const body = parseBody(CreateWebhookSubscriptionSchema, req.body);
+        const nowIso = new Date().toISOString();
+        const sub = await db.transaction((tx) =>
+          createWebhookSubscription(tx, companyId, userId, body.url, body.events, body.secret, nowIso),
+        );
+        res.status(201).json(sub);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/developer/webhooks/:webhookId/ping',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await assertCompanyOwner(companyId, userId, 'Only company owners can trigger webhook test pings.');
+        const webhookId = readUuidParam(req.params['webhookId']);
+        const nowIso = new Date().toISOString();
+        const resResult = await db.transaction((tx) =>
+          pingWebhook(tx, companyId, webhookId, userId, nowIso),
+        );
+        res.status(200).json(resResult);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/developer/flags',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const flags = await getFeatureFlags(db, companyId);
+        res.status(200).json({ flags });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.put(
+    '/api/companies/:companyId/developer/flags',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await assertCompanyOwner(companyId, userId, 'Only company owners can toggle tenant feature flags.');
+        const body = parseBody(SetFeatureFlagSchema, req.body);
+        const nowIso = new Date().toISOString();
+        await db.transaction((tx) =>
+          setFeatureFlag(tx, companyId, userId, body.flagKey, body.enabled, nowIso),
+        );
+        res.status(200).json({ updated: true });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  async function requireApiKeyActor(req: Request): Promise<{ readonly companyId: string; readonly scopes: readonly string[] }> {
+    const apiKeyHeader = req.headers['x-api-key'];
+    const token = typeof apiKeyHeader === 'string' ? apiKeyHeader.trim() : '';
+    const auth = await verifyApiKey(db, token);
+    if (!auth) {
+      throw new AppError('TOKEN_INVALID', { userMessage: 'Invalid or revoked X-API-Key.' });
+    }
+    return auth;
+  }
+
+  app.get('/v1/trial-balance', standardJson, async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { companyId } = await requireApiKeyActor(req);
+      const period = readPeriodQuery(req.query['period']);
+      const report = await getTrialBalance(db, {
+        companyId,
+        ...(period === null ? {} : { throughPeriodCode: period }),
+      });
+      res.status(200).json(report);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/v1/statements', standardJson, async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { companyId } = await requireApiKeyActor(req);
+      const period = readPeriodQuery(req.query['period']) ?? 'P01';
+      const statements = await getFinancialStatements(db, {
+        companyId,
+        throughPeriodCode: period,
+      });
+      res.status(200).json(statements);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/v1/webhooks', standardJson, async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { companyId } = await requireApiKeyActor(req);
+      const subscriptions = await listWebhookSubscriptions(db, companyId);
+      res.status(200).json({ subscriptions });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/v1/flags', standardJson, async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { companyId } = await requireApiKeyActor(req);
+      const flags = await getFeatureFlags(db, companyId);
+      res.status(200).json({ flags });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   app.use('/api', (_req: Request, _res: Response, next: NextFunction) => {
 

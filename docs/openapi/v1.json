@@ -1,0 +1,69 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OneFP&A Public API v1",
+    "version": "1.0.0",
+    "description": "Programmatic access to OneFP&A trial balance, financial statements, webhooks, and feature flags."
+  },
+  "servers": [
+    {
+      "url": "/v1"
+    }
+  ],
+  "security": [
+    {
+      "ApiKeyAuth": []
+    }
+  ],
+  "paths": {
+    "/trial-balance": {
+      "get": {
+        "summary": "Get Trial Balance",
+        "responses": {
+          "200": {
+            "description": "Trial balance retrieved successfully"
+          }
+        }
+      }
+    },
+    "/statements": {
+      "get": {
+        "summary": "Get Financial Statements",
+        "responses": {
+          "200": {
+            "description": "Statements retrieved successfully"
+          }
+        }
+      }
+    },
+    "/webhooks": {
+      "get": {
+        "summary": "List Webhook Subscriptions",
+        "responses": {
+          "200": {
+            "description": "Webhook subscriptions retrieved successfully"
+          }
+        }
+      }
+    },
+    "/flags": {
+      "get": {
+        "summary": "List Feature Flags",
+        "responses": {
+          "200": {
+            "description": "Feature flags retrieved successfully"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key"
+      }
+    }
+  }
+}

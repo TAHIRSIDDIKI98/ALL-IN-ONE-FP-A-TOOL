@@ -1,0 +1,51 @@
+{
+  "derivationMethod": "hand-computed-linear-interpolation-k-anonymity-oracle",
+  "approvedBy": "Gemini 4 Neon (DEC-045)",
+  "approvedDate": "2026-12-05",
+  "minCohortSize": 5,
+  "cohorts": [
+    {
+      "id": "saas_gross_margin_k5",
+      "metricKey": "gross_margin_pct",
+      "vertical": "saas",
+      "samples": ["78.00", "68.00", "82.00", "72.00", "75.00"],
+      "expected": {
+        "status": "published",
+        "cohortSize": 5,
+        "p25": "72.00",
+        "p50": "75.00",
+        "p75": "78.00",
+        "mean": "75.00"
+      }
+    },
+    {
+      "id": "saas_nrr_k7",
+      "metricKey": "nrr_pct",
+      "vertical": "saas",
+      "samples": ["124.00", "98.00", "130.00", "108.00", "102.00", "118.00", "112.00"],
+      "expected": {
+        "status": "published",
+        "cohortSize": 7,
+        "p25": "105.00",
+        "p50": "112.00",
+        "p75": "121.00",
+        "mean": "113.14"
+      }
+    },
+    {
+      "id": "suppressed_k4",
+      "metricKey": "ebitda_margin_pct",
+      "vertical": "fintech",
+      "samples": ["10.00", "12.00", "14.00", "16.00"],
+      "expected": {
+        "status": "suppressed",
+        "cohortSize": 4,
+        "errorCode": "INSUFFICIENT_COHORT_SIZE",
+        "p25": null,
+        "p50": null,
+        "p75": null,
+        "mean": null
+      }
+    }
+  ]
+}

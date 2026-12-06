@@ -1282,3 +1282,92 @@ Gemini Neon populates all 8 parts below for every future feature slice (`WI-####
    - Update `src/api/client.ts` (`pullSheetsWorkbook`, `pushSheetsWorkbook`) and `Google Sheets Sidebar` tab in `src/components/SpreadsheetAddinPanel.tsx` (`/model-grid?tab=planning`, `DEC-015`) with `Code.gs` download/copy/preview, `hard_closed` read-only locks, conflict resolution diff banner, zero `.rounded-full` pills, and all 5 UI states.
    - Extend `src/api/client.test.ts` and `src/planning.test.tsx`.
 
+
+---
+
+## 9. M5 Ecosystem, Connectors & BI Execution Blueprints (`WI-0079A`–`WI-0088`, `DEC-045`)
+
+### §9.1 · Wave 7 Blueprint — HRIS, CRM, Billing & Bank Feed Connectors (`WI-0079A` / `WI-0079B`)
+1. **Pure Normalizers (`WI-0079A`)**:
+   - Extend `/core/integrations/index.ts` (and `/shared/integrations.ts`) with 4 canonical normalizers feeding the single `NormalizedConnectorBatch` pipeline (`CON1`): `hris_workday`, `crm_salesforce`, `billing_stripe`, and `bank_plaid`.
+   - Commit synthetic Class A fixtures under `fixtures/connectors/m5/` and verify exact Decimal string tie-out against `fixtures/oracles/connectors/m5_feeds_expected.json`. Reject invalid ISO currency codes (`ZZZ`) and unbalanced entries with `CONNECTOR_SCHEMA_DRIFT`.
+2. **Persistence, API & UI (`WI-0079B`)**:
+   - Add `db/migrations/0026_m5_connectors.sql`: widen `connector_config.provider` CHECK to include `'hris_workday'`, `'crm_salesforce'`, `'billing_stripe'`, `'bank_plaid'`, and create `#67 connector_feed_mapping`. Register sentinel in `server/db/migrate.ts`, classify `#67` in `shared/privacy.ts`, refresh `db/schema.snapshot.json`.
+   - Route all 4 providers through existing `commitImport` sync pipeline and add 4 cards inside `src/components/ConnectorsPanel.tsx` (`/import`, `DEC-015`).
+
+### §9.2 · Wave 7 Blueprint — SAP S/4HANA & Oracle Fusion Enterprise ERP Connectors (`WI-0080A` / `WI-0080B`)
+1. **Pure Normalizers (`WI-0080A`)**:
+   - Extend `/core/integrations/index.ts` with pure OData/REST normalizers for `sap_s4hana` and `oracle_fusion` (zero native RFC/C++ SDKs `K4`), preserving leading-zero GL codes (`"0001101000"`, `"010-000-1100"`), leading-zero cost centers (`"0000100100"`), EUR/USD 2-dec, and JPY 0-dec. Tie exact to `fixtures/oracles/connectors/sap_oracle_expected.json`.
+2. **Persistence, API & UI (`WI-0080B`)**:
+   - Add `db/migrations/0027_m5_erp_enterprise.sql`: widen `connector_config.provider` CHECK to include `'sap_s4hana'` and `'oracle_fusion'`, create `#68 erp_company_code_map`, register in `migrate.ts` & `shared/privacy.ts`, and mount cards in `ConnectorsPanel.tsx` (`/import`). (`WI-0080-EXT` external certification remains honestly `UNMET`).
+
+### §9.3 · Wave 7 Blueprint — Cloud Data Warehouse Ingest (`WI-0081A` / `WI-0081B`)
+1. **Pure Normalizers (`WI-0081A`)**:
+   - Extend `/core/integrations/index.ts` with canonical schema-checked normalizers for `snowflake`, `bigquery`, `redshift`, and `databricks` validating required columns (`entry_ref`, `entry_date`, `account_code`, `debit`, `credit`, `currency`) and rejecting float drift (`WAREHOUSE_SCHEMA_DRIFT`). Tie exact to `fixtures/oracles/connectors/warehouse_ingest_expected.json`.
+2. **Persistence, API & UI (`WI-0081B`)**:
+   - Add `db/migrations/0028_m5_warehouses.sql`: widen `connector_config.provider` CHECK to include `'snowflake'`, `'bigquery'`, `'redshift'`, `'databricks'`, create `#69 warehouse_sync_schema`, register in `migrate.ts` & `shared/privacy.ts`, and add cards to `ConnectorsPanel.tsx` (`/import`).
+
+### §9.4 · Wave 7 Blueprint — BI Serving Star Schema & Read-Only Exports (`WI-0082A` / `WI-0082B`)
+1. **Star Schema Views & Export Manifest (`WI-0082A`)**:
+   - Add `db/migrations/0029_m5_bi_serving.sql`: create `#70 bi_export_manifest` plus 5 read-only tenant-scoped SQL views (`dim_account`, `dim_period`, `dim_entity`, `fact_gl_actuals`, `fact_plan`). Export manifests tie exact to `/core/statements` (`BI1`) and `fixtures/oracles/bi/star_schema_expected.json`; writes reject `403 BI_READONLY_VIOLATION` (`WH2`); web UI never queries BI views (`WH3`).
+2. **Public `/v1/bi/exports/:dataset` & Setup Panel (`WI-0082B`)**:
+   - Expose `GET /v1/bi/exports/:dataset` (`X-API-Key` requiring `read:bi-exports`), update `docs/openapi/v1.json`, and mount `src/components/BiServingPanel.tsx` inside `src/pages/SetupWizardPage.tsx` (`/setup`).
+
+### §9.5 · Wave 7 Blueprint — Slack & Microsoft Teams Interactive Approval Callbacks (`WI-0083`)
+- Create `shared/omniActions.ts` and pure `core/ops/omniActions.ts` verifying canonical Slack/Teams HMAC-SHA256 signatures and mapping interactive `approve`/`reject` callbacks to `transitionApprovalTask` with SOX SoD (`403 SOX_SOD_VIOLATION`), notification parity (`OMNI1–OMNI3`), and chained `audit_log`.
+
+### §9.6 · Wave 8 Blueprint — Data Residency Pinning & Egress Guard (`WI-0084A` / `WI-0084B`)
+1. **Schema & Pure Egress Guard (`WI-0084A`)**:
+   - Add `db/migrations/0030_m5_residency.sql`: `company.data_region` (`'us' | 'eu' | 'ap'`) and `#71 residency_policy_event`, plus pure `core/compliance/residency.ts` (`GEO1–GEO3`).
+2. **API & Setup UI (`WI-0084B`)**:
+   - Pin `dataRegion` on initial company setup, enforce post-creation `409 REGION_IMMUTABLE`, and mount `src/components/ResidencyPanel.tsx` in `src/pages/SetupWizardPage.tsx` (`/setup`).
+
+### §9.7 · Wave 8 Blueprint — Public Benchmarks v1 with k-Anonymity (`WI-0085A` / `WI-0085B`)
+1. **Pure k-Anonymity Cohort Aggregator (`WI-0085A`)**:
+   - Create `shared/benchmarks.ts` and pure `core/benchmarks/index.ts` computing ascending linear-interpolation `(n - 1) * p` `p25`/`p50`/`p75` & `mean` with mandatory `k >= 5` suppression (`INSUFFICIENT_COHORT_SIZE`), tying exact to `fixtures/oracles/benchmarks/benchmarks_v1_oracle.json` (`VERT2`).
+2. **Persistence, API & Dashboard Overlay (`WI-0085B`)**:
+   - Add `db/migrations/0031_m5_benchmarks.sql` (`#72 public_benchmark_series`), expose `/benchmarks` routes, and mount `src/components/BenchmarksPanel.tsx` inside `src/pages/StatementsPage.tsx` (`?tab=dashboards`).
+
+### §9.8 · Wave 8 Blueprint — Marketplace Registry & Scoped Install Foundation (`WI-0086A` / `WI-0086B`)
+1. **Schema & Manifest Signature Verifier (`WI-0086A`)**:
+   - Add `db/migrations/0032_m5_marketplace_foundation.sql` (`#73 marketplace_listing`, `#74 marketplace_install`) and pure `core/marketplace/registry.ts` verifying manifest digest/signatures and blocking scope escalation (`EXT1`).
+2. **API & Catalog Drawer UI (`WI-0086B`)**:
+   - Expose owner-gated marketplace install routes (`403` for `viewer`, `audit_log`) and mount `src/components/MarketplaceDrawer.tsx` inside `src/pages/CoaMapperPage.tsx` (`/coa-mapper`).
+
+### §9.9 · Wave 8 Blueprint — Mobile Companion ADR & Responsive `/v1` Shell (`WI-0087A` / `WI-0087B`)
+1. **ADR-0006 & Shared Offline Queue (`WI-0087A`)**:
+   - Commit `docs/adr/0006-mobile-companion-wrapper.md` (`VER3`) and `shared/mobile.ts` + `shared/mobile.test.ts` (idempotent offline queue over `/v1/*` and token-storage checks `MOB2–MOB3`).
+2. **375px Mobile Approvals & Runway Companion (`WI-0087B`)**:
+   - Mount `src/components/MobileCompanionBar.tsx` inside `src/pages/StatementsPage.tsx` (`/statements`, `DEC-015`). (`WI-0087-EXT` App Store / Play Store reviews remain honestly `UNMET`).
+
+### §9.10 · Wave 8 Checkpoint — Milestone 5 Exit Deep Audit (`WI-0088`)
+- Compile `docs/m5-gate-review.md` summarizing real pasted `npm run verify` (`17/17 < 60s`), schema parity (`74` base tables + `5` BI views), and marking `WI-0080-EXT`, `WI-0087-EXT`, and `WI-0088-OWN` as **`UNMET`**.
+
+---
+
+## 10. M6 Category Leader, M&A, Plugins & Copilot Execution Blueprints (`WI-0089A`–`WI-0094`, `DEC-045`)
+
+### §10.1 · Wave 9 Blueprint — M&A Purchase Accounting & Cap-Table Dilution (`WI-0089A` / `B` / `C`)
+1. **Pure Kernel (`WI-0089A`)**: `shared/ma.ts` and pure `core/modules/ma.ts` implementing ASC 805 purchase accounting (`goodwill`, plug-free pro-forma `A = L + E`, EPS accretion/dilution) and priced-round + SAFE cap-table dilution tying cent-for-cent to `fixtures/oracles/ma/ma_oracle.json`.
+2. **Persistence & API (`WI-0089B`)**: `db/migrations/0033_m6_ma_fundraising.sql` (`#75 ma_transaction`, `#76 equity_round_instrument`), `/ma/transactions` & `/ma/rounds` routes (`owner`/`editor`, `audit_log`, zero closed GL mutations).
+3. **UI (`WI-0089C`)**: `src/components/MaFundraisingPanel.tsx` mounted in `src/pages/StatementsPage.tsx` (`?tab=ma`, `DEC-015`).
+
+### §10.2 · Wave 9 Blueprint — Sandboxed Deterministic Plugin VM (`WI-0090A` / `WI-0090B`)
+1. **Pure Fuel-Bounded AST VM (`WI-0090A`)**: `shared/plugins.ts` and pure `core/plugins/sandbox.ts` evaluating Decimal ASTs with `fuelLimit <= 500` (`PLUGIN_FUEL_EXCEEDED`), banning `process`/`fetch`/`globalThis`/`eval`/`Function`/`require` (`PLUGIN_SANDBOX_VIOLATION`), tying exact to `fixtures/oracles/plugins/plugin_vm_oracle.json` (`EXT2`).
+2. **Persistence, API & Studio Panel (`WI-0090B`)**: `db/migrations/0034_m6_plugin_runs.sql` (`#77 plugin_execution_run`), dry-run `POST .../plugins/:listingId/evaluate` blocking revoked publishers (`403 PUBLISHER_REVOKED`), and `src/components/PluginStudioPanel.tsx` mounted in `src/pages/ModelGridPage.tsx` (`?tab=planning`).
+
+### §10.3 · Wave 9 Blueprint — Bounded Multi-Step AI Copilot Proposals (`WI-0091A` / `B` / `C`)
+1. **Pure Planner (`WI-0091A`)**: `core/ai/copilot.ts` enforcing `maxSteps <= 5` (`COPILOT_MAX_STEPS_EXCEEDED`), exact Decimal scenario stress diffs, and 100% `[cite:*]` numeral verification (`COPILOT_UNCITED_NUMERAL`), tying exact to `fixtures/oracles/ai/copilot_eval_oracle.json` (`AI_EXT1–AI_EXT3`).
+2. **Persistence & API (`WI-0091B`)**: `db/migrations/0035_m6_copilot.sql` (`#78 ai_copilot_session`), read-only `POST .../ai/copilot/propose` (zero DB mutations to GL/plan), and explicit `POST .../ai/copilot/:sessionId/apply` (`owner`/`editor`, `audit_log`).
+3. **UI Drawer (`WI-0091C`)**: extend `src/components/AiIntelligencePanel.tsx` (`/statements?tab=ai`) with multi-step citation trace and Review-Before-Apply diff table (`AID1`, `AI_EXT2`).
+
+### §10.4 · Wave 9 Blueprint — Ecosystem Billing, Payouts & Instant Revocation (`WI-0092A` / `WI-0092B`)
+1. **Schema, Pure Payout Split & Revocation API (`WI-0092A`)**: `db/migrations/0036_m6_ecosystem_payouts.sql` (`#79 publisher_account`, `#80 marketplace_usage_payout`), pure `core/marketplace/payouts.ts` using largest-remainder `allocate` (`$25.00` min threshold, zero GL writes `BIL3`, `PUBLISHER_REVOKED` kill-switch) tying exact to `fixtures/oracles/marketplace/payout_oracle.json` (`EXT4`).
+2. **Ecosystem Admin UI (`WI-0092B`)**: extend `src/components/MarketplaceDrawer.tsx` (`/coa-mapper`) with Publisher KYC, Payout Statement, and owner `"Revoke Publisher"` kill-switch.
+
+### §10.5 · Wave 9 Blueprint — Licensed Partner Benchmarks (`WI-0093A` / `WI-0093B`)
+1. **Schema & Ingestion API (`WI-0093A`)**: `db/migrations/0037_m6_partner_benchmarks.sql` (`#81 licensed_benchmark_feed`, `#82 licensed_benchmark_point`), attribution & SHA-256 quarantine (`BENCHMARK_ATTRIBUTION_REQUIRED`, `BENCHMARK_CHECKSUM_MISMATCH`) tying exact to `fixtures/oracles/benchmarks/partner_benchmarks_oracle.json` (`VERT3`).
+2. **UI (`WI-0093B`)**: extend `src/components/BenchmarksPanel.tsx` (`/statements?tab=dashboards`) displaying partner comparison curves with mandatory license & vintage attribution. (`WI-0093-OWN` commercial partner contracts remain honestly `UNMET`).
+
+### §10.6 · Wave 9 Final Checkpoint — `BUILD-COMPLETE` Deep Audit (`WI-0094`)
+- Compile `docs/m6-gate-review.md` and update `docs/AUDIT_PACKAGE.md` with real pasted `npm run verify` (`17/17 < 60s`), schema parity (`82` base tables + `5` BI views), and full `AGENT` matrix (`WI-0001`–`WI-0094`), keeping `WI-0094-OWN` & all `OWNER`/`EXTERNAL` gates honestly **`UNMET`**.

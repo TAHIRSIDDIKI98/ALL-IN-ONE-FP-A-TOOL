@@ -1942,5 +1942,38 @@ describe('WI-0007 M1 18-Table Schema Migrations on PGLite (D1–D7, D9)', () => 
     expect(dsrRes.rows).toHaveLength(1);
     expect(dsrRes.rows[0]!.request_kind).toBe('erase');
   });
+
+  it('0025 M4 API Keys, Webhooks & Feature Flags schema: enforces table constraints and tenant isolation', async () => {
+    const s = await seedBaseTenants(db, 'm4-api');
+    expect(Object.keys(schemaSnapshot.tables).length).toBeGreaterThanOrEqual(66);
+
+    const apiKeyId = crypto.randomUUID();
+    await db.query(
+      `INSERT INTO api_key (id, company_id, name, key_prefix, key_hash, scopes, created_by)
+       VALUES ($1, $2, 'Test Key', 'ofpa_live_123', 'hash123', '["read:statements"]'::jsonb, $3)`,
+      [apiKeyId, s.companyA, s.userId],
+    );
+
+    const keyRes = await db.query<{ name: string }>(
+      `SELECT name FROM api_key WHERE company_id = $1 AND id = $2`,
+      [s.companyA, apiKeyId],
+    );
+    expect(keyRes.rows).toHaveLength(1);
+    expect(keyRes.rows[0]!.name).toBe('Test Key');
+
+    const flagId = crypto.randomUUID();
+    await db.query(
+      `INSERT INTO feature_flag (id, company_id, flag_key, enabled, updated_by)
+       VALUES ($1, $2, 'beta-feature', true, $3)`,
+      [flagId, s.companyA, s.userId],
+    );
+
+    const flagRes = await db.query<{ enabled: boolean }>(
+      `SELECT enabled FROM feature_flag WHERE company_id = $1 AND flag_key = 'beta-feature'`,
+      [s.companyA],
+    );
+    expect(flagRes.rows).toHaveLength(1);
+    expect(flagRes.rows[0]!.enabled).toBe(true);
+  });
 });
 

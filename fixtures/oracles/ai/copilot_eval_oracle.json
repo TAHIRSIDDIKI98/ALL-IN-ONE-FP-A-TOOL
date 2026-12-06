@@ -1,0 +1,33 @@
+{
+  "derivationMethod": "hand-computed-bounded-ai-copilot-proposal-oracle",
+  "approvedBy": "Gemini 4 Neon (DEC-045)",
+  "approvedDate": "2026-12-05",
+  "maxSteps": 5,
+  "cases": [
+    {
+      "id": "revenue_stress_minus_10pct",
+      "statementLineKey": "pl.revenue.product",
+      "periodCode": "P01",
+      "baseAmount": "100000.00",
+      "stressPct": "-10.00",
+      "expected": {
+        "proposedAmount": "90000.00",
+        "deltaAmount": "-10000.00",
+        "stepCount": 3,
+        "requiredCitation": "[cite:pl.revenue.product:P01]",
+        "allNumeralsCited": true,
+        "mutatesDatabaseOnPropose": false
+      }
+    },
+    {
+      "id": "max_steps_exceeded",
+      "requestedSteps": 7,
+      "expectedErrorCode": "COPILOT_MAX_STEPS_EXCEEDED"
+    },
+    {
+      "id": "uncited_numeral_rejected",
+      "draftText": "Projected revenue increased by 42000.00 in P01 without source reference.",
+      "expectedErrorCode": "COPILOT_UNCITED_NUMERAL"
+    }
+  ]
+}

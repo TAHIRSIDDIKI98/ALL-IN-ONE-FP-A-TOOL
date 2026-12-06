@@ -1,0 +1,63 @@
+{
+  "derivationMethod": "hand-computed-deterministic-sandbox-plugin-vm-oracle",
+  "approvedBy": "Gemini 4 Neon (DEC-045)",
+  "approvedDate": "2026-12-05",
+  "maxFuelLimit": 500,
+  "cases": [
+    {
+      "id": "gross_margin_expr",
+      "program": {
+        "op": "mul",
+        "left": {
+          "op": "sub",
+          "left": { "var": "revenue" },
+          "right": { "var": "cogs" }
+        },
+        "right": { "lit": "1.00" }
+      },
+      "inputs": {
+        "revenue": "250000.00",
+        "cogs": "75000.00"
+      },
+      "fuelLimit": 50,
+      "expected": {
+        "status": "ok",
+        "value": "175000.00",
+        "maxFuelUsed": 10
+      }
+    },
+    {
+      "id": "div_by_zero_safe_null",
+      "program": {
+        "op": "div",
+        "left": { "lit": "100.00" },
+        "right": { "lit": "0.00" }
+      },
+      "inputs": {},
+      "fuelLimit": 50,
+      "expected": {
+        "status": "ok",
+        "value": null
+      }
+    },
+    {
+      "id": "fuel_exhaustion_abort",
+      "program": {
+        "op": "repeat",
+        "count": 50,
+        "body": { "op": "add", "left": { "lit": "1.00" }, "right": { "lit": "1.00" } }
+      },
+      "inputs": {},
+      "fuelLimit": 10,
+      "expected": {
+        "status": "error",
+        "errorCode": "PLUGIN_FUEL_EXCEEDED"
+      }
+    },
+    {
+      "id": "sandbox_escape_rejected",
+      "forbiddenIdentifiers": ["process", "fetch", "globalThis", "eval", "Function", "require"],
+      "expectedErrorCode": "PLUGIN_SANDBOX_VIOLATION"
+    }
+  ]
+}

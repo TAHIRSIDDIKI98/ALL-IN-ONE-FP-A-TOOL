@@ -1,8 +1,8 @@
 {
   "generator": "scripts/generate-docs.mjs",
-  "specSha256": "32e2d8c13e7b17c284f6eb8c93704e20c8e7ceb709335f8126186ae537eb8896",
-  "topLevelCount": 8,
-  "subsectionCount": 65,
+  "specSha256": "c3dedcd48a998febd5a59ba4ad31fe8ad5f45e89e2d583c3c31fae43e1a51589",
+  "topLevelCount": 10,
+  "subsectionCount": 81,
   "sections": [
     {
       "title": "1. Repository & Stack Specification (M0 — Gates S1–S8)",
@@ -50,6 +50,18 @@
       "title": "8. M4 Launch Scale Execution Blueprints",
       "slug": "8-m4-launch-scale-execution-blueprints",
       "lineNo": 772,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "title": "9. M5 Ecosystem, Connectors & BI Execution Blueprints (`WI-0079A`–`WI-0088`, `DEC-045`)",
+      "slug": "9-m5-ecosystem-connectors-bi-execution-blueprints-wi-0079a-wi-0088-dec-045",
+      "lineNo": 1288,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "title": "10. M6 Category Leader, M&A, Plugins & Copilot Execution Blueprints (`WI-0089A`–`WI-0094`, `DEC-045`)",
+      "slug": "10-m6-category-leader-m-a-plugins-copilot-execution-blueprints-wi-0089a-wi-0094-dec-045",
+      "lineNo": 1348,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
@@ -440,11 +452,107 @@
       "title": "§7.14 · Wave 3 Blueprint — Google Sheets Two-Way Add-on (`WI-0058A` / `B`, `DEC-037`)",
       "slug": "7-14-wave-3-blueprint-google-sheets-two-way-add-on-wi-0058a-b-dec-037",
       "lineNo": 1272,
-      "sha256": "b093257b2fb87330b7e276171fd36dbb1b6dc54490d7d088e3d268e8b0a78bde"
+      "sha256": "235be158a9d0c12934ae041805110487e4584cee2d38a38152e5322fde86d7aa"
+    },
+    {
+      "title": "§9.1 · Wave 7 Blueprint — HRIS, CRM, Billing & Bank Feed Connectors (`WI-0079A` / `WI-0079B`)",
+      "slug": "9-1-wave-7-blueprint-hris-crm-billing-bank-feed-connectors-wi-0079a-wi-0079b",
+      "lineNo": 1290,
+      "sha256": "6fb09833100e684d317b23b22c8a706b3cb27ca22a2832045227fdca522af42f"
+    },
+    {
+      "title": "§9.2 · Wave 7 Blueprint — SAP S/4HANA & Oracle Fusion Enterprise ERP Connectors (`WI-0080A` / `WI-0080B`)",
+      "slug": "9-2-wave-7-blueprint-sap-s-4hana-oracle-fusion-enterprise-erp-connectors-wi-0080a-wi-0080b",
+      "lineNo": 1298,
+      "sha256": "c195146259354b83c692ade88e5271c78667a3ab539cb5cf406edc423dfd0464"
+    },
+    {
+      "title": "§9.3 · Wave 7 Blueprint — Cloud Data Warehouse Ingest (`WI-0081A` / `WI-0081B`)",
+      "slug": "9-3-wave-7-blueprint-cloud-data-warehouse-ingest-wi-0081a-wi-0081b",
+      "lineNo": 1304,
+      "sha256": "0ba94a69f4d89218e0db284d03222f5c5da9f963f3cb80f34fba3d34a7571a40"
+    },
+    {
+      "title": "§9.4 · Wave 7 Blueprint — BI Serving Star Schema & Read-Only Exports (`WI-0082A` / `WI-0082B`)",
+      "slug": "9-4-wave-7-blueprint-bi-serving-star-schema-read-only-exports-wi-0082a-wi-0082b",
+      "lineNo": 1310,
+      "sha256": "21a8940bc87228fcc57ca98c2b1daee443d6f2a13b5b41adbd98aec806de1136"
+    },
+    {
+      "title": "§9.5 · Wave 7 Blueprint — Slack & Microsoft Teams Interactive Approval Callbacks (`WI-0083`)",
+      "slug": "9-5-wave-7-blueprint-slack-microsoft-teams-interactive-approval-callbacks-wi-0083",
+      "lineNo": 1316,
+      "sha256": "ae38886dc4928b4b3c2ae945619cc526a58233ba45837ccf9b4923db6f16e2cf"
+    },
+    {
+      "title": "§9.6 · Wave 8 Blueprint — Data Residency Pinning & Egress Guard (`WI-0084A` / `WI-0084B`)",
+      "slug": "9-6-wave-8-blueprint-data-residency-pinning-egress-guard-wi-0084a-wi-0084b",
+      "lineNo": 1319,
+      "sha256": "8edbcaae2a9c076cf813b9026a83c96dd8381c215be530c058da97b25e2bc859"
+    },
+    {
+      "title": "§9.7 · Wave 8 Blueprint — Public Benchmarks v1 with k-Anonymity (`WI-0085A` / `WI-0085B`)",
+      "slug": "9-7-wave-8-blueprint-public-benchmarks-v1-with-k-anonymity-wi-0085a-wi-0085b",
+      "lineNo": 1325,
+      "sha256": "1dc823f22c53197f16eeabea2ce7c9a41c33d55bf43f114c51d278ddcb31e123"
+    },
+    {
+      "title": "§9.8 · Wave 8 Blueprint — Marketplace Registry & Scoped Install Foundation (`WI-0086A` / `WI-0086B`)",
+      "slug": "9-8-wave-8-blueprint-marketplace-registry-scoped-install-foundation-wi-0086a-wi-0086b",
+      "lineNo": 1331,
+      "sha256": "6e888c74324752908c47d6aa2f88e3847900dbbdb25ee6e79b91bbd9a7404b0e"
+    },
+    {
+      "title": "§9.9 · Wave 8 Blueprint — Mobile Companion ADR & Responsive `/v1` Shell (`WI-0087A` / `WI-0087B`)",
+      "slug": "9-9-wave-8-blueprint-mobile-companion-adr-responsive-v1-shell-wi-0087a-wi-0087b",
+      "lineNo": 1337,
+      "sha256": "798ccb5a773918d493e6bad05b8e21b2152ae49bdc34dee2bd1a99786548f465"
+    },
+    {
+      "title": "§9.10 · Wave 8 Checkpoint — Milestone 5 Exit Deep Audit (`WI-0088`)",
+      "slug": "9-10-wave-8-checkpoint-milestone-5-exit-deep-audit-wi-0088",
+      "lineNo": 1343,
+      "sha256": "fcc0a7deb1e69acd28668675b144272d4a81def08cabc547b4ab70018e1ad1f1"
+    },
+    {
+      "title": "§10.1 · Wave 9 Blueprint — M&A Purchase Accounting & Cap-Table Dilution (`WI-0089A` / `B` / `C`)",
+      "slug": "10-1-wave-9-blueprint-m-a-purchase-accounting-cap-table-dilution-wi-0089a-b-c",
+      "lineNo": 1350,
+      "sha256": "83aee1fba972e7731cc9b37e2efdf30ed9f3ff91777c0c74d78970fe5b28fae3"
+    },
+    {
+      "title": "§10.2 · Wave 9 Blueprint — Sandboxed Deterministic Plugin VM (`WI-0090A` / `WI-0090B`)",
+      "slug": "10-2-wave-9-blueprint-sandboxed-deterministic-plugin-vm-wi-0090a-wi-0090b",
+      "lineNo": 1355,
+      "sha256": "01a65a22fe121db52b880b1cebc33f05bd60b788ab62d3e13c912d56764f8058"
+    },
+    {
+      "title": "§10.3 · Wave 9 Blueprint — Bounded Multi-Step AI Copilot Proposals (`WI-0091A` / `B` / `C`)",
+      "slug": "10-3-wave-9-blueprint-bounded-multi-step-ai-copilot-proposals-wi-0091a-b-c",
+      "lineNo": 1359,
+      "sha256": "8f78399cbb0c2493fe8f6e172fbdd3b8e246702131f5fa6a9ded8998b0f2461e"
+    },
+    {
+      "title": "§10.4 · Wave 9 Blueprint — Ecosystem Billing, Payouts & Instant Revocation (`WI-0092A` / `WI-0092B`)",
+      "slug": "10-4-wave-9-blueprint-ecosystem-billing-payouts-instant-revocation-wi-0092a-wi-0092b",
+      "lineNo": 1364,
+      "sha256": "2f9a9dabc7ab434980807f10658d14a9416e3b49a6694a535906f3e03475c04c"
+    },
+    {
+      "title": "§10.5 · Wave 9 Blueprint — Licensed Partner Benchmarks (`WI-0093A` / `WI-0093B`)",
+      "slug": "10-5-wave-9-blueprint-licensed-partner-benchmarks-wi-0093a-wi-0093b",
+      "lineNo": 1368,
+      "sha256": "be62591e227a1e1b804027125e9b24b55325ab3b8a92fdcd9d15b96a7266f6d5"
+    },
+    {
+      "title": "§10.6 · Wave 9 Final Checkpoint — `BUILD-COMPLETE` Deep Audit (`WI-0094`)",
+      "slug": "10-6-wave-9-final-checkpoint-build-complete-deep-audit-wi-0094",
+      "lineNo": 1372,
+      "sha256": "70a0fc53707d99201606d6db705226589ca41888e953758efc519be768d84a26"
     }
   ],
   "artifacts": {
-    "README.md": "09ec6b6d5ec39fc6bf0bda9c3d96aa6cc85ba4fcc579ba7bfcff05d46c2ace7e",
-    "reference.md": "493815c49c41ed1a038dc2f8e34acab07a66103154696653062a1c9cf0189caf"
+    "README.md": "8e4792e8c2a17922241065a94d40518a8fcc64b01667eee17d8b8c8922391f1b",
+    "reference.md": "3bd975f9f682ccecc7530a637da130d6977a7e8ef6bd812df6f40ad2a4b515ee"
   }
 }

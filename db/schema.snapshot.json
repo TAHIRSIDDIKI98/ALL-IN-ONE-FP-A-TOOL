@@ -1,12 +1,13 @@
 {
-  "schemaVersion": "0023_m4_dsr",
-  "migration": "db/migrations/0023_m4_dsr.sql",
-  "tableCount": 60,
+  "schemaVersion": "0025_m4_api_webhooks",
+  "migration": "db/migrations/0025_m4_api_webhooks.sql",
+  "tableCount": 66,
   "tables": [
     "account",
     "ai_egress_audit",
     "ai_policy_config",
     "alert_rule",
+    "api_key",
     "app_user",
     "approval_matrix_rule",
     "approval_task",
@@ -33,6 +34,7 @@
     "entity_ownership",
     "exception_finding",
     "exception_finding_event",
+    "feature_flag",
     "fiscal_calendar",
     "fiscal_period",
     "fiscal_year_archive",
@@ -60,8 +62,12 @@
     "simulation_run",
     "sso_provider_config",
     "statement_line",
+    "subscription_state",
     "sync_run",
     "treasury_forecast_line",
+    "usage_meter_event",
+    "webhook_delivery",
+    "webhook_subscription",
     "workforce_position"
   ],
   "moneyColumns": [
@@ -697,6 +703,69 @@
     {
       "table": "alert_rule",
       "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "api_key",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "api_key",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "api_key",
+      "column": "name",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "api_key",
+      "column": "key_prefix",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "api_key",
+      "column": "key_hash",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "api_key",
+      "column": "scopes",
+      "type": "jsonb",
+      "nullable": false,
+      "default": "'[\"read:statements\"]'::jsonb"
+    },
+    {
+      "table": "api_key",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "api_key",
+      "column": "revoked_at",
+      "type": "timestamp with time zone",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "api_key",
+      "column": "created_at",
       "type": "timestamp with time zone",
       "nullable": false,
       "default": "now()"
@@ -2685,6 +2754,48 @@
     {
       "table": "exception_finding_event",
       "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "feature_flag",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "feature_flag",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "feature_flag",
+      "column": "flag_key",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "feature_flag",
+      "column": "enabled",
+      "type": "boolean",
+      "nullable": false,
+      "default": "false"
+    },
+    {
+      "table": "feature_flag",
+      "column": "updated_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "feature_flag",
+      "column": "updated_at",
       "type": "timestamp with time zone",
       "nullable": false,
       "default": "now()"
@@ -4944,6 +5055,76 @@
       "default": "now()"
     },
     {
+      "table": "subscription_state",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "subscription_state",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "subscription_state",
+      "column": "tier",
+      "type": "text",
+      "nullable": false,
+      "default": "'starter'::text"
+    },
+    {
+      "table": "subscription_state",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": "'active'::text"
+    },
+    {
+      "table": "subscription_state",
+      "column": "stripe_customer_id",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "subscription_state",
+      "column": "stripe_subscription_id",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "subscription_state",
+      "column": "current_period_end",
+      "type": "timestamp with time zone",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "subscription_state",
+      "column": "cancel_at_period_end",
+      "type": "boolean",
+      "nullable": false,
+      "default": "false"
+    },
+    {
+      "table": "subscription_state",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "subscription_state",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "sync_run",
       "column": "id",
       "type": "uuid",
@@ -5169,6 +5350,160 @@
     },
     {
       "table": "treasury_forecast_line",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "usage_meter_event",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "usage_meter_event",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "usage_meter_event",
+      "column": "meter_key",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "usage_meter_event",
+      "column": "quantity",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "usage_meter_event",
+      "column": "idempotency_key",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "usage_meter_event",
+      "column": "recorded_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "webhook_delivery",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "webhook_delivery",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "webhook_delivery",
+      "column": "subscription_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "webhook_delivery",
+      "column": "event_type",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "webhook_delivery",
+      "column": "payload_sha256",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "webhook_delivery",
+      "column": "signature_header",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "webhook_delivery",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "webhook_delivery",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "webhook_subscription",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "webhook_subscription",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "webhook_subscription",
+      "column": "url",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "webhook_subscription",
+      "column": "events",
+      "type": "jsonb",
+      "nullable": false,
+      "default": "'[\"import.committed\"]'::jsonb"
+    },
+    {
+      "table": "webhook_subscription",
+      "column": "secret_hash",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "webhook_subscription",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": "'active'::text"
+    },
+    {
+      "table": "webhook_subscription",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "webhook_subscription",
       "column": "created_at",
       "type": "timestamp with time zone",
       "nullable": false,
@@ -5875,6 +6210,108 @@
         "rule_key"
       ],
       "references": "alert_rule.company_id"
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "api_key.company_id"
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "api_key.created_at"
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_created_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "api_key.created_by"
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "api_key.id"
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_key_hash_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "api_key.key_hash"
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_key_prefix_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "api_key.key_prefix"
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_name_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "api_key.name"
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_scopes_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "api_key.scopes"
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "created_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "api_key.id"
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "api_key.id"
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_key_hash_key",
+      "type": "UNIQUE",
+      "columns": [
+        "key_hash"
+      ],
+      "references": "api_key.key_hash"
     },
     {
       "table": "app_user",
@@ -9545,6 +9982,95 @@
         "id"
       ],
       "references": "exception_finding_event.id"
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "feature_flag.company_id"
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_enabled_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "feature_flag.enabled"
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_flag_key_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "feature_flag.flag_key"
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "feature_flag.id"
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "feature_flag.updated_at"
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_updated_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "feature_flag.updated_by"
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_updated_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "updated_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "feature_flag.id"
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_company_id_flag_key_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "flag_key"
+      ],
+      "references": "feature_flag.company_id"
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "feature_flag.id"
     },
     {
       "table": "fiscal_calendar",
@@ -13837,6 +14363,106 @@
       "references": "statement_line.statement"
     },
     {
+      "table": "subscription_state",
+      "name": "subscription_state_cancel_at_period_end_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "subscription_state.cancel_at_period_end"
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "subscription_state.company_id"
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "subscription_state.created_at"
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "subscription_state.id"
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "subscription_state.status"
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "subscription_state.status"
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_tier_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "subscription_state.tier"
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_tier_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "subscription_state.tier"
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "subscription_state.updated_at"
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "subscription_state.id"
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "subscription_state.id"
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_company_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id"
+      ],
+      "references": "subscription_state.company_id"
+    },
+    {
       "table": "sync_run",
       "name": "sync_run_check",
       "type": "CHECK",
@@ -14259,6 +14885,301 @@
       "references": "treasury_forecast_line.company_id"
     },
     {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "usage_meter_event.company_id"
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "usage_meter_event.id"
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_idempotency_key_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "usage_meter_event.idempotency_key"
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_meter_key_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "usage_meter_event.meter_key"
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_meter_key_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "usage_meter_event.meter_key"
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_quantity_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "usage_meter_event.quantity"
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_quantity_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "usage_meter_event.quantity"
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_recorded_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "usage_meter_event.recorded_at"
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "usage_meter_event.id"
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "usage_meter_event.id"
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_company_id_idempotency_key_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "idempotency_key"
+      ],
+      "references": "usage_meter_event.company_id"
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_delivery.company_id"
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_delivery.created_at"
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_event_type_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_delivery.event_type"
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_delivery.id"
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_payload_sha256_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_delivery.payload_sha256"
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_signature_header_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_delivery.signature_header"
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_delivery.status"
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_delivery.status"
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_subscription_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_delivery.subscription_id"
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_company_id_subscription_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "subscription_id"
+      ],
+      "references": "webhook_subscription.id"
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "webhook_delivery.id"
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "webhook_delivery.id"
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_subscription.company_id"
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_subscription.created_at"
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_created_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_subscription.created_by"
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_events_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_subscription.events"
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_subscription.id"
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_secret_hash_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_subscription.secret_hash"
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_subscription.status"
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_subscription.status"
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_url_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "webhook_subscription.url"
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "created_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "webhook_subscription.id"
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "webhook_subscription.id"
+    },
+    {
       "table": "workforce_position",
       "name": "workforce_position_account_id_not_null",
       "type": "CHECK",
@@ -14646,6 +15567,39 @@
       "columns": [
         "company_id",
         "status"
+      ]
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_key_hash_key",
+      "unique": true,
+      "columns": [
+        "key_hash"
+      ]
+    },
+    {
+      "table": "api_key",
+      "name": "api_key_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "api_key",
+      "name": "idx_api_key_company",
+      "unique": false,
+      "columns": [
+        "company_id"
       ]
     },
     {
@@ -15404,6 +16358,40 @@
         "company_id",
         "finding_id",
         "created_at"
+      ]
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_company_id_flag_key_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "flag_key"
+      ]
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "feature_flag",
+      "name": "feature_flag_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "feature_flag",
+      "name": "idx_feature_flag_company",
+      "unique": false,
+      "columns": [
+        "company_id"
       ]
     },
     {
@@ -16284,6 +17272,39 @@
       ]
     },
     {
+      "table": "subscription_state",
+      "name": "idx_subscription_state_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_company_id_key",
+      "unique": true,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "subscription_state",
+      "name": "subscription_state_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
       "table": "sync_run",
       "name": "idx_sync_run_connector_started",
       "unique": false,
@@ -16344,6 +17365,90 @@
     {
       "table": "treasury_forecast_line",
       "name": "treasury_forecast_line_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "idx_usage_meter_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_company_id_idempotency_key_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "idempotency_key"
+      ]
+    },
+    {
+      "table": "usage_meter_event",
+      "name": "usage_meter_event_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "idx_webhook_del_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "webhook_delivery",
+      "name": "webhook_delivery_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "idx_webhook_sub_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "webhook_subscription",
+      "name": "webhook_subscription_pkey",
       "unique": true,
       "columns": [
         "id"

@@ -1,0 +1,44 @@
+{
+  "derivationMethod": "hand-computed-m5-sap-oracle-erp-normalization-oracle",
+  "approvedBy": "Gemini 4 Neon (DEC-045)",
+  "approvedDate": "2026-12-05",
+  "adapters": {
+    "sap_s4hana": {
+      "entryCount": 2,
+      "lineCount": 4,
+      "totalDebits": "75420.50",
+      "totalCredits": "75420.50",
+      "currency": "EUR",
+      "reconciliationStatus": "matched",
+      "leadingZeroAccountPreserved": "0001101000",
+      "leadingZeroCostCenterPreserved": "0000100100",
+      "companyCode": "1000",
+      "entries": [
+        { "entry_ref": "SAP-1000-2026-0001", "entry_date": "2026-02-05", "debit": "50420.50", "credit": "50420.50" },
+        { "entry_ref": "SAP-1000-2026-0002", "entry_date": "2026-02-18", "debit": "25000.00", "credit": "25000.00" }
+      ]
+    },
+    "oracle_fusion": {
+      "entryCount": 2,
+      "lineCount": 4,
+      "totalDebits": "58900.00",
+      "totalCredits": "58900.00",
+      "currency": "USD",
+      "reconciliationStatus": "matched",
+      "leadingZeroAccountPreserved": "010-000-1100",
+      "ledgerName": "US Primary Ledger",
+      "entries": [
+        { "entry_ref": "ORA-GL-2026-001", "entry_date": "2026-02-07", "debit": "38900.00", "credit": "38900.00" },
+        { "entry_ref": "ORA-GL-2026-002", "entry_date": "2026-02-21", "debit": "20000.00", "credit": "20000.00" }
+      ]
+    }
+  },
+  "jpyZeroDecimalCase": {
+    "sourceSystem": "sap_s4hana",
+    "currency": "JPY",
+    "totalDebits": "450000",
+    "totalCredits": "450000",
+    "entryRef": "SAP-JP01-2026-001",
+    "entryDate": "2026-02-10"
+  }
+}

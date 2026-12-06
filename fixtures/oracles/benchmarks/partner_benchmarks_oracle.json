@@ -1,0 +1,20 @@
+{
+  "derivationMethod": "hand-computed-licensed-partner-benchmark-oracle",
+  "approvedBy": "Gemini 4 Neon (DEC-045)",
+  "approvedDate": "2026-12-05",
+  "feed": {
+    "partnerName": "Meritech Synthetic Index",
+    "licenseId": "LIC-SYN-2026-01",
+    "vintage": "2026-Q1",
+    "vertical": "saas",
+    "points": [
+      { "metricKey": "gross_margin_pct", "p25": "71.50", "p50": "76.00", "p75": "81.25", "cohortSize": 48 },
+      { "metricKey": "rule_of_40", "p25": "28.00", "p50": "41.50", "p75": "54.00", "cohortSize": 48 },
+      { "metricKey": "nrr_pct", "p25": "104.00", "p50": "114.00", "p75": "123.50", "cohortSize": 48 }
+    ]
+  },
+  "negativeCases": {
+    "missingAttributionCode": "BENCHMARK_ATTRIBUTION_REQUIRED",
+    "checksumMismatchCode": "BENCHMARK_CHECKSUM_MISMATCH"
+  }
+}

@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -14,6 +14,7 @@ import { SPINE_ROUTE_DEFS } from '../shared/spine.js';
 import { App } from './App.js';
 import BoardPackPage, { BoardPackPreview } from './pages/BoardPackPage.js';
 import type {
+  ApiClient,
   ArchivingOverviewResponse,
   BoardPackReportPayload,
   ChartAccountPayload,
@@ -23,10 +24,16 @@ import type {
   OnboardingValidationReport,
   PagedTrialBalanceReport,
 } from './api/client.js';
+import { ApiWebhooksPanel } from './components/ApiWebhooksPanel.js';
+import { BillingPanel } from './components/BillingPanel.js';
 import { ConnectorsPanel } from './components/ConnectorsPanel.js';
+import { DimensionRbacPanel } from './components/DimensionRbacPanel.js';
+import { DistributionsDrawer } from './components/DistributionsDrawer.js';
 import { HelpGuidanceDrawer } from './components/HelpGuidanceDrawer.js';
 import { OnboardingPipelinePanel } from './components/OnboardingPipelinePanel.js';
-import { DistributionsDrawer } from './components/DistributionsDrawer.js';
+import { PrivacyDsrPanel } from './components/PrivacyDsrPanel.js';
+import { SoxControlsPanel } from './components/SoxControlsPanel.js';
+import { SsoConfigPanel } from './components/SsoConfigPanel.js';
 import CoaMapperPage, { CoaMappingEditor, IndustryPackCatalogPanel } from './pages/CoaMapperPage.js';
 import ImportWizardPage, { ImportWizardContent } from './pages/ImportWizardPage.js';
 import ModelGridPage, { ActualsGrid } from './pages/ModelGridPage.js';
@@ -1001,7 +1008,7 @@ describe('7-Screen Spine Inventory, Landmarks & Five-State Honesty (U1–U3, §9
     const mockClient = {
       listReportSchedules: async () => [],
       listAlertRules: async () => [],
-    } as unknown as any; // mock client for static render test
+    } as unknown as ApiClient;
 
     const html = renderToStaticMarkup(
       createElement(DistributionsDrawer, {
@@ -1014,6 +1021,218 @@ describe('7-Screen Spine Inventory, Landmarks & Five-State Honesty (U1–U3, §9
     expect(html).toContain('Report Schedules');
     expect(html).toContain('Threshold Alerts');
     expect(html).not.toContain('rounded-full');
+  });
+
+  it('WI-0070B: renders ApiWebhooksPanel across loading, empty, error, owner populated, and viewer read-only states with zero pills and zero extra h1', () => {
+    const companyId = '00000000-0000-4000-8000-000000000001';
+    const mockClient = {} as unknown as ApiClient;
+
+    const loadingHtml = renderToStaticMarkup(
+      createElement(ApiWebhooksPanel, {
+        companyId,
+        client: mockClient,
+        isOwner: true,
+        forcedState: 'loading',
+      }),
+    );
+    expect(loadingHtml).toContain('role="status"');
+    expect(loadingHtml).toContain('Loading Public API keys, HMAC webhooks, and feature flags');
+    expect(loadingHtml).not.toContain('rounded-full');
+    expect(loadingHtml).not.toContain('<h1');
+
+    const emptyHtml = renderToStaticMarkup(
+      createElement(ApiWebhooksPanel, {
+        companyId,
+        client: mockClient,
+        isOwner: true,
+        forcedState: 'empty',
+      }),
+    );
+    expect(emptyHtml).toContain('No API keys, webhook subscriptions, or tenant feature flags are configured yet.');
+    expect(emptyHtml).not.toContain('rounded-full');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(ApiWebhooksPanel, {
+        companyId,
+        client: mockClient,
+        isOwner: true,
+        forcedState: 'error',
+      }),
+    );
+    expect(errorHtml).toContain('role="alert"');
+    expect(errorHtml).toContain('Retry');
+
+    const populatedHtml = renderToStaticMarkup(
+      createElement(ApiWebhooksPanel, {
+        companyId,
+        client: mockClient,
+        isOwner: true,
+        initialKeys: [
+          {
+            id: '11111111-1111-4111-8111-111111111111',
+            companyId,
+            name: 'BI Warehouse Sync',
+            keyPrefix: 'ofpa_live_abcd',
+            scopes: ['read:statements'],
+            revokedAt: null,
+            createdBy: '22222222-2222-4222-8222-222222222222',
+            createdAt: '2026-12-05T00:00:00.000Z',
+          },
+        ],
+        initialWebhooks: [
+          {
+            id: '33333333-3333-4333-8333-333333333333',
+            companyId,
+            url: 'https://hooks.example.com/onefpa',
+            events: ['plan.approved'],
+            status: 'active',
+            createdBy: '22222222-2222-4222-8222-222222222222',
+            createdAt: '2026-12-05T00:00:00.000Z',
+          },
+        ],
+        initialFlags: { 'public-api-v1': true },
+      }),
+    );
+    expect(populatedHtml).toContain('BI Warehouse Sync');
+    expect(populatedHtml).toContain('ofpa_live_abcd');
+    expect(populatedHtml).toContain('https://hooks.example.com/onefpa');
+    expect(populatedHtml).toContain('Send Test Ping');
+    expect(populatedHtml).toContain('public-api-v1');
+    expect(populatedHtml).not.toContain('rounded-full');
+    expect(populatedHtml).not.toContain('<h1');
+
+    const viewerHtml = renderToStaticMarkup(
+      createElement(ApiWebhooksPanel, {
+        companyId,
+        client: mockClient,
+        isOwner: false,
+        initialKeys: [],
+        initialWebhooks: [],
+        initialFlags: {},
+      }),
+    );
+    expect(viewerHtml).toContain('API key minting, webhook configuration, and feature flag overrides are restricted to company owners.');
+    expect(viewerHtml).not.toContain('rounded-full');
+  });
+
+  it('WI-0066C: renders SoxControlsPanel across loading, empty, error, and populated states with zero pills and zero extra h1', () => {
+    const companyId = '00000000-0000-4000-8000-000000000001';
+    const noop = () => {};
+
+    const loadingHtml = renderToStaticMarkup(
+      createElement(SoxControlsPanel, {
+        companyId,
+        authToken: 'tok-sox',
+        onNavigate: noop,
+        forcedState: 'loading',
+      }),
+    );
+    expect(loadingHtml).toContain('Loading SOX controls');
+    expect(loadingHtml).not.toContain('rounded-full');
+    expect(loadingHtml).not.toContain('<h1');
+
+    const emptyHtml = renderToStaticMarkup(
+      createElement(SoxControlsPanel, {
+        companyId,
+        authToken: 'tok-sox',
+        onNavigate: noop,
+        forcedState: 'empty',
+      }),
+    );
+    expect(emptyHtml).toContain('Sign in and configure a company workspace to inspect SOX controls');
+    expect(emptyHtml).toContain('Go to Sign In');
+    expect(emptyHtml).not.toContain('rounded-full');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(SoxControlsPanel, {
+        companyId,
+        authToken: 'tok-sox',
+        onNavigate: noop,
+        forcedState: 'error',
+      }),
+    );
+    expect(errorHtml).toContain('SOX_CONTROLS_ERROR');
+
+    const populatedHtml = renderToStaticMarkup(
+      createElement(SoxControlsPanel, {
+        companyId,
+        authToken: 'tok-sox',
+        onNavigate: noop,
+        initialRules: [
+          {
+            id: '44444444-4444-4444-8444-444444444444',
+            companyId,
+            actionKind: 'plan_approval',
+            minAmount: '100000.01',
+            maxAmount: null,
+            requiredRole: 'owner',
+            createdBy: '66666666-6666-4666-8666-666666666666',
+            createdAt: '2026-12-05T00:00:00.000Z',
+          },
+        ],
+        initialAttestations: [
+          {
+            id: '55555555-5555-4555-8555-555555555555',
+            companyId,
+            fiscalPeriodCode: 'P01',
+            controlKey: 'SOX-CTRL-01',
+            attestedBy: '66666666-6666-4666-8666-666666666666',
+            statementText: 'GL reconciled to sub-ledger with zero exceptions.',
+            attestedAt: '2026-12-05T00:00:00.000Z',
+            createdAt: '2026-12-05T00:00:00.000Z',
+            sha256_digest: 'a'.repeat(64),
+          },
+        ],
+      }),
+    );
+    expect(populatedHtml).toContain('plan_approval');
+    expect(populatedHtml).toContain('100000.01');
+    expect(populatedHtml).toContain('SOX-CTRL-01');
+    expect(populatedHtml).not.toContain('rounded-full');
+    expect(populatedHtml).not.toContain('<h1');
+  });
+
+  it('WI-0064B/0065B/0067C/0068C: renders M4 enterprise setup panels without rounded-full pills or extra h1', () => {
+    const companyId = '00000000-0000-4000-8000-000000000001';
+    const userId = '00000000-0000-4000-8000-000000000002';
+    const mockClient = {} as unknown as ApiClient;
+
+    const panels = [
+      renderToStaticMarkup(createElement(DimensionRbacPanel, { companyId, client: mockClient, isOwner: true, currentUserId: userId })),
+      renderToStaticMarkup(createElement(SsoConfigPanel, { companyId, client: mockClient, isOwner: true })),
+      renderToStaticMarkup(createElement(PrivacyDsrPanel, { companyId, companyName: 'Acme Corp', client: mockClient, isOwner: true })),
+      renderToStaticMarkup(createElement(BillingPanel, { companyId, client: mockClient, isOwner: true })),
+    ];
+
+    for (const html of panels) {
+      expect(html.length).toBeGreaterThan(80);
+      expect(html).not.toContain('rounded-full');
+      expect(html).not.toContain('<h1');
+    }
+  });
+
+  it('WI-0071: renders explicit read-only offline banner in App shell and verifies PWA manifest + GET-only SW cache', () => {
+    const offlineHtml = renderToStaticMarkup(
+      createElement(App, { initialPath: '/statements', initialOffline: true }),
+    );
+    expect(offlineHtml).toContain('data-testid="offline-readonly-banner"');
+    expect(offlineHtml).toContain('Offline — read-only cached view; edits disabled');
+    expect(offlineHtml).not.toContain('rounded-full');
+
+    const onlineHtml = renderToStaticMarkup(
+      createElement(App, { initialPath: '/statements', initialOffline: false }),
+    );
+    expect(onlineHtml).not.toContain('data-testid="offline-readonly-banner"');
+
+    const manifest = JSON.parse(readFileSync(join(process.cwd(), 'public/manifest.webmanifest'), 'utf8')) as {
+      name?: string;
+      display?: string;
+    };
+    expect(manifest.name).toBe('OneFP&A');
+    expect(manifest.display).toBe('standalone');
+
+    const swText = readFileSync(join(process.cwd(), 'public/sw.js'), 'utf8');
+    expect(swText).toContain("request.method !== 'GET'");
   });
 });
 

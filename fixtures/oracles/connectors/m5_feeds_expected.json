@@ -1,0 +1,66 @@
+{
+  "derivationMethod": "hand-computed-m5-feeds-normalization-oracle",
+  "approvedBy": "Gemini 4 Neon (DEC-045)",
+  "approvedDate": "2026-12-05",
+  "adapters": {
+    "hris_workday": {
+      "targetModule": "workforce",
+      "entryCount": 2,
+      "lineCount": 4,
+      "totalDebits": "18500.00",
+      "totalCredits": "18500.00",
+      "currency": "USD",
+      "reconciliationStatus": "matched",
+      "departments": ["ENG", "SALES"],
+      "entries": [
+        { "entry_ref": "WD-PAY-2026-01", "entry_date": "2026-01-31", "debit": "12000.00", "credit": "12000.00", "department": "ENG" },
+        { "entry_ref": "WD-PAY-2026-02", "entry_date": "2026-01-31", "debit": "6500.00", "credit": "6500.00", "department": "SALES" }
+      ]
+    },
+    "crm_salesforce": {
+      "targetModule": "sales",
+      "entryCount": 2,
+      "lineCount": 4,
+      "totalDebits": "42000.00",
+      "totalCredits": "42000.00",
+      "currency": "USD",
+      "reconciliationStatus": "matched",
+      "entries": [
+        { "entry_ref": "SF-OPP-1001", "entry_date": "2026-01-15", "debit": "25000.00", "credit": "25000.00", "statementLineKey": "pl.revenue.subscription" },
+        { "entry_ref": "SF-OPP-1002", "entry_date": "2026-01-22", "debit": "17000.00", "credit": "17000.00", "statementLineKey": "pl.revenue.subscription" }
+      ]
+    },
+    "billing_stripe": {
+      "targetModule": "saas",
+      "entryCount": 2,
+      "lineCount": 4,
+      "totalDebits": "12750.50",
+      "totalCredits": "12750.50",
+      "currency": "USD",
+      "reconciliationStatus": "matched",
+      "entries": [
+        { "entry_ref": "ST-INV-9001", "entry_date": "2026-01-10", "debit": "8250.50", "credit": "8250.50" },
+        { "entry_ref": "ST-INV-9002", "entry_date": "2026-01-25", "debit": "4500.00", "credit": "4500.00" }
+      ]
+    },
+    "bank_plaid": {
+      "targetModule": "treasury",
+      "entryCount": 2,
+      "lineCount": 4,
+      "totalDebits": "9840.25",
+      "totalCredits": "9840.25",
+      "currency": "USD",
+      "reconciliationStatus": "matched",
+      "entries": [
+        { "entry_ref": "PL-TXN-501", "entry_date": "2026-01-12", "debit": "7340.25", "credit": "7340.25" },
+        { "entry_ref": "PL-TXN-502", "entry_date": "2026-01-28", "debit": "2500.00", "credit": "2500.00" }
+      ]
+    }
+  },
+  "negativeCases": {
+    "invalidCurrency": "ZZZ",
+    "unbalancedDebit": "500.00",
+    "unbalancedCredit": "490.00",
+    "expectedErrorCode": "CONNECTOR_SCHEMA_DRIFT"
+  }
+}

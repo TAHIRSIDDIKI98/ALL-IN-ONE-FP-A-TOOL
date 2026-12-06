@@ -38,6 +38,10 @@ import { ConsolidationPanel } from './components/ConsolidationPanel.js';
 import { AiIntelligencePanel } from './components/AiIntelligencePanel.js';
 import { CapexPanel } from './components/CapexPanel.js';
 import { TreasuryPanel } from './components/TreasuryPanel.js';
+import {
+  resolveOfflineMutationGuard,
+  resolveOptimisticConflictRollback,
+} from './state/offlineGuard.js';
 import { SalesPlanningPanel } from './components/SalesPlanningPanel.js';
 import StatementsPage from './pages/StatementsPage.js';
 import { FluxPvmPanel } from './components/FluxPvmPanel.js';
@@ -3442,6 +3446,30 @@ describe('M2 Flux Waterfall & PVM Bridge view inside StatementsPage (WI-0036)', 
     );
     expect(partialHtml).toContain('Zero volatility in current assumption bounds');
     expect(partialHtml).not.toContain('rounded-full');
+  });
+
+  it('WI-0071 (STATE3): rolls back optimistic plan draft on MODEL_VERSION_LOCKED and disables edits offline', () => {
+    const rollback = resolveOptimisticConflictRollback({
+      draftValue: '150000.00',
+      serverValue: '125000.00',
+      errorCode: 'MODEL_VERSION_LOCKED',
+    });
+    expect(rollback.conflictDetected).toBe(true);
+    expect(rollback.value).toBe('125000.00');
+    expect(rollback.notice).toContain('MODEL_VERSION_LOCKED');
+
+    const nonConflict = resolveOptimisticConflictRollback({
+      draftValue: '150000.00',
+      serverValue: '125000.00',
+      errorCode: 'OK',
+    });
+    expect(nonConflict.conflictDetected).toBe(false);
+    expect(nonConflict.value).toBe('150000.00');
+
+    const offline = resolveOfflineMutationGuard(false);
+    expect(offline.allowed).toBe(false);
+    expect(offline.message).toContain('Offline — read-only cached view; edits disabled');
+    expect(resolveOfflineMutationGuard(true).allowed).toBe(true);
   });
 });
 
