@@ -43,6 +43,15 @@
 
 ---
 
+## §0.4 · Wave 10 Desktop Delta 4 — final (`S-024`, `WI-0098B`)
+
+- **New on disk**: `server/compute/dotnetBridge.ts` + `dotnetBridge.test.ts` (NDJSON bridge with a transparent TypeScript fallback), `desktop-win/packaging/{Package.appxmanifest,build-windows-bundle.ps1}`, and **`docs/desktop-gate-review.md`** (the Wave 10 exit review).
+- **`WI-0098B` is `IN_PROGRESS_PARTIAL`, not done.** Deferred honestly: native `roundHalfUp`/`summarizeGlRows` (only the TS paths exist; only `allocateLargestRemainder` has oracle parity) and every signing/packaging/compile step (`dotnet publish`, `MakeAppx`, `signtool` → `WI-0098-OWN`).
+- **Real run**: `dotnetBridge` 5/5 (all allocation vectors via fallback + mock native + float rejection); full `vitest` **`525 passed / 2 failed`**, both environmental `repo-layout` PR5; `npm run verify` `8/9` (`work-integrity` `S-COMMIT`, 7 pre-existing squash violations). Ratchet `74` / `531` / `5223`.
+- **Wave 10 totals**: schema `83` base tables / `944` columns / `5` BI views (`0001`–`0038`); `15` `OWNER`/`EXTERNAL` gates `UNMET`, `WI-0098-OWN` sealed.
+
+---
+
 ## §1 · Honest Release Posture & Sandbox Boundary Disclosure
 
 - **Current Milestone**: `M4 Launch Scale (SANDBOX UNLOCKED VIA OWNER-DELEGATED DEC-039..044 · 25 WIs DISPATCHED ACROSS 6 BATCHES)` — `M3 xP&A + Intelligence` (`Waves 0–3`, `WI-0059`), Continuity Repair Wave (`WI-D1`–`WI-D8`), and M4 `WI-0060A`–`WI-0061B` are `VERIFIED` in sandbox (`S-006`/`S-007` Neon audits; `DEC-039`–`DEC-044` ratified); all `25` remaining M4 Agent WIs (`WI-0062A`..`WI-0074`, Batches 1–6) are dispatched under Multi-WI Batch Execution (`DEC-043`) with live executor tracking in `docs/EXECUTOR_LOG.md`. Live design-partner `FX1–5` sign-off, external store certs (`WI-0057-EXT`, `WI-0058-EXT`), and remote Neon `Q-004` remain honestly `UNMET` / `CI-gated`.
