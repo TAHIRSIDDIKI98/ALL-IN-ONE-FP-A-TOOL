@@ -350,3 +350,127 @@ export function createRotatingTokenVerifier(keys: ReadonlyArray<KeyRingEntry>): 
     },
   };
 }
+
+/**
+ * Desktop loopback authentication (`WI-0095A`, `DESK1`, `SEC1`–`SEC2`, `RES1`).
+ *
+ * A packaged Windows desktop build runs the API on the operator's own machine. That shape is only
+ * safe if two independent conditions hold on every request:
+ *
+ * 1. the request genuinely arrived over the loopback interface (host header *and* peer address), and
+ * 2. it carries the per-launch desktop token, compared in constant time.
+ *
+ * Anything else is refused before a route handler runs — a remote caller cannot reach the desktop
+ * API even if it guesses the port, and a same-machine process cannot act without the token.
+ */
+export type DesktopLoopbackResult =
+  | { readonly ok: true; readonly identity: VerifiedIdentity }
+  | { readonly ok: false; readonly status: 401 | 403; readonly code: 'DESKTOP_LOOPBACK_ONLY' | 'AUTH_UNAUTHENTICATED' };
+
+export const DESKTOP_LOCAL_IDENTITY: VerifiedIdentity = {
+  firebaseUid: 'desktop-local-owner',
+  email: 'local@desktop.onefpa.internal',
+  displayName: 'Desktop Local Owner',
+};
+
+const LOOPBACK_HOST_RE = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i;
+const LOOPBACK_ADDR_RE = /^(?:127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/i;
+
+export interface DesktopLoopbackParams {
+  readonly desktopMode: boolean;
+  readonly expectedToken: string | null;
+  readonly providedToken: string | null;
+  readonly hostHeader: string | null;
+  readonly remoteAddress: string | null;
+}
+
+export function verifyDesktopLoopbackRequest(params: DesktopLoopbackParams): DesktopLoopbackResult | null {
+  if (!params.desktopMode) return null;
+
+  const host = (params.hostHeader ?? '').trim();
+  if (!LOOPBACK_HOST_RE.test(host)) {
+    return { ok: false, status: 403, code: 'DESKTOP_LOOPBACK_ONLY' };
+  }
+  const addr = params.remoteAddress;
+  if (addr !== null && addr !== '' && !LOOPBACK_ADDR_RE.test(addr.trim())) {
+    return { ok: false, status: 403, code: 'DESKTOP_LOOPBACK_ONLY' };
+  }
+
+  const expected = params.expectedToken ?? '';
+  const provided = params.providedToken ?? '';
+  if (expected.length === 0 || provided.length === 0) {
+    return { ok: false, status: 401, code: 'AUTH_UNAUTHENTICATED' };
+  }
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const providedBuf = Buffer.from(provided, 'utf8');
+  if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
+    return { ok: false, status: 401, code: 'AUTH_UNAUTHENTICATED' };
+  }
+
+  return { ok: true, identity: DESKTOP_LOCAL_IDENTITY };
+}
+
+/**
+ * Desktop token → session exchange (`WI-0097A`).
+ *
+ * The WebView2 host injects `X-OneFPA-Desktop-Token` on every loopback request. The desktop build
+ * has no Firebase identity (it is an offline, single-operator install), so the shell must be able to
+ * trade that shared secret for `req.session` exactly once per launch. That is what this middleware
+ * does: the token IS the credential, and it resolves to `DESKTOP_LOCAL_IDENTITY`.
+ *
+ * Outside desktop mode this middleware is inert (`next()`), so the web build's Firebase path is
+ * untouched.
+ */
+export function createDesktopTokenMiddleware(params: {
+  readonly desktopMode: boolean;
+  readonly expectedToken: string | null;
+}): RequestHandler {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (!params.desktopMode || (req as SessionRequest).session !== undefined) {
+      next();
+      return;
+    }
+    const header = req.header('x-onefpa-desktop-token');
+    if (header === undefined || header.trim().length === 0) {
+      next();
+      return;
+    }
+    const result = verifyDesktopLoopbackRequest({
+      desktopMode: params.desktopMode,
+      hostHeader: req.headers.host ?? null,
+      remoteAddress: req.socket?.remoteAddress ?? null,
+      expectedToken: params.expectedToken,
+      providedToken: header.trim(),
+    });
+    if (result === null || !result.ok) {
+      res.status(result?.status ?? 401).json({ error: { code: result?.code ?? 'AUTH_UNAUTHENTICATED' } });
+      return;
+    }
+    (req as SessionRequest).session = result.identity;
+    next();
+  };
+}
+
+/**
+ * Transport-only channel check for the desktop build (`WI-0095A`).
+ *
+ * Returns `null` unless desktop mode is active. Unlike `verifyDesktopLoopbackRequest` this does not
+ * consume the token: the desktop shell proves the loopback channel on every request, and the token
+ * itself is then exchanged for a session exactly once per launch.
+ */
+export function checkDesktopLoopbackChannel(params: {
+  readonly desktopMode: boolean;
+  readonly hostHeader: string | null;
+  readonly remoteAddress: string | null;
+}): { readonly ok: false; readonly status: 403; readonly code: 'DESKTOP_LOOPBACK_ONLY' } | null {
+  if (!params.desktopMode) return null;
+  const host = (params.hostHeader ?? '').trim();
+  if (!LOOPBACK_HOST_RE.test(host)) {
+    return { ok: false, status: 403, code: 'DESKTOP_LOOPBACK_ONLY' };
+  }
+  const addr = params.remoteAddress;
+  if (addr !== null && addr !== '' && !LOOPBACK_ADDR_RE.test(addr.trim())) {
+    return { ok: false, status: 403, code: 'DESKTOP_LOOPBACK_ONLY' };
+  }
+  return null;
+}

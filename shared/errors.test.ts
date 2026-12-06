@@ -15,7 +15,9 @@ import {
 
 describe('WI-0003 Typed Error Catalog & Shared Contracts (Port P12, §3.2, §5.2)', () => {
   it('defines non-empty user message, hint, and valid 4xx/5xx HTTP status for all error codes', () => {
-    expect(ERROR_CODES.length).toBe(33);
+    // 34 baseline codes + the two Wave 10 desktop-sync codes (`WI-0098A`): divergence and a broken
+    // audit chain both need their own 409 contract rather than being folded into VALIDATION_FAILED.
+    expect(ERROR_CODES.length).toBe(36);
     for (const code of ERROR_CODES) {
       const err = new AppError(code, { details: { probe: 'ok' } });
       const parsed = ErrorBodySchema.parse(err.toBody());

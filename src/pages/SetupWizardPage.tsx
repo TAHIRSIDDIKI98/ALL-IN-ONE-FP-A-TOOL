@@ -7,6 +7,7 @@ import { SsoConfigPanel } from '../components/SsoConfigPanel.js';
 import { PrivacyDsrPanel } from '../components/PrivacyDsrPanel.js';
 import { BillingPanel } from '../components/BillingPanel.js';
 import { ResidencyPanel } from '../components/ResidencyPanel.js';
+import { DesktopSyncPanel } from '../components/DesktopSyncPanel.js';
 import { ApiWebhooksPanel } from '../components/ApiWebhooksPanel.js';
 import { BiServingPanel } from '../components/BiServingPanel.js';
 import { useWorkspaceStore } from '../state/workspaceStore.js';
@@ -314,6 +315,11 @@ export default function SetupWizardPage({ onNavigate, forcedState }: SpinePagePr
           <ApiWebhooksPanel
             companyId={company.id}
             client={createApiClient({ getToken: () => authToken })}
+            isOwner={true}
+          />
+          <DesktopSyncPanel
+            client={createApiClient({ getToken: () => authToken })}
+            companyId={company.id}
             isOwner={true}
           />
           <BiServingPanel

@@ -19,6 +19,9 @@ import type {
   ConnectorTargetModule,
   ConnectorsOverviewResponse,
   CreateConnectorRequest,
+  ErpCompanyCodeMap,
+  ErpCompanyCodeProvider,
+  UpsertErpCompanyCodeMapRequest,
   ReconciliationStatus,
   SyncConnectorRequest,
   SyncConnectorResponse,
@@ -748,4 +751,114 @@ export async function upsertFeedMapping(
   });
 
   return mapFeedMappingRow(row);
+}
+
+interface ErpCompanyCodeMapDbRow extends Record<string, unknown> {
+  id: string;
+  company_id: string;
+  provider: ErpCompanyCodeProvider;
+  external_company_code: string;
+  entity_id: string;
+  created_at: Date | string;
+}
+
+function mapErpCompanyCodeRow(row: ErpCompanyCodeMapDbRow): ErpCompanyCodeMap {
+  return {
+    id: row.id,
+    companyId: row.company_id,
+    provider: row.provider,
+    externalCompanyCode: row.external_company_code,
+    entityId: row.entity_id,
+    createdAt: toIso(row.created_at),
+  };
+}
+
+/**
+ * ERP company-code bridge (`erp_company_code_map` #68, `WI-0080B`, `M5-A01`).
+ *
+ * Every row maps one external SAP S/4HANA / Oracle Fusion company code onto a tenant-owned
+ * `entity`, so enterprise ERP postings land in the ONE canonical `commitImport` pipeline.
+ */
+export async function listErpCompanyCodeMaps(
+  db: SqlExecutor,
+  params: { readonly companyId: string; readonly provider?: ErpCompanyCodeProvider },
+): Promise<readonly ErpCompanyCodeMap[]> {
+  await requireCompanyCurrency(db, params.companyId);
+  const provider = params.provider ?? null;
+  const res = await db.query<ErpCompanyCodeMapDbRow>(
+    `SELECT id, company_id, provider, external_company_code, entity_id, created_at
+       FROM erp_company_code_map
+      WHERE company_id = $1 AND ($2::text IS NULL OR provider = $2)
+      ORDER BY provider ASC, external_company_code ASC, id ASC`,
+    [params.companyId, provider],
+  );
+  return res.rows.map(mapErpCompanyCodeRow);
+}
+
+export async function upsertErpCompanyCodeMap(
+  tx: SqlExecutor,
+  params: {
+    readonly companyId: string;
+    readonly actorId: string;
+    readonly request: UpsertErpCompanyCodeMapRequest;
+    readonly occurredAt: string;
+  },
+): Promise<ErpCompanyCodeMap> {
+  await requireCompanyCurrency(tx, params.companyId);
+  await requireConnectorWriterRole(tx, params.companyId, params.actorId);
+
+  const entityRes = await tx.query<{ id: string }>(
+    `SELECT id FROM entity WHERE company_id = $1 AND id = $2`,
+    [params.companyId, params.request.entityId],
+  );
+  if (entityRes.rows[0] === undefined) {
+    throw new AppError('VALIDATION_FAILED', {
+      userMessage: 'The mapped entity does not exist in this company.',
+      details: { entityId: params.request.entityId },
+    });
+  }
+
+  const existingRes = await tx.query<ErpCompanyCodeMapDbRow & { id: string }>(
+    `SELECT id, company_id, provider, external_company_code, entity_id, created_at
+       FROM erp_company_code_map
+      WHERE company_id = $1 AND provider = $2 AND external_company_code = $3`,
+    [params.companyId, params.request.provider, params.request.externalCompanyCode],
+  );
+  const existing = existingRes.rows[0];
+
+  const upsertedRes = await tx.query<ErpCompanyCodeMapDbRow>(
+    `INSERT INTO erp_company_code_map (company_id, provider, external_company_code, entity_id, created_at)
+     VALUES ($1, $2, $3, $4, $5::timestamptz)
+     ON CONFLICT (company_id, provider, external_company_code)
+     DO UPDATE SET entity_id = EXCLUDED.entity_id
+     RETURNING id, company_id, provider, external_company_code, entity_id, created_at`,
+    [
+      params.companyId,
+      params.request.provider,
+      params.request.externalCompanyCode,
+      params.request.entityId,
+      params.occurredAt,
+    ],
+  );
+  const row = upsertedRes.rows[0];
+  if (row === undefined) {
+    throw new AppError('INTERNAL_ERROR', { userMessage: 'ERP company code mapping could not be saved.' });
+  }
+
+  await appendAuditLog(tx, {
+    companyId: params.companyId,
+    actorId: params.actorId,
+    action: existing === undefined ? 'erp_company_code_map.created' : 'erp_company_code_map.updated',
+    targetTable: 'erp_company_code_map',
+    targetId: row.id,
+    oldPayload: existing === undefined ? null : { entityId: existing.entity_id },
+    newPayload: {
+      provider: row.provider,
+      externalCompanyCode: row.external_company_code,
+      entityId: row.entity_id,
+    },
+    occurredAt: params.occurredAt,
+  });
+
+  return mapErpCompanyCodeRow(row);
 }

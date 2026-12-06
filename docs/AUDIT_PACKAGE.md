@@ -5,6 +5,53 @@
 
 ---
 
+## §0 · M6 `BUILD-COMPLETE` Posture (added `S-023`, `WI-0094`)
+
+- **`BUILD-COMPLETE` (sandbox, `EXISTS_UNVERIFIED`):** all `AGENT`-executable deliverables `WI-0001`–`WI-0094` now exist on disk with real passing tests. Schema: **`82` base tables + `5` BI views** across migrations `0001`–`0037` (`82` tables / `933` columns in `db/schema.snapshot.json`).
+- **`PRODUCT-COMPLETE`: NOT claimed.** All `14` `OWNER`/`EXTERNAL` gates in `docs/m6-gate-review.md §1` are honestly **`UNMET`** (plus sealed `WI-0098-OWN`).
+- **`17/17 <60s` verify is NOT claimed in this checkout.** Real result: `npm run verify` = `8/9` gates PASS in `10.42s`; the single failure is `work-integrity` `S-COMMIT` (7 violations) because this clone's history is the single squashed commit `3d90c0a`, so the published boundary/exempt commits are not ancestors of `HEAD`. `scripts/*` and `.github/workflows/*` are `SC7`-forbidden to the executor.
+- **Full Vitest:** `484/486` tests pass across `64/65` files (`44.34s`); the `2` failures are the same environmental `.github/` assertions in `scripts/repo-layout.test.ts` (PR1/PR5).
+- Authoritative detail: **`docs/m6-gate-review.md`** (deliverable matrix for `WI-0089A`–`WI-0094`, all `EXISTS_UNVERIFIED`).
+
+---
+
+## §0.1 · Wave 10 Desktop Delta (added `S-024`, `WI-0095A`–`WI-0096B`)
+
+- **New on disk (`EXISTS_UNVERIFIED`, `PENDING_NEON_AUDIT`)**: `WI-0095A` (persistent disk PGLite + loopback auth + backup/restore), `WI-0095B` (bounded `worker_threads` pool), `WI-0096A` (native formula `.xlsx` board pack), `WI-0096B` (`desktop-win/` C# `.NET 9` compute PoC + `server/compute/desktopOracle.test.ts`).
+- **Schema unchanged**: still **`82` tables / `933` columns** (`0001`–`0037`); `0038` (`desktop_sync_checkpoint`) belongs to `WI-0097A`.
+- **Real run (`S-024`)**: `npx vitest run` → **`501` passed / `2` failed** across `68/69` files; both failures are the same environmental `scripts/repo-layout.test.ts` PR5 assertions. `npm run verify` → `8/9` gates PASS, `work-integrity` `S-COMMIT` only (squashed history at `3d90c0a`). Ratchet: `71` files / `507` cases / `5035` assertions.
+- **Honest gap**: no .NET SDK in this checkout, so `desktop-win/` is **not compiled and its xUnit suite never ran**. What *is* proven from Node: every `allocationParityVectors` case and the `openXmlGlStreamingCase` totals/leading-zero codes reproduce, and the C# sources are statically pinned (`decimal` totals, `MidpointRounding.AwayFromZero`, string account codes, no `double`/`float` money). `dotnet test` on a Windows runner remains `WI-0098-OWN`.
+- **Deviations recorded**: the loopback 403 probe uses `node:http` (`fetch` rewrites `Host`); `server/desktop.test.ts` hosts the Wave 10 HTTP cases instead of `server/server.test.ts`.
+
+---
+
+## §0.2 · Wave 10 Desktop Delta 2 (added `S-024`, `WI-0097A`–`WI-0097B`)
+
+- **New on disk (`EXISTS_UNVERIFIED`)**: `WI-0097A` (`desktop-win/OneFPA.Host` WebView2 shell, DPAPI vault, single-instance guard, sidecar supervisor, loopback token → session exchange) and `WI-0097B` (loopback-only Excel manifest builder, `desktop-manifest` route, `HKCU` catalog sideloader, panel section).
+- **Schema unchanged**: still `82` tables / `933` columns; `0038` remains reserved for `WI-0098A`.
+- **Real run**: `vitest` → `511` passed / `3` failed (all environmental: 2 × `repo-layout` PR5, 1 × `gates.test.ts` SC6/SC7 on squashed history). Ratchet `72` / `518` / `5124`.
+- **Honest gap**: the C# host, the C# sideloader and the `.ps1` script are **not compiled or executed** here (no .NET SDK, no Windows). What is proven: the TypeScript/HTTP contract around them (token→session exchange, loopback-only manifest, 422/401/403 negatives) plus static invariant pinning of the C# sources. `dotnet build`/`dotnet test`, Excel sideload and MSIX signing stay with `WI-0098-OWN`.
+
+---
+
+## §0.3 · Wave 10 Desktop Delta 3 (added `S-024`, `WI-0098A`)
+
+- **New on disk (`EXISTS_UNVERIFIED`)**: `WI-0098A` — optional local↔cloud desktop sync. `db/migrations/0038_desktop_sync.sql` brings the schema to **`83` base tables / `944` columns**, `core/ops/desktopSync.ts` evaluates checkpoints by hash only, and `status`/`push`/`pull` routes plus the `/setup` `DesktopSyncPanel` expose it.
+- **Policy**: divergence is `409 SYNC_CONFLICT_MANUAL_REVIEW` unless an operator supplies an explicit `resolution`; a broken audit chain is `409 AUDIT_CHAIN_BROKEN`. There is no last-write-wins path anywhere (DB `conflict_policy` CHECK even rejects `last_write_wins`).
+- **Real run**: `core/ops/desktopSync` 4/4 (all 5 oracle vectors), `server/db/schema.test.ts` 38/38, `server/desktop.test.ts` 5/5, full `vitest` `519 passed / 3 failed` (2 environmental `repo-layout` PR5 + 1 error-catalog count, since fixed). Ratchet `73` / `526` / `5190`.
+- **Still open**: `WI-0098B` (dotnet bridge, MSIX packaging, `docs/desktop-gate-review.md`) and every `OWNER`/`EXTERNAL` gate, including `WI-0098-OWN`.
+
+---
+
+## §0.4 · Wave 10 Desktop Delta 4 — final (`S-024`, `WI-0098B`)
+
+- **New on disk**: `server/compute/dotnetBridge.ts` + `dotnetBridge.test.ts` (NDJSON bridge with a transparent TypeScript fallback), `desktop-win/packaging/{Package.appxmanifest,build-windows-bundle.ps1}`, and **`docs/desktop-gate-review.md`** (the Wave 10 exit review).
+- **`WI-0098B` is `IN_PROGRESS_PARTIAL`, not done.** Deferred honestly: native `roundHalfUp`/`summarizeGlRows` (only the TS paths exist; only `allocateLargestRemainder` has oracle parity) and every signing/packaging/compile step (`dotnet publish`, `MakeAppx`, `signtool` → `WI-0098-OWN`).
+- **Real run**: `dotnetBridge` 5/5 (all allocation vectors via fallback + mock native + float rejection); full `vitest` **`525 passed / 2 failed`**, both environmental `repo-layout` PR5; `npm run verify` `8/9` (`work-integrity` `S-COMMIT`, 7 pre-existing squash violations). Ratchet `74` / `531` / `5223`.
+- **Wave 10 totals**: schema `83` base tables / `944` columns / `5` BI views (`0001`–`0038`); `15` `OWNER`/`EXTERNAL` gates `UNMET`, `WI-0098-OWN` sealed.
+
+---
+
 ## §1 · Honest Release Posture & Sandbox Boundary Disclosure
 
 - **Current Milestone**: `M4 Launch Scale (SANDBOX UNLOCKED VIA OWNER-DELEGATED DEC-039..044 · 25 WIs DISPATCHED ACROSS 6 BATCHES)` — `M3 xP&A + Intelligence` (`Waves 0–3`, `WI-0059`), Continuity Repair Wave (`WI-D1`–`WI-D8`), and M4 `WI-0060A`–`WI-0061B` are `VERIFIED` in sandbox (`S-006`/`S-007` Neon audits; `DEC-039`–`DEC-044` ratified); all `25` remaining M4 Agent WIs (`WI-0062A`..`WI-0074`, Batches 1–6) are dispatched under Multi-WI Batch Execution (`DEC-043`) with live executor tracking in `docs/EXECUTOR_LOG.md`. Live design-partner `FX1–5` sign-off, external store certs (`WI-0057-EXT`, `WI-0058-EXT`), and remote Neon `Q-004` remain honestly `UNMET` / `CI-gated`.

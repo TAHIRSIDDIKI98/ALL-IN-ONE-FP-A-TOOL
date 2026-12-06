@@ -53,6 +53,7 @@ import { LongRangePlanPanel } from '../components/LongRangePlanPanel.js';
 import { SalesPlanningPanel } from '../components/SalesPlanningPanel.js';
 import { SpreadsheetAddinPanel } from '../components/SpreadsheetAddinPanel.js';
 import { MonteCarloPanel } from '../components/MonteCarloPanel.js';
+import { PluginStudioPanel } from '../components/PluginStudioPanel.js';
 import { ColdArchivePanel } from '../components/ColdArchivePanel.js';
 import {
   buildDriverDefinitions,
@@ -1793,6 +1794,12 @@ export function PlanningView(props: {
       {monteCarloPanel}
 
       {workflowPanel}
+
+      <PluginStudioPanel
+        client={createApiClient({ getToken: () => authToken })}
+        companyId={companyId}
+        isOwner={true}
+      />
 
       <SpreadsheetAddinPanel
         companyId={companyId}

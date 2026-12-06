@@ -3294,6 +3294,65 @@ describe('M2 Flux Waterfall & PVM Bridge view inside StatementsPage (WI-0036)', 
     expect(appsScript).toContain("'Idempotency-Key': key");
   });
 
+  it('WI-0097B: offers a zero-admin HKCU desktop Excel sideloader and refuses a non-loopback origin', () => {
+    const emptyHtml = renderToStaticMarkup(
+      createElement(SpreadsheetAddinPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        forcedState: 'empty',
+      }),
+    );
+    // The section is present in both the empty and populated layouts, with the HKCU promise stated.
+    expect(emptyHtml).toContain('Local Desktop Excel Sideloader (HKCU)');
+    expect(emptyHtml).toContain('no administrator rights, no UAC');
+    expect(emptyHtml).toContain('Prepare local Excel manifest');
+    expect(emptyHtml).not.toContain('rounded-full');
+    expect(emptyHtml.match(/<h1/g) ?? []).toHaveLength(0);
+
+    const populated: SpreadsheetPullResponse = {
+      companyId: COMPANY_ID,
+      source: 'excel',
+      fiscalYear: 2026,
+      baseCurrency: 'USD',
+      currencyScale: 2,
+      scenarioId: '22222222-2222-4222-8222-222222222222',
+      scenarioName: 'Desktop Plan 2026',
+      scenarioKind: 'budget',
+      scenarioStatus: 'draft',
+      planVersionId: '33333333-3333-4333-8333-333333333333',
+      versionNo: 1,
+      lockedAt: null,
+      isEditable: true,
+      availableScenarios: ['Desktop Plan 2026'],
+      periods: ['P01'],
+      cells: [
+        {
+          canonicalKey: '4000::P01',
+          accountCode: '4000',
+          accountName: 'Revenue',
+          statementLineKey: 'pl.revenue.service',
+          periodCode: 'P01',
+          periodLockStatus: 'open',
+          amount: '10000.00',
+          readOnly: false,
+        },
+      ],
+    };
+    const populatedHtml = renderToStaticMarkup(
+      createElement(SpreadsheetAddinPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        initialWorkbook: populated,
+      }),
+    );
+    expect(populatedHtml).toContain('Local Desktop Excel Sideloader (HKCU)');
+    expect(populatedHtml).toContain('http://127.0.0.1');
+    expect(populatedHtml).not.toContain('rounded-full');
+    expect(populatedHtml.match(/<h1/g) ?? []).toHaveLength(0);
+  });
+
   it('WI-0060C: renders MonteCarloPanel across loading, empty, error, partial zero-volatility, and oracle-populated states with disclosure and zero pills', () => {
     const loadingHtml = renderToStaticMarkup(
       createElement(MonteCarloPanel, {

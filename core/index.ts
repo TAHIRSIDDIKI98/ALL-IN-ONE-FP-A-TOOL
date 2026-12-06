@@ -27,7 +27,26 @@ export * from './ops/observability.js';
 export * from './ops/billing.js';
 export * from './ops/webhooks.js';
 export * from './ops/omniActions.js';
+export * from './ops/desktopSync.js';
 export * from './compliance/residency.js';
 export * from './benchmarks/index.js';
 export * from './marketplace/registry.js';
+export * from './marketplace/payouts.js';
+export * from './modules/ma.js';
+export * from './plugins/sandbox.js';
 
+
+export {
+  COPILOT_MAX_STEPS,
+  CopilotError,
+  buildCopilotStressProposal,
+  validateCitedCopilotOutput,
+  assertCitedCopilotOutput,
+  COPILOT_DISCLOSURE_LABEL,
+  type CopilotErrorCode,
+  type CopilotStepKind,
+  type CopilotTraceStep,
+  type CopilotStressProposalInput,
+  type CopilotStressProposal,
+  type CopilotCitationValidation,
+} from './ai/copilot.js';

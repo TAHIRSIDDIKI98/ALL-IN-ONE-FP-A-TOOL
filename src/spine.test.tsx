@@ -38,6 +38,7 @@ import CoaMapperPage, { CoaMappingEditor, IndustryPackCatalogPanel } from './pag
 import ImportWizardPage, { ImportWizardContent } from './pages/ImportWizardPage.js';
 import ModelGridPage, { ActualsGrid } from './pages/ModelGridPage.js';
 import SetupWizardPage from './pages/SetupWizardPage.js';
+import { DesktopSyncPanel } from './components/DesktopSyncPanel.js';
 import SignInPage from './pages/SignInPage.js';
 import StatementsPage from './pages/StatementsPage.js';
 
@@ -1209,6 +1210,110 @@ describe('7-Screen Spine Inventory, Landmarks & Five-State Honesty (U1–U3, §9
       expect(html).not.toContain('rounded-full');
       expect(html).not.toContain('<h1');
     }
+  });
+
+  it('WI-0098A: renders DesktopSyncPanel across loading, error, empty, in-sync, conflict, and viewer states with zero pills and zero extra h1', () => {
+    const companyId = '00000000-0000-4000-8000-000000000001';
+    const mockClient = {} as unknown as ApiClient;
+
+    const loadingHtml = renderToStaticMarkup(
+      createElement(DesktopSyncPanel, { companyId, client: mockClient, isOwner: true, forcedState: 'loading' }),
+    );
+    expect(loadingHtml).toContain('Loading local desktop sync status');
+    expect(loadingHtml).not.toContain('rounded-full');
+    expect(loadingHtml).not.toContain('<h1');
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(DesktopSyncPanel, { companyId, client: mockClient, isOwner: true, forcedState: 'error' }),
+    );
+    expect(errorHtml).toContain('role="alert"');
+    expect(errorHtml).toContain('Retry');
+
+    const emptyHtml = renderToStaticMarkup(
+      createElement(DesktopSyncPanel, {
+        companyId,
+        client: mockClient,
+        isOwner: true,
+        initialStatus: {
+          companyId,
+          firstSync: true,
+          checkpoint: null,
+          evaluation: { state: 'in_sync', action: 'noop' },
+          conflictNotice: null,
+        },
+      }),
+    );
+    expect(emptyHtml).toContain('No sync checkpoint yet');
+    expect(emptyHtml).toContain('Local offline workspace mode');
+
+    const checkpoint = {
+      id: '11111111-1111-4111-8111-111111111111',
+      companyId,
+      remoteLabel: 'OneFP&A Cloud',
+      direction: 'push' as const,
+      lastAuditHash: 'audit-checked:4',
+      localSnapshotSha256: 'a'.repeat(64),
+      remoteSnapshotSha256: 'a'.repeat(64),
+      conflictPolicy: 'manual_review' as const,
+      status: 'in_sync' as const,
+      syncedAt: '2026-12-06T17:00:00.000Z',
+    };
+
+    const inSyncHtml = renderToStaticMarkup(
+      createElement(DesktopSyncPanel, {
+        companyId,
+        client: mockClient,
+        isOwner: true,
+        initialStatus: {
+          companyId,
+          firstSync: false,
+          checkpoint,
+          evaluation: { state: 'in_sync', action: 'noop' },
+          conflictNotice: null,
+        },
+      }),
+    );
+    expect(inSyncHtml).toContain('Nothing to sync');
+    expect(inSyncHtml).toContain('aaaaaaaaaaaa…');
+    expect(inSyncHtml).toContain('Push to cloud');
+    expect(inSyncHtml).not.toContain('rounded-full');
+
+    const conflictHtml = renderToStaticMarkup(
+      createElement(DesktopSyncPanel, {
+        companyId,
+        client: mockClient,
+        isOwner: true,
+        initialStatus: {
+          companyId,
+          firstSync: false,
+          checkpoint: { ...checkpoint, status: 'conflict' },
+          evaluation: { state: 'conflict', action: 'manual_review' },
+          conflictNotice: 'Local and remote snapshots diverged.',
+        },
+      }),
+    );
+    expect(conflictHtml).toContain('Both sides changed');
+    expect(conflictHtml).toContain('Keep this desktop (prefer_local)');
+    expect(conflictHtml).toContain('Keep the cloud copy (prefer_remote)');
+    expect(conflictHtml).not.toContain('rounded-full');
+
+    const viewerHtml = renderToStaticMarkup(
+      createElement(DesktopSyncPanel, {
+        companyId,
+        client: mockClient,
+        isOwner: false,
+        initialStatus: {
+          companyId,
+          firstSync: false,
+          checkpoint,
+          evaluation: { state: 'local_ahead', action: 'push_ready' },
+          conflictNotice: null,
+        },
+      }),
+    );
+    expect(viewerHtml).toContain('Read-only: only owners and editors may run a sync.');
+    expect(viewerHtml).toContain('This desktop has newer data.');
+    expect(viewerHtml).not.toContain('<h1');
   });
 
   it('WI-0071: renders explicit read-only offline banner in App shell and verifies PWA manifest + GET-only SW cache', () => {

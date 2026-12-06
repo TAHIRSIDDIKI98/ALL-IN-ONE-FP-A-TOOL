@@ -37,6 +37,8 @@ export const ERROR_CODES = [
   'REGION_IMMUTABLE',
   'RESIDENCY_EGRESS_BLOCKED',
   'BI_READONLY_VIOLATION',
+  'SYNC_CONFLICT_MANUAL_REVIEW',
+  'AUDIT_CHAIN_BROKEN',
   'INTERNAL_ERROR',
 ] as const;
 
@@ -190,6 +192,20 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorSpec> = {
     retryable: false,
     defaultUserMessage: 'Drill-to-source rows did not sum exactly to the displayed figure.',
     hint: 'Report error code DRILL_INVARIANT_FAILED with the batch ID.',
+  },
+  SYNC_CONFLICT_MANUAL_REVIEW: {
+    httpStatus: 409,
+    retryable: false,
+    defaultUserMessage:
+      'Local and remote snapshots have diverged. Review both sides, then retry with an explicit resolution.',
+    hint: 'Choose prefer_local or prefer_remote after comparing the two workspaces.',
+  },
+  AUDIT_CHAIN_BROKEN: {
+    httpStatus: 409,
+    retryable: false,
+    defaultUserMessage:
+      'The audit chain does not verify, so desktop sync is blocked until the chain is repaired.',
+    hint: 'Run the audit-chain verification report and escalate to the workspace owner.',
   },
   AUDIT_CHAIN_BREAK: {
     httpStatus: 500,

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { SqlExecutor } from '../migrate.js';
+import { AppError } from '../../../shared/errors.js';
 import { appendAuditLog } from '../../audit/index.js';
 
 export interface MarketplaceListingRecord {
@@ -234,7 +235,9 @@ export async function uninstallMarketplaceInstall(
 
   const r = res.rows[0];
   if (!r) {
-    throw new Error('MARKETPLACE_INSTALL_NOT_FOUND');
+    throw new AppError('NOT_FOUND', {
+      userMessage: 'The requested marketplace install does not exist in this company.',
+    });
   }
 
   const record: MarketplaceInstallRecord = {

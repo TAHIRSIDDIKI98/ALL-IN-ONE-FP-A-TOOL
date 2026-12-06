@@ -1,10 +1,17 @@
 import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
-import express, { type NextFunction, type Request, type Response } from 'express';
+import express, {
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express';
 import { z } from 'zod';
 import { generateFiscalYears, type CalendarGenerateOptions, buildSlackSignatureBaseString, parseOmniApprovalAction, buildOmniNotificationPayload } from '../core/index.js';
 import { evaluateMessyGlCsv } from '../core/import/index.js';
+import { buildDesktopLoopbackExcelManifest, DesktopExcelManifestResponseSchema } from '../shared/spreadsheets.js';
 import { money, serialize } from '../core/money/index.js';
 import { AppError } from '../shared/errors.js';
+import { evaluateSyncCheckpoint } from '../core/ops/desktopSync.js';
 import { UtcInstantSchema } from '../shared/temporal.js';
 import {
   CalendarPreviewRequestSchema,
@@ -28,7 +35,10 @@ import {
   type SessionWorkspaceResponse,
 } from '../shared/setup.js';
 import {
+  checkDesktopLoopbackChannel,
+  createDesktopTokenMiddleware,
   createSessionMiddleware,
+  type VerifiedIdentity,
   issueSandboxToken,
   requireSession,
   type TokenVerifier,
@@ -53,7 +63,7 @@ import { getBudget, importBudget } from './db/repositories/budget.js';
 import { getBvaReport } from './db/repositories/bva.js';
 import { getSsoConfig, upsertSsoConfig } from './db/repositories/sso.js';
 import { listSoxRules, createSoxRule, listControlAttestations, createControlAttestation } from './db/repositories/sox.js';
-import { appendAuditLog } from './audit/index.js';
+import { appendAuditLog, verifyCompanyAuditLog } from './audit/index.js';
 import { UpsertSsoConfigRequestSchema, VerifySsoAssertionRequestSchema } from '../shared/sso.js';
 import { ApprovalMatrixRuleSchema, CreateApprovalMatrixRuleSchema, ControlAttestationSchema, CreateControlAttestationSchema } from '../shared/sox.js';
 import { validateSsoConfigInput, verifySyntheticSsoAssertion } from '../core/auth/sso.js';
@@ -71,6 +81,50 @@ import { BenchmarkCohortRequestSchema, BenchmarkCohortResultSchema } from '../sh
 import { computeBenchmarkCohort, computeManifestDigest, verifyListingManifest, validateGrantedScopes } from '../core/index.js';
 import { listMarketplaceListings, createMarketplaceListing, listMarketplaceInstalls, installMarketplaceListing, uninstallMarketplaceInstall } from './db/repositories/marketplace.js';
 import { CreateListingRequestSchema, InstallListingRequestSchema } from '../shared/marketplace.js';
+import { listPartnerBenchmarkFeeds, ingestPartnerBenchmarkFeed } from './db/repositories/benchmarks.js';
+import {
+  DesktopBackupResponseSchema,
+  DesktopRestoreRequestSchema,
+  DesktopRestoreResponseSchema,
+} from '../shared/desktop.js';
+import {
+  DesktopSyncPullRequestSchema,
+  DesktopSyncMutationResponseSchema,
+  DesktopSyncPushRequestSchema,
+  DesktopSyncStatusResponseSchema,
+} from '../shared/desktopSync.js';
+import {
+  getLatestCheckpoint,
+  planSync,
+  recordSyncCheckpoint,
+} from './db/repositories/desktopSync.js';
+import { sha256Hex } from '../core/audit/sha256.js';
+import {
+  IngestPartnerBenchmarkFeedRequestSchema,
+  PartnerBenchmarkFeedRecordSchema,
+} from '../shared/benchmarks.js';
+import {
+  listPublishers,
+  createPublisher,
+  revokePublisher,
+  listMarketplacePayouts,
+  createMarketplacePayout,
+} from './db/repositories/payouts.js';
+import {
+  CreatePublisherRequestSchema,
+  CreateMarketplacePayoutRequestSchema,
+  MarketplacePayoutCreateResponseSchema,
+  MarketplacePayoutSchema,
+  PublisherAccountSchema,
+} from '../shared/marketplace.js';
+import { listPluginRuns, evaluatePluginListing } from './db/repositories/plugins.js';
+import { EvaluatePluginRequestSchema, PluginRunRecordSchema } from '../shared/plugins.js';
+import { listCopilotSessions, proposeCopilotStress, applyCopilotSession } from './db/repositories/copilot.js';
+import {
+  CopilotProposeResponseSchema,
+  CopilotSessionRecordSchema,
+  CopilotStressProposalRequestSchema,
+} from '../shared/ai.js';
 import { DsrRequestSchema, CreateDsrRequestSchema } from '../shared/privacy.js';
 import { CreateApiKeySchema, CreateWebhookSubscriptionSchema, SetFeatureFlagSchema } from '../shared/publicApi.js';
 import { BiDatasetNameSchema } from '../shared/biServing.js';
@@ -293,20 +347,36 @@ import {
   ConnectorRunsResponseSchema,
   ConnectorsOverviewResponseSchema,
   CreateConnectorRequestSchema,
+  ErpCompanyCodeMapSchema,
+  ErpCompanyCodeProviderSchema,
+  type ErpCompanyCodeProvider,
   SyncConnectorRequestSchema,
   SyncConnectorResponseSchema,
+  UpsertErpCompanyCodeMapRequestSchema,
   UpsertFeedMappingRequestSchema,
 } from '../shared/integrations.js';
 import {
   createConnectorConfig,
   listConnectorRuns,
   listConnectorsOverview,
+  listErpCompanyCodeMaps,
   listFeedMappings,
   syncConnector,
+  upsertErpCompanyCodeMap,
   upsertFeedMapping,
 } from './db/repositories/connectors.js';
+import {
+  CreateEquityRoundRequestSchema,
+  CreateMaTransactionRequestSchema,
+  EquityRoundCreateResponseSchema,
+  EquityRoundRecordSchema,
+  MaTransactionCreateResponseSchema,
+  MaTransactionRecordSchema,
+} from '../shared/ma.js';
+import { createEquityRound, createMaTransaction, listEquityRounds, listMaTransactions } from './db/repositories/ma.js';
 import { StatementLineLineageGraphSchema } from '../shared/lineage.js';
 import { evaluateAndAuditPreCommitDq, getStatementLineLineageGraph } from './db/repositories/lineage.js';
+import { getMemberRole } from './db/repositories/workflow.js';
 import {
   OnboardingApproveMappingsRequestSchema,
   OnboardingApproveMappingsResponseSchema,
@@ -417,6 +487,16 @@ export interface SpineContext {
   readonly db: DatabaseHandle;
   readonly verifier: TokenVerifier;
   /**
+   * Desktop edition mode (`WI-0095A`, `DESK1`): when set, every `/api/*` request must arrive over the
+   * loopback interface. Off by default so the web spine is unchanged.
+   */
+  readonly desktopMode?: boolean;
+  /**
+   * Loopback shared secret for the desktop build (`WI-0095A`/`WI-0097A`). When set and
+   * `desktopMode` is true, `X-OneFPA-Desktop-Token` resolves to a local desktop session.
+   */
+  readonly desktopToken?: string | null;
+  /**
    * Present only for the non-production sandbox verifier: enables the sandbox token endpoint.
    * Null in production, which removes the endpoint entirely rather than disabling it (§13.3).
    */
@@ -526,6 +606,7 @@ function readIntQuery(
 
 export function createSpineApp(context: SpineContext) {
   const { db, verifier, sandboxSecret } = context;
+  const desktopMode = context.desktopMode ?? process.env['ONEFPA_DESKTOP_MODE'] === '1';
   const app = express();
   app.disable('x-powered-by');
 
@@ -537,7 +618,42 @@ export function createSpineApp(context: SpineContext) {
     next();
   });
 
-  const requireAuth = createSessionMiddleware(verifier);
+  // Desktop channel gate (`WI-0095A`): a packaged build is loopback-only, always.
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const rejection = checkDesktopLoopbackChannel({
+      desktopMode,
+      hostHeader: req.headers.host ?? null,
+      remoteAddress: req.socket?.remoteAddress ?? null,
+    });
+    if (rejection !== null) {
+      res.status(rejection.status).json({ error: { code: rejection.code } });
+      return;
+    }
+    next();
+  });
+
+  // Desktop token exchange (`WI-0097A`): the WebView2 host's shared secret resolves to a session
+  // before Firebase bearer auth runs, so a packaged offline install needs no Firebase credentials.
+  // Outside desktop mode the exchange is inert and the web path is byte-identical.
+  const desktopToken = createDesktopTokenMiddleware({
+    desktopMode,
+    expectedToken: context.desktopToken ?? process.env['ONEFPA_DESKTOP_TOKEN'] ?? null,
+  });
+  const bearerAuth = createSessionMiddleware(verifier);
+  const requireAuth: RequestHandler = (req, res, next) => {
+    desktopToken(req, res, (desktopError?: unknown) => {
+      if (desktopError !== undefined && desktopError !== null) {
+        next(desktopError);
+        return;
+      }
+      // A verified desktop session short-circuits the bearer check; otherwise defer to Firebase.
+      if ((req as Request & { session?: VerifiedIdentity }).session !== undefined) {
+        next();
+        return;
+      }
+      bearerAuth(req, res, next);
+    });
+  };
   // The import route is the only endpoint that may receive a large body, so it owns its parser and
   // is registered BEFORE the standard parser; every other route keeps the tight 2 MB limit (§4.4).
   const importBody = express.json({ limit: '6mb' });
@@ -2025,6 +2141,62 @@ export function createSpineApp(context: SpineContext) {
   );
 
   /**
+   * ERP company-code bridge (`#68 erp_company_code_map`, `WI-0080B`, `M5-A01`):
+   * maps SAP S/4HANA & Oracle Fusion external company codes onto tenant-owned entities.
+   */
+  app.get(
+    '/api/companies/:companyId/connectors/erp-company-codes',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const rawProvider = req.query['provider'];
+        let provider: ErpCompanyCodeProvider | undefined;
+        if (typeof rawProvider === 'string' && rawProvider.length > 0) {
+          const parsedProvider = ErpCompanyCodeProviderSchema.safeParse(rawProvider);
+          if (!parsedProvider.success) {
+            throw new AppError('VALIDATION_FAILED', {
+              userMessage: `Unsupported ERP company-code provider filter: ${rawProvider}`,
+              details: { provider: rawProvider },
+            });
+          }
+          provider = parsedProvider.data;
+        }
+        const maps = await listErpCompanyCodeMaps(
+          db,
+          provider === undefined ? { companyId } : { companyId, provider },
+        );
+        res.status(200).json(z.array(ErpCompanyCodeMapSchema).parse(maps));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/connectors/erp-company-codes',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(UpsertErpCompanyCodeMapRequestSchema, req.body);
+        const saved = await db.transaction((tx) =>
+          upsertErpCompanyCodeMap(tx, {
+            companyId,
+            actorId: userId,
+            request: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(201).json(ErpCompanyCodeMapSchema.parse(saved));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  /**
    * M2 Completable First-Company Onboarding Checklist (§11.16, DOC3, WI-0043):
    * Tracks real persisted prerequisites and records an audited owner/editor sign-off.
    */
@@ -3250,6 +3422,54 @@ export function createSpineApp(context: SpineContext) {
     },
   );
 
+  // Local desktop Excel sideloader (`WI-0097B`): the sidecar hands the packaged shell a loopback-only
+  // Office manifest. Read for every company member (it is inert XML, and a viewer may still open a
+  // workbook read-only); the manifest can never point anywhere but `http://127.0.0.1:<port>`.
+  app.get(
+    '/api/companies/:companyId/spreadsheets/excel/desktop-manifest',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const rawOrigin = req.query['origin'];
+        if (typeof rawOrigin !== 'string' || rawOrigin.trim().length === 0) {
+          throw new AppError('VALIDATION_FAILED', {
+            userMessage: 'The loopback origin of the desktop sidecar is required.',
+            details: { issues: ['origin: expected http://127.0.0.1:<port>'] },
+          });
+        }
+        let manifestXml: string;
+        try {
+          manifestXml = buildDesktopLoopbackExcelManifest({
+            loopbackOrigin: rawOrigin,
+            companyId,
+          });
+        } catch (error) {
+          throw new AppError('VALIDATION_FAILED', {
+            userMessage:
+              'The desktop Excel add-in may only be served from the local loopback sidecar.',
+            details: {
+              issues: [error instanceof Error ? error.message : 'SPREADSHEET_LOOPBACK_ORIGIN_INVALID'],
+            },
+          });
+        }
+        res.status(200).json(
+          DesktopExcelManifestResponseSchema.parse({
+            manifestXml,
+            loopbackOrigin: rawOrigin.trim().replace(/\/+$/, ''),
+            instructions: [
+              'Run the OneFP&A desktop installer, or use the bundled sideload script (no administrator rights).',
+              'Open Excel → File → Options → Trust Center → Trusted Add-in Catalogs and point it at the local catalog.',
+              'The manifest only ever references http://127.0.0.1, so the workbook stays on this machine.',
+            ],
+          }),
+        );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
   app.post(
     '/api/companies/:companyId/spreadsheets/:source/push',
     requireAuth,
@@ -4361,7 +4581,13 @@ export function createSpineApp(context: SpineContext) {
 
   app.get('/v1/bi/exports/:dataset', standardJson, async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { companyId } = await requireApiKeyActor(req);
+      const { companyId, scopes } = await requireApiKeyActor(req);
+      if (!scopes.includes('read:bi-exports')) {
+        throw new AppError('TENANT_FORBIDDEN', {
+          userMessage: 'This API key is not authorized for BI exports (requires the read:bi-exports scope).',
+          details: { requiredScope: 'read:bi-exports' },
+        });
+      }
       const dataset = String(req.params['dataset'] ?? '');
       const parsedDataset = BiDatasetNameSchema.safeParse(dataset);
       if (!parsedDataset.success) {
@@ -4389,11 +4615,91 @@ export function createSpineApp(context: SpineContext) {
   app.use('/v1/bi', (req: Request, _res: Response, next: NextFunction) => {
     const method = req.method.toUpperCase();
     if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
-      next(new AppError('TENANT_FORBIDDEN', { userMessage: 'BI export endpoints are read-only; mutations are prohibited' }));
+      next(
+        new AppError('BI_READONLY_VIOLATION', {
+          userMessage: 'BI export endpoints are read-only; mutations are prohibited.',
+          details: { method },
+        }),
+      );
       return;
     }
     next();
   });
+
+  // M&A Purchase Accounting & Fundraising Routes (WI-0089B)
+  app.get(
+    '/api/companies/:companyId/ma/transactions',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const transactions = await listMaTransactions(db, companyId);
+        res.status(200).json(z.array(MaTransactionRecordSchema).parse(transactions));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/ma/transactions',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(CreateMaTransactionRequestSchema, req.body);
+        const created = await db.transaction((tx) =>
+          createMaTransaction(tx, {
+            companyId,
+            actorId: userId,
+            request: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(201).json(MaTransactionCreateResponseSchema.parse(created));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/ma/rounds',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const rounds = await listEquityRounds(db, companyId);
+        res.status(200).json(z.array(EquityRoundRecordSchema).parse(rounds));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/ma/rounds',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(CreateEquityRoundRequestSchema, req.body);
+        const created = await db.transaction((tx) =>
+          createEquityRound(tx, {
+            companyId,
+            actorId: userId,
+            request: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(201).json(EquityRoundCreateResponseSchema.parse(created));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   app.get('/api/companies/:companyId/bi/manifests', requireAuth, standardJson, async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -4404,6 +4710,27 @@ export function createSpineApp(context: SpineContext) {
       next(error);
     }
   });
+
+  /**
+   * Omni-channel approval guard (`WI-0083`, `M5-A03`): an interactive Slack/Teams decision is only
+   * honored for a tenant member holding the `owner` or `reviewer` role. Membership alone is not
+   * enough — plain `viewer`/`editor` members must never approve their own organisation's tasks.
+   */
+  async function requireChannelApprover(companyId: string, actorId: string): Promise<'owner' | 'reviewer'> {
+    if (!(await isActorMember(db, companyId, actorId))) {
+      throw new AppError('TENANT_FORBIDDEN', {
+        userMessage: 'The acting user is not a member of this company.',
+      });
+    }
+    const role = await getMemberRole(db, companyId, actorId);
+    if (role !== 'owner' && role !== 'reviewer') {
+      throw new AppError('TENANT_FORBIDDEN', {
+        userMessage: 'Only workspace owners or reviewers may act on approval requests.',
+        details: { role },
+      });
+    }
+    return role;
+  }
 
   app.post(
     '/api/integrations/slack/actions',
@@ -4432,10 +4759,7 @@ export function createSpineApp(context: SpineContext) {
         }
 
         const action = parseOmniApprovalAction(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
-        const isMember = await isActorMember(db, action.companyId, action.actorId);
-        if (!isMember) {
-          throw new AppError('TENANT_FORBIDDEN');
-        }
+        const actorRole = await requireChannelApprover(action.companyId, action.actorId);
 
         const task = await db.transaction((tx) =>
           transitionApprovalTaskRecord(tx, {
@@ -4452,6 +4776,7 @@ export function createSpineApp(context: SpineContext) {
 
         res.status(200).json({
           success: true,
+          actorRole,
           status: task.status,
           notification: buildOmniNotificationPayload({
             channel: '#finance-approvals',
@@ -4492,10 +4817,7 @@ export function createSpineApp(context: SpineContext) {
         }
 
         const action = parseOmniApprovalAction(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
-        const isMember = await isActorMember(db, action.companyId, action.actorId);
-        if (!isMember) {
-          throw new AppError('TENANT_FORBIDDEN');
-        }
+        const actorRole = await requireChannelApprover(action.companyId, action.actorId);
 
         const task = await db.transaction((tx) =>
           transitionApprovalTaskRecord(tx, {
@@ -4512,6 +4834,7 @@ export function createSpineApp(context: SpineContext) {
 
         res.status(200).json({
           success: true,
+          actorRole,
           status: task.status,
           notification: buildOmniNotificationPayload({
             channel: 'Teams Finance Channel',
@@ -4550,9 +4873,14 @@ export function createSpineApp(context: SpineContext) {
     '/api/companies/:companyId/residency',
     requireAuth,
     standardJson,
-    async (_req: Request, _res: Response, next: NextFunction) => {
+    async (req: Request, _res: Response, next: NextFunction) => {
       try {
-        throw new AppError('REGION_IMMUTABLE', { userMessage: 'Company data residency region cannot be changed post-creation.' });
+        // Authentication (401) and tenant membership (403) are resolved BEFORE the immutability
+        // verdict, so an unauthenticated or foreign-tenant caller can never probe the region (M5-A04).
+        await requireCompanyActor(req);
+        throw new AppError('REGION_IMMUTABLE', {
+          userMessage: 'Company data residency region cannot be changed post-creation.',
+        });
       } catch (error) {
         next(error);
       }
@@ -4711,12 +5039,9 @@ export function createSpineApp(context: SpineContext) {
         }
 
         const body = parseBody(CreateListingRequestSchema, req.body);
-        const manifestSha256 = computeManifestDigest({
-          slug: body.slug,
-          version: body.version,
-          publisherKey: body.publisherKey,
-          requestedScopes: body.requestedScopes,
-        });
+        // `manifestSha256` is caller-supplied and re-derived inside `verifyListingManifest`, so a
+        // tampered manifest digest is a reachable 422 instead of an always-passing no-op (M5-A06).
+        const manifestSha256 = body.manifestSha256;
 
         const verify = verifyListingManifest({
           slug: body.slug,
@@ -4855,6 +5180,579 @@ export function createSpineApp(context: SpineContext) {
         });
 
         res.status(200).json({ install });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Plugin Runtime Routes (WI-0090B, 0034)
+  app.get(
+    '/api/companies/:companyId/plugins/runs',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const runs = await listPluginRuns(db, companyId);
+        res.status(200).json(z.array(PluginRunRecordSchema).parse(runs));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/plugins/:listingId/evaluate',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const rawId = req.params['listingId'];
+        const listingId = Array.isArray(rawId) ? rawId[0] : rawId;
+        if (!listingId) {
+          throw new AppError('VALIDATION_FAILED', { userMessage: 'Listing ID is required.' });
+        }
+        const body = parseBody(EvaluatePluginRequestSchema, req.body);
+        const outcome = await db.transaction((tx) =>
+          evaluatePluginListing(tx, {
+            companyId,
+            actorId: userId,
+            listingId,
+            request: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(201).json({
+          run: PluginRunRecordSchema.parse(outcome.run),
+          evaluation: outcome.evaluation,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // AI Copilot Routes (WI-0091B, 0035) — propose is inert, apply is explicit.
+  app.get(
+    '/api/companies/:companyId/ai/copilot/sessions',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const sessions = await listCopilotSessions(db, companyId);
+        res.status(200).json(z.array(CopilotSessionRecordSchema).parse(sessions));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/ai/copilot/propose',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(CopilotStressProposalRequestSchema, req.body);
+        const outcome = await db.transaction((tx) =>
+          proposeCopilotStress(tx, {
+            companyId,
+            actorId: userId,
+            request: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(201).json(CopilotProposeResponseSchema.parse(outcome));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/ai/copilot/:sessionId/apply',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const rawId = req.params['sessionId'];
+        const sessionId = Array.isArray(rawId) ? rawId[0] : rawId;
+        if (!sessionId) {
+          throw new AppError('VALIDATION_FAILED', { userMessage: 'Session ID is required.' });
+        }
+        const session = await db.transaction((tx) =>
+          applyCopilotSession(tx, {
+            companyId,
+            actorId: userId,
+            sessionId,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(200).json(CopilotSessionRecordSchema.parse(session));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Ecosystem Publisher & Payout Routes (WI-0092A, 0036)
+  app.get(
+    '/api/companies/:companyId/marketplace/publishers',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const publishers = await listPublishers(db, companyId);
+        res.status(200).json(z.array(PublisherAccountSchema).parse(publishers));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/marketplace/publishers',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(CreatePublisherRequestSchema, req.body);
+        const publisher = await db.transaction((tx) =>
+          createPublisher(tx, {
+            companyId,
+            actorId: userId,
+            request: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(201).json(PublisherAccountSchema.parse(publisher));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/marketplace/publishers/:publisherId/revoke',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const rawId = req.params['publisherId'];
+        const publisherId = Array.isArray(rawId) ? rawId[0] : rawId;
+        if (!publisherId) {
+          throw new AppError('VALIDATION_FAILED', { userMessage: 'Publisher ID is required.' });
+        }
+        const outcome = await db.transaction((tx) =>
+          revokePublisher(tx, {
+            companyId,
+            actorId: userId,
+            publisherId,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(200).json({
+          publisher: PublisherAccountSchema.parse(outcome.publisher),
+          revokedInstalls: outcome.revokedInstalls,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/marketplace/payouts',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const payouts = await listMarketplacePayouts(db, companyId);
+        res.status(200).json(z.array(MarketplacePayoutSchema).parse(payouts));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/marketplace/payouts',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(CreateMarketplacePayoutRequestSchema, req.body);
+        const created = await db.transaction((tx) =>
+          createMarketplacePayout(tx, {
+            companyId,
+            actorId: userId,
+            request: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(201).json(MarketplacePayoutCreateResponseSchema.parse(created));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Licensed Partner Benchmark Routes (WI-0093A, 0037)
+  app.get(
+    '/api/companies/:companyId/benchmarks/partner-feeds',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const feeds = await listPartnerBenchmarkFeeds(db, companyId);
+        res.status(200).json(z.array(PartnerBenchmarkFeedRecordSchema).parse(feeds));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/benchmarks/partner-feeds',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const body = parseBody(IngestPartnerBenchmarkFeedRequestSchema, req.body);
+        const feed = await db.transaction((tx) =>
+          ingestPartnerBenchmarkFeed(tx, {
+            companyId,
+            actorId: userId,
+            request: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(201).json(PartnerBenchmarkFeedRecordSchema.parse(feed));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Desktop local backup & restore (WI-0095A, DESK1/SEC4). Metadata + audit tip only — never secrets.
+  app.post(
+    '/api/companies/:companyId/desktop/backup',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const ownerRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        if (ownerRes.rows[0]?.role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', {
+            userMessage: 'Only company owners may export a local desktop backup.',
+          });
+        }
+        const companyRes = await db.query<{ name: string; base_currency: string }>(
+          `SELECT name, base_currency FROM company WHERE id = $1`,
+          [companyId],
+        );
+        const company = companyRes.rows[0];
+        if (company === undefined) {
+          throw new AppError('NOT_FOUND', { userMessage: 'That company workspace does not exist.' });
+        }
+        const tipRes = await db.query<{ entry_hash: string; count: string }>(
+          `SELECT entry_hash, COUNT(*)::text AS count FROM audit_log
+            WHERE company_id = $1 GROUP BY entry_hash, occurred_at
+            ORDER BY occurred_at DESC LIMIT 1`,
+          [companyId],
+        );
+        const auditTipHash = tipRes.rows[0]?.entry_hash ?? null;
+        const auditEntryCount = Number(tipRes.rows[0]?.count ?? '0');
+        const exportedAt = new Date().toISOString();
+        const snapshotSha256 = sha256Hex(
+          JSON.stringify({
+            formatVersion: 'onefpa.desktop.backup.v1',
+            companyId,
+            companyName: company.name,
+            baseCurrency: company.base_currency,
+            exportedAt,
+            auditTipHash,
+            auditEntryCount,
+          }),
+        );
+        const envelope = {
+          formatVersion: 'onefpa.desktop.backup.v1' as const,
+          companyId,
+          companyName: company.name,
+          baseCurrency: company.base_currency,
+          exportedAt,
+          auditTipHash,
+          auditEntryCount,
+          snapshotSha256,
+        };
+        await db.transaction((tx) =>
+          appendAuditLog(tx, {
+            companyId,
+            actorId: userId,
+            action: 'desktop.backup_exported',
+            targetTable: 'company',
+            targetId: companyId,
+            oldPayload: null,
+            newPayload: { snapshotSha256, auditEntryCount },
+            occurredAt: exportedAt,
+          }),
+        );
+        res.status(200).json(
+          DesktopBackupResponseSchema.parse({
+            envelope,
+            fileSuggestedName: `onefpa-${companyId}-${exportedAt.slice(0, 10)}.backup.json`,
+          }),
+        );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/desktop/restore',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const ownerRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        if (ownerRes.rows[0]?.role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', {
+            userMessage: 'Only company owners may restore a local desktop backup.',
+          });
+        }
+        const body = parseBody(DesktopRestoreRequestSchema, req.body);
+        const envelope = body.envelope;
+        if (envelope.companyId !== companyId) {
+          throw new AppError('VALIDATION_FAILED', {
+            userMessage: 'The backup envelope belongs to a different workspace.',
+            details: { code: 'SNAPSHOT_COMPANY_MISMATCH' },
+          });
+        }
+        const recomputed = sha256Hex(
+          JSON.stringify({
+            formatVersion: envelope.formatVersion,
+            companyId: envelope.companyId,
+            companyName: envelope.companyName,
+            baseCurrency: envelope.baseCurrency,
+            exportedAt: envelope.exportedAt,
+            auditTipHash: envelope.auditTipHash,
+            auditEntryCount: envelope.auditEntryCount,
+          }),
+        );
+        if (recomputed !== envelope.snapshotSha256) {
+          throw new AppError('VALIDATION_FAILED', {
+            userMessage: 'The backup checksum does not match its contents.',
+            details: { code: 'SNAPSHOT_CHECKSUM_MISMATCH' },
+          });
+        }
+        const occurredAt = new Date().toISOString();
+        await db.transaction((tx) =>
+          appendAuditLog(tx, {
+            companyId,
+            actorId: userId,
+            action: 'desktop.backup_restored',
+            targetTable: 'company',
+            targetId: companyId,
+            oldPayload: null,
+            newPayload: { snapshotSha256: envelope.snapshotSha256, auditTipHash: envelope.auditTipHash },
+            occurredAt,
+          }),
+        );
+        res.status(200).json(
+          DesktopRestoreResponseSchema.parse({
+            restored: true,
+            companyId,
+            auditTipHash: envelope.auditTipHash,
+            snapshotSha256: envelope.snapshotSha256,
+          }),
+        );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Optional local↔cloud desktop sync (`WI-0098A`, `0038 desktop_sync_checkpoint`, `DESK1`, `D7`).
+  const syncStatus = async (
+    companyId: string,
+    params: { readonly localSnapshotSha256?: string; readonly remoteSnapshotSha256?: string },
+  ): Promise<ReturnType<typeof DesktopSyncStatusResponseSchema.parse>> => {
+    const previous = await getLatestCheckpoint(db, companyId);
+    const audit = await verifyCompanyAuditLog(db, companyId);
+    const localHash = params.localSnapshotSha256 ?? previous?.localSnapshotSha256 ?? '';
+    const remoteHash = params.remoteSnapshotSha256 ?? previous?.remoteSnapshotSha256 ?? '';
+    // A workspace with no checkpoint yet has nothing to compare: it is simply "in sync" with itself
+    // (`firstSync: true` tells the UI there is no remote agreement recorded). Once a checkpoint and
+    // hashes exist, the evaluation is the real three-way comparison from `/core`.
+    const evaluation =
+      localHash.length === 0 && remoteHash.length === 0
+        ? ({ state: 'in_sync', action: 'noop' } as const)
+        : evaluateSyncCheckpoint({
+            baseHash: previous?.remoteSnapshotSha256 ?? localHash,
+            localHash,
+            remoteHash,
+            auditChainValid: audit.valid,
+          });
+    return DesktopSyncStatusResponseSchema.parse({
+      companyId,
+      firstSync: previous === null,
+      checkpoint: previous,
+      evaluation: { state: evaluation.state, action: evaluation.action },
+      conflictNotice:
+        evaluation.state === 'conflict'
+          ? 'Local and remote snapshots diverged. Both sides are intact; choose which one to keep before syncing.'
+          : evaluation.state === 'blocked'
+            ? 'The audit chain does not verify. Sync is blocked until the chain is repaired.'
+            : null,
+    });
+  };
+
+  const requireSyncEditor = async (
+    companyId: string,
+    userId: string,
+  ): Promise<void> => {
+    const roleRes = await db.query<{ role: string }>(
+      `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+      [companyId, userId],
+    );
+    const role = roleRes.rows[0]?.role;
+    if (role !== 'owner' && role !== 'editor') {
+      throw new AppError('TENANT_FORBIDDEN', {
+        userMessage: 'Only owners and editors may run a desktop sync.',
+      });
+    }
+  };
+
+  app.get(
+    '/api/companies/:companyId/desktop/sync/status',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const readHash = (key: string): string | undefined => {
+          const raw = req.query[key];
+          return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : undefined;
+        };
+        const localHash = readHash('localSnapshotSha256');
+        const remoteHash = readHash('remoteSnapshotSha256');
+        res.status(200).json(
+          await syncStatus(companyId, {
+            ...(localHash === undefined ? {} : { localSnapshotSha256: localHash }),
+            ...(remoteHash === undefined ? {} : { remoteSnapshotSha256: remoteHash }),
+          }),
+        );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/desktop/sync/push',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await requireSyncEditor(companyId, userId);
+        const body = parseBody(DesktopSyncPushRequestSchema, req.body);
+        const previous = await getLatestCheckpoint(db, companyId, body.remoteLabel);
+        const audit = await verifyCompanyAuditLog(db, companyId);
+        const plan = planSync({
+          previous,
+          localSnapshotSha256: body.localSnapshotSha256,
+          remoteSnapshotSha256: body.remoteSnapshotSha256,
+          auditChainValid: audit.valid,
+          direction: 'push',
+        });
+
+        // A push that finds nothing to send records the agreement and writes an audit entry.
+        const occurredAt = new Date().toISOString();
+        const checkpoint = await db.transaction((tx) =>
+          recordSyncCheckpoint(tx, {
+            companyId,
+            actorId: userId,
+            remoteLabel: body.remoteLabel,
+            direction: 'push',
+            localSnapshotSha256: body.localSnapshotSha256,
+            remoteSnapshotSha256: body.remoteSnapshotSha256,
+            status: plan.state === 'local_ahead' ? 'in_sync' : plan.state,
+            conflictPolicy: plan.conflictPolicy,
+            lastAuditHash: `audit-checked:${String(audit.checkedCount)}`,
+            occurredAt,
+            auditAction: 'desktop.sync_pushed',
+          }),
+        );
+        res.status(201).json(
+          DesktopSyncMutationResponseSchema.parse({
+            checkpoint,
+            state: checkpoint.status,
+            action: plan.action,
+            replayed: false,
+          }),
+        );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/desktop/sync/pull',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await requireSyncEditor(companyId, userId);
+        const body = parseBody(DesktopSyncPullRequestSchema, req.body);
+        const previous = await getLatestCheckpoint(db, companyId, body.remoteLabel);
+        const audit = await verifyCompanyAuditLog(db, companyId);
+        const plan = planSync({
+          previous,
+          localSnapshotSha256: body.localSnapshotSha256,
+          remoteSnapshotSha256: body.remoteSnapshotSha256,
+          auditChainValid: audit.valid,
+          direction: 'pull',
+          ...(body.resolution === undefined ? {} : { resolution: body.resolution }),
+        });
+        const occurredAt = new Date().toISOString();
+        const checkpoint = await db.transaction((tx) =>
+          recordSyncCheckpoint(tx, {
+            companyId,
+            actorId: userId,
+            remoteLabel: body.remoteLabel,
+            direction: 'pull',
+            localSnapshotSha256: body.remoteSnapshotSha256,
+            remoteSnapshotSha256: body.remoteSnapshotSha256,
+            status: plan.state === 'conflict' ? 'in_sync' : plan.state,
+            conflictPolicy: plan.conflictPolicy,
+            lastAuditHash: `audit-checked:${String(audit.checkedCount)}`,
+            occurredAt,
+            auditAction: 'desktop.sync_pulled',
+          }),
+        );
+        res.status(201).json(
+          DesktopSyncMutationResponseSchema.parse({
+            checkpoint,
+            state: checkpoint.status,
+            action: plan.action,
+            replayed: false,
+          }),
+        );
       } catch (error) {
         next(error);
       }

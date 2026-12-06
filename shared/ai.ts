@@ -113,3 +113,62 @@ export const NarrativeTransitionRequestSchema = z.object({
   editedText: z.string().min(1).optional(),
 });
 export type NarrativeTransitionRequest = z.infer<typeof NarrativeTransitionRequestSchema>;
+
+/**
+ * AI copilot contracts (`WI-0091A`/`WI-0091B`, `AI_EXT1`–`AI_EXT3`).
+ *
+ * The server owns all arithmetic: a client only names a statement line, a period and a stress
+ * percentage, and the response carries the engine's own canonical decimal strings plus its bounded,
+ * fully cited trace. Proposing never mutates `gl_line` / `plan_line`.
+ */
+export const CopilotStressProposalRequestSchema = z.object({
+  statementLineKey: z.string().min(1).max(128),
+  periodCode: z.string().min(1).max(16),
+  baseAmount: z.string().regex(/^-?\d+(?:\.\d+)?$/, 'baseAmount must be a canonical decimal string'),
+  stressPct: z.string().regex(/^-?\d+(?:\.\d+)?$/, 'stressPct must be a canonical decimal string'),
+  requestedSteps: z.number().int().min(1).max(5).default(3),
+});
+export type CopilotStressProposalRequest = z.infer<typeof CopilotStressProposalRequestSchema>;
+
+export const CopilotTraceStepSchema = z.object({
+  index: z.number().int().min(1),
+  kind: z.enum(['inspect_actuals', 'compute_driver_delta', 'propose_scenario_diff']),
+  narrative: z.string().min(1),
+  citation: z.string().min(1),
+});
+export type CopilotTraceStepDto = z.infer<typeof CopilotTraceStepSchema>;
+
+export const CopilotProposalSchema = z.object({
+  statementLineKey: z.string(),
+  periodCode: z.string(),
+  baseAmount: z.string(),
+  stressPct: z.string(),
+  deltaAmount: z.string(),
+  proposedAmount: z.string(),
+  steps: z.array(CopilotTraceStepSchema),
+  stepCount: z.number().int().min(1).max(5),
+  requiredCitation: z.string(),
+  allNumeralsCited: z.literal(true),
+  mutatesDatabaseOnPropose: z.literal(false),
+  disclosure: z.string(),
+});
+export type CopilotProposalDto = z.infer<typeof CopilotProposalSchema>;
+
+export const CopilotSessionRecordSchema = z.object({
+  id: z.string().uuid(),
+  companyId: z.string().uuid(),
+  promptSummary: z.string(),
+  stepCount: z.number().int().min(1).max(5),
+  proposal: CopilotProposalSchema,
+  status: z.enum(['proposed', 'applied', 'dismissed']),
+  appliedBy: z.string().uuid().nullable(),
+  appliedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type CopilotSessionRecord = z.infer<typeof CopilotSessionRecordSchema>;
+
+export const CopilotProposeResponseSchema = z.object({
+  session: CopilotSessionRecordSchema,
+  proposal: CopilotProposalSchema,
+});
+export type CopilotProposeResponse = z.infer<typeof CopilotProposeResponseSchema>;

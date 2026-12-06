@@ -37,6 +37,24 @@ export const BoardPackRowSchema = z.object({
 });
 export type BoardPackRow = z.infer<typeof BoardPackRowSchema>;
 
+/**
+ * Native live-formula sheet rows (`WI-0096A`, `DESK2`, `E10`).
+ *
+ * A formula row is optional on the pack: when present, the `.xlsx` renderer writes a real Excel
+ * formula cell whose cached result is the engine-issued decimal string, so the workbook recalculates
+ * live without ever re-deriving a monetary value in a float.
+ */
+export const BoardPackFormulaRowSchema = z.object({
+  label: z.string().min(1),
+  plan: z.string(),
+  actual: z.string(),
+  formula: z.string().min(1),
+  cached: z.string(),
+  varianceFormula: z.string().min(1),
+  varianceCached: z.string(),
+});
+export type BoardPackFormulaRow = z.infer<typeof BoardPackFormulaRowSchema>;
+
 export const BoardPackExportFormatSchema = z.enum(['xlsx', 'pdf', 'pptx']);
 export type BoardPackExportFormat = z.infer<typeof BoardPackExportFormatSchema>;
 
@@ -56,5 +74,9 @@ export const BoardPackReportSchema = z.object({
   disclosure: z.string(),
   /** Kept as a separate canonical read model so the pack carries the full BvA basis. */
   bva: BvaReportSchema,
+  /** Optional native-formula rows for the desktop Excel surface (`WI-0096A`). */
+  formulaSheet: z
+    .object({ rows: z.array(BoardPackFormulaRowSchema) })
+    .optional(),
 });
 export type BoardPackReport = z.infer<typeof BoardPackReportSchema>;

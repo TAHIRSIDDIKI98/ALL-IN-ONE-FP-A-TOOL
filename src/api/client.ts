@@ -74,10 +74,39 @@ import {
   type CreateDsrRequest,
 } from '../../shared/privacy.js';
 import type { SubscriptionState, UpsertSubscriptionRequest } from '../../shared/billing.js';
+import type { ErpCompanyCodeMap, ErpCompanyCodeProvider, UpsertErpCompanyCodeMapRequest } from '../../shared/integrations.js';
+import type { EvaluatePluginRequest, PluginRunRecord } from '../../shared/plugins.js';
+import type {
+  CopilotProposeResponse,
+  CopilotSessionRecord,
+  CopilotStressProposalRequest,
+} from '../../shared/ai.js';
+import type { PluginEvaluationResult } from '../../core/plugins/sandbox.js';
+import type {
+  AcquisitionProFormaResult,
+  CreateEquityRoundRequest,
+  CreateMaTransactionRequest,
+  EquityRoundDilutionResult,
+  EquityRoundRecord,
+  MaTransactionRecord,
+} from '../../shared/ma.js';
 import type { ResidencyPolicyEvent, CheckResidencyEgressRequest } from '../../shared/residency.js';
 import type { RegionEgressResult } from '../../core/compliance/residency.js';
 import type { BenchmarkCohortRequest, BenchmarkCohortResult, BenchmarkSeriesRecord } from '../../shared/benchmarks.js';
-import type { CreateListingRequest, InstallListingRequest, MarketplaceListingRecord, MarketplaceInstallRecord } from '../../shared/marketplace.js';
+import type {
+  IngestPartnerBenchmarkFeedRequest,
+  PartnerBenchmarkFeedRecord,
+} from '../../shared/benchmarks.js';
+import type {
+  CreateListingRequest,
+  CreateMarketplacePayoutRequest,
+  CreatePublisherRequest,
+  InstallListingRequest,
+  MarketplaceInstallRecord,
+  MarketplaceListingRecord,
+  MarketplacePayoutRecord,
+  PublisherAccountRecord,
+} from '../../shared/marketplace.js';
 import {
   ApiKeyRecordSchema,
   CreateApiKeyResponseSchema,
@@ -287,15 +316,27 @@ import type {
   StatementLineLineageGraph,
 } from '../../shared/lineage.js';
 import {
+  DesktopExcelManifestResponseSchema,
   SpreadsheetPullResponseSchema,
   SpreadsheetPushResponseSchema,
   type SpreadsheetCellEdit,
   type SpreadsheetCellRow,
+  type DesktopExcelManifestResponse,
   type SpreadsheetPullResponse,
   type SpreadsheetPushRequest,
   type SpreadsheetPushResponse,
   type SpreadsheetSource,
 } from '../../shared/spreadsheets.js';
+import {
+  DesktopSyncMutationResponseSchema,
+  DesktopSyncPullRequestSchema as DesktopSyncPullBodySchema,
+  DesktopSyncPushRequestSchema as DesktopSyncPushBodySchema,
+  DesktopSyncStatusResponseSchema,
+  type DesktopSyncMutationResponse,
+  type DesktopSyncPullRequest,
+  type DesktopSyncPushRequest,
+  type DesktopSyncStatusResponse,
+} from '../../shared/desktopSync.js';
 import {
   PersistedSimulationRunSchema,
   SimulationListResponseSchema,
@@ -345,6 +386,7 @@ export type {
   StatementLineLineageGraph,
   SpreadsheetCellEdit,
   SpreadsheetCellRow,
+  DesktopExcelManifestResponse,
   SpreadsheetPullResponse,
   SpreadsheetPushRequest,
   SpreadsheetPushResponse,
@@ -508,6 +550,15 @@ export interface ApiClientOptions {
   readonly getToken: () => string | null;
   readonly fetchImpl?: typeof fetch;
   readonly baseUrl?: string;
+}
+
+/** Server-computed payout split; every field is a canonical decimal string (`E11`). */
+export interface PayoutSplitDto {
+  readonly grossAmount: string;
+  readonly publisherAmount: string;
+  readonly platformAmount: string;
+  readonly sumCheck: string;
+  readonly payoutStatus: 'eligible' | 'deferred_below_threshold';
 }
 
 export interface ApiClient {
@@ -731,6 +782,52 @@ export interface ApiClient {
     request: CreateConnectorRequest,
   ): Promise<ConnectorConfigSummary>;
   listConnectorRuns(companyId: string, connectorId: string): Promise<ConnectorRunsResponse>;
+  listPartnerBenchmarkFeeds(companyId: string): Promise<readonly PartnerBenchmarkFeedRecord[]>;
+  ingestPartnerBenchmarkFeed(
+    companyId: string,
+    request: IngestPartnerBenchmarkFeedRequest,
+  ): Promise<PartnerBenchmarkFeedRecord>;
+  listPublishers(companyId: string): Promise<readonly PublisherAccountRecord[]>;
+  createPublisher(companyId: string, request: CreatePublisherRequest): Promise<PublisherAccountRecord>;
+  revokePublisher(
+    companyId: string,
+    publisherId: string,
+  ): Promise<{ readonly publisher: PublisherAccountRecord; readonly revokedInstalls: number }>;
+  listMarketplacePayouts(companyId: string): Promise<readonly MarketplacePayoutRecord[]>;
+  createMarketplacePayout(
+    companyId: string,
+    request: CreateMarketplacePayoutRequest,
+  ): Promise<{ readonly record: MarketplacePayoutRecord; readonly split: PayoutSplitDto }>;
+  listCopilotSessions(companyId: string): Promise<readonly CopilotSessionRecord[]>;
+  proposeCopilotStress(
+    companyId: string,
+    request: CopilotStressProposalRequest,
+  ): Promise<CopilotProposeResponse>;
+  applyCopilotSession(companyId: string, sessionId: string): Promise<CopilotSessionRecord>;
+  listPluginRuns(companyId: string): Promise<readonly PluginRunRecord[]>;
+  evaluatePlugin(
+    companyId: string,
+    listingId: string,
+    request: EvaluatePluginRequest,
+  ): Promise<{ readonly run: PluginRunRecord; readonly evaluation: PluginEvaluationResult }>;
+  listMaTransactions(companyId: string): Promise<readonly MaTransactionRecord[]>;
+  createMaTransaction(
+    companyId: string,
+    request: CreateMaTransactionRequest,
+  ): Promise<{ readonly record: MaTransactionRecord; readonly result: AcquisitionProFormaResult }>;
+  listEquityRounds(companyId: string): Promise<readonly EquityRoundRecord[]>;
+  createEquityRound(
+    companyId: string,
+    request: CreateEquityRoundRequest,
+  ): Promise<{ readonly record: EquityRoundRecord; readonly result: EquityRoundDilutionResult }>;
+  listErpCompanyCodeMaps(
+    companyId: string,
+    provider?: ErpCompanyCodeProvider,
+  ): Promise<readonly ErpCompanyCodeMap[]>;
+  upsertErpCompanyCodeMap(
+    companyId: string,
+    request: UpsertErpCompanyCodeMapRequest,
+  ): Promise<ErpCompanyCodeMap>;
   syncConnector(
     companyId: string,
     connectorId: string,
@@ -911,6 +1008,22 @@ export interface ApiClient {
     request: SpreadsheetPushRequest,
     idempotencyKey?: string,
   ): Promise<SpreadsheetPushResponse>;
+  getDesktopExcelManifest(
+    companyId: string,
+    loopbackOrigin: string,
+  ): Promise<DesktopExcelManifestResponse>;
+  getDesktopSyncStatus(
+    companyId: string,
+    query?: { readonly localSnapshotSha256?: string; readonly remoteSnapshotSha256?: string },
+  ): Promise<DesktopSyncStatusResponse>;
+  pushDesktopSync(
+    companyId: string,
+    request: DesktopSyncPushRequest,
+  ): Promise<DesktopSyncMutationResponse>;
+  pullDesktopSync(
+    companyId: string,
+    request: DesktopSyncPullRequest,
+  ): Promise<DesktopSyncMutationResponse>;
   runMonteCarloSimulation(
     companyId: string,
     idempotencyKey: string,
@@ -1468,6 +1581,97 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         `/api/companies/${encodeURIComponent(companyId)}/connectors/${encodeURIComponent(connectorId)}/sync`,
         body,
       ),
+    listPartnerBenchmarkFeeds: (companyId) =>
+      request<readonly PartnerBenchmarkFeedRecord[]>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/benchmarks/partner-feeds`,
+      ),
+    ingestPartnerBenchmarkFeed: (companyId, body) =>
+      request<PartnerBenchmarkFeedRecord>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/benchmarks/partner-feeds`,
+        body,
+      ),
+    listPublishers: (companyId) =>
+      request<readonly PublisherAccountRecord[]>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/marketplace/publishers`,
+      ),
+    createPublisher: (companyId, body) =>
+      request<PublisherAccountRecord>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/marketplace/publishers`,
+        body,
+      ),
+    revokePublisher: (companyId, publisherId) =>
+      request<{ readonly publisher: PublisherAccountRecord; readonly revokedInstalls: number }>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/marketplace/publishers/${encodeURIComponent(publisherId)}/revoke`,
+      ),
+    listMarketplacePayouts: (companyId) =>
+      request<readonly MarketplacePayoutRecord[]>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/marketplace/payouts`,
+      ),
+    createMarketplacePayout: (companyId, body) =>
+      request<{ readonly record: MarketplacePayoutRecord; readonly split: PayoutSplitDto }>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/marketplace/payouts`,
+        body,
+      ),
+    listCopilotSessions: (companyId) =>
+      request<readonly CopilotSessionRecord[]>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/ai/copilot/sessions`,
+      ),
+    proposeCopilotStress: (companyId, body) =>
+      request<CopilotProposeResponse>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/ai/copilot/propose`,
+        body,
+      ),
+    applyCopilotSession: (companyId, sessionId) =>
+      request<CopilotSessionRecord>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/ai/copilot/${encodeURIComponent(sessionId)}/apply`,
+      ),
+    listPluginRuns: (companyId) =>
+      request<readonly PluginRunRecord[]>('GET', `/api/companies/${encodeURIComponent(companyId)}/plugins/runs`),
+    evaluatePlugin: (companyId, listingId, body) =>
+      request<{ readonly run: PluginRunRecord; readonly evaluation: PluginEvaluationResult }>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/plugins/${encodeURIComponent(listingId)}/evaluate`,
+        body,
+      ),
+    listMaTransactions: (companyId) =>
+      request<readonly MaTransactionRecord[]>('GET', `/api/companies/${encodeURIComponent(companyId)}/ma/transactions`),
+    createMaTransaction: (companyId, body) =>
+      request<{ readonly record: MaTransactionRecord; readonly result: AcquisitionProFormaResult }>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/ma/transactions`,
+        body,
+      ),
+    listEquityRounds: (companyId) =>
+      request<readonly EquityRoundRecord[]>('GET', `/api/companies/${encodeURIComponent(companyId)}/ma/rounds`),
+    createEquityRound: (companyId, body) =>
+      request<{ readonly record: EquityRoundRecord; readonly result: EquityRoundDilutionResult }>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/ma/rounds`,
+        body,
+      ),
+    listErpCompanyCodeMaps: (companyId, provider) =>
+      request<readonly ErpCompanyCodeMap[]>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/connectors/erp-company-codes${
+          provider === undefined ? '' : `?provider=${encodeURIComponent(provider)}`
+        }`,
+      ),
+    upsertErpCompanyCodeMap: (companyId, body) =>
+      request<ErpCompanyCodeMap>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/connectors/erp-company-codes`,
+        body,
+      ),
     validateOnboarding: (companyId, body) =>
       request<OnboardingValidationReport>(
         'POST',
@@ -1893,6 +2097,55 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
           body,
           true,
           headers,
+        ),
+      );
+    },
+    getDesktopExcelManifest: async (companyId, loopbackOrigin) => {
+      // Local desktop sideloader (`WI-0097B`): the server refuses anything but a loopback origin.
+      const suffix = `?origin=${encodeURIComponent(loopbackOrigin)}`;
+      return DesktopExcelManifestResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/excel/desktop-manifest${suffix}`,
+        ),
+      );
+    },
+    getDesktopSyncStatus: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query?.localSnapshotSha256 !== undefined && query.localSnapshotSha256.length > 0) {
+        params.set('localSnapshotSha256', query.localSnapshotSha256);
+      }
+      if (query?.remoteSnapshotSha256 !== undefined && query.remoteSnapshotSha256.length > 0) {
+        params.set('remoteSnapshotSha256', query.remoteSnapshotSha256);
+      }
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return DesktopSyncStatusResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/desktop/sync/status${suffix}`,
+        ),
+      );
+    },
+    pushDesktopSync: async (companyId, body) => {
+      // Validated on both sides: the client cannot send a field the server would drop.
+      const payload = DesktopSyncPushBodySchema.parse(body);
+      return DesktopSyncMutationResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/desktop/sync/push`,
+          payload,
+          true,
+        ),
+      );
+    },
+    pullDesktopSync: async (companyId, body) => {
+      const payload = DesktopSyncPullBodySchema.parse(body);
+      return DesktopSyncMutationResponseSchema.parse(
+        await request<unknown>(
+          'POST',
+          `/api/companies/${encodeURIComponent(companyId)}/desktop/sync/pull`,
+          payload,
+          true,
         ),
       );
     },
