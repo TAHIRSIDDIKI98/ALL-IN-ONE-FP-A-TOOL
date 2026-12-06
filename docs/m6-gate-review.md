@@ -100,3 +100,13 @@ Every gate below remains honestly **`UNMET`**. None is self-approved, waived, or
 **Sealed / `UNMET`**: `WI-0098-OWN` (Authenticode EV signing, Win11 hardware QA, **`dotnet test` on Windows**, MSIX store submission).
 
 `BUILD-COMPLETE` from `§1` is unchanged in meaning: it covers `WI-0001`–`WI-0094`; Wave 10 is tracked separately above and does **not** upgrade `PRODUCT-COMPLETE`.
+
+### Wave 10 Desktop B2 addendum (`S-024`, `WI-0097A`–`WI-0097B`)
+
+| WI | Deliverable on disk | Real evidence | Status |
+|---|---|---|---|
+| `WI-0097A` | `desktop-win/OneFPA.Host` (WebView2 shell, DPAPI vault, single-instance, sidecar supervisor) + loopback token→session exchange | `desktop` 4/4, `session` 15/15, `desktopOracle` 5/5 | `EXISTS_UNVERIFIED` |
+| `WI-0097B` | Loopback-only Excel manifest, `desktop-manifest` route, `HKCU` sideloader, panel section | `spreadsheets` 5/5, `client` 1/1, `planning` 1/1, `desktop` 4/4 | `EXISTS_UNVERIFIED` |
+
+**Still `NOT_STARTED`**: `WI-0098A` (`0038` → `83` tables), `WI-0098B` (dotnet bridge, MSIX, `docs/desktop-gate-review.md`).
+**Sealed / `UNMET`**: `WI-0098-OWN` — Authenticode EV signing, SmartScreen reputation, Win11 hardware QA, **`dotnet build`/`dotnet test`** and the Excel sideload run.

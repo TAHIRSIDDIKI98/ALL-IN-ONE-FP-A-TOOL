@@ -25,6 +25,15 @@
 
 ---
 
+## §0.2 · Wave 10 Desktop Delta 2 (added `S-024`, `WI-0097A`–`WI-0097B`)
+
+- **New on disk (`EXISTS_UNVERIFIED`)**: `WI-0097A` (`desktop-win/OneFPA.Host` WebView2 shell, DPAPI vault, single-instance guard, sidecar supervisor, loopback token → session exchange) and `WI-0097B` (loopback-only Excel manifest builder, `desktop-manifest` route, `HKCU` catalog sideloader, panel section).
+- **Schema unchanged**: still `82` tables / `933` columns; `0038` remains reserved for `WI-0098A`.
+- **Real run**: `vitest` → `511` passed / `3` failed (all environmental: 2 × `repo-layout` PR5, 1 × `gates.test.ts` SC6/SC7 on squashed history). Ratchet `72` / `518` / `5124`.
+- **Honest gap**: the C# host, the C# sideloader and the `.ps1` script are **not compiled or executed** here (no .NET SDK, no Windows). What is proven: the TypeScript/HTTP contract around them (token→session exchange, loopback-only manifest, 422/401/403 negatives) plus static invariant pinning of the C# sources. `dotnet build`/`dotnet test`, Excel sideload and MSIX signing stay with `WI-0098-OWN`.
+
+---
+
 ## §1 · Honest Release Posture & Sandbox Boundary Disclosure
 
 - **Current Milestone**: `M4 Launch Scale (SANDBOX UNLOCKED VIA OWNER-DELEGATED DEC-039..044 · 25 WIs DISPATCHED ACROSS 6 BATCHES)` — `M3 xP&A + Intelligence` (`Waves 0–3`, `WI-0059`), Continuity Repair Wave (`WI-D1`–`WI-D8`), and M4 `WI-0060A`–`WI-0061B` are `VERIFIED` in sandbox (`S-006`/`S-007` Neon audits; `DEC-039`–`DEC-044` ratified); all `25` remaining M4 Agent WIs (`WI-0062A`..`WI-0074`, Batches 1–6) are dispatched under Multi-WI Batch Execution (`DEC-043`) with live executor tracking in `docs/EXECUTOR_LOG.md`. Live design-partner `FX1–5` sign-off, external store certs (`WI-0057-EXT`, `WI-0058-EXT`), and remote Neon `Q-004` remain honestly `UNMET` / `CI-gated`.

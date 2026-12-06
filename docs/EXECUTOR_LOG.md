@@ -93,8 +93,8 @@
 | 33 | DESK-B1 | `WI-0095B` | Bounded Node `worker_threads` Offload Pool | `docs/packets/DESKTOP-BATCH-1.md` (§WI-0095B) | `EXISTS_UNVERIFIED` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
 | 34 | DESK-B1 | `WI-0096A` | Native Formula-Rich `.xlsx` Board Pack Exports | `docs/packets/DESKTOP-BATCH-1.md` (§WI-0096A) | `EXISTS_UNVERIFIED` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
 | 35 | DESK-B1 | `WI-0096B` | C# `.NET 9` OpenXML & 128-bit `decimal` PoC | `docs/packets/DESKTOP-BATCH-1.md` (§WI-0096B) | `EXISTS_UNVERIFIED` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
-| 36 | DESK-B2 | `WI-0097A` | Thin C# `.NET 9` Edge WebView2 Host & DPAPI Vault | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0097A) | `NOT_STARTED` | `—` | `—` | `—` |
-| 37 | DESK-B2 | `WI-0097B` | One-Click Local HKCU Desktop Excel Sideloader | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0097B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 36 | DESK-B2 | `WI-0097A` | Thin C# `.NET 9` Edge WebView2 Host & DPAPI Vault | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0097A) | `EXISTS_UNVERIFIED` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
+| 37 | DESK-B2 | `WI-0097B` | One-Click Local HKCU Desktop Excel Sideloader | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0097B) | `EXISTS_UNVERIFIED` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
 | 38 | DESK-B2 | `WI-0098A` | Optional Local-Cloud Sync Bridge (`0038`) & UI | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0098A) | `NOT_STARTED` | `—` | `—` | `—` |
 | 39 | DESK-B2 | `WI-0098B` | Stage 2 NDJSON Bridge, MSIX & Desktop Exit Audit | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0098B) | `NOT_STARTED` | `—` | `—` | `—` |
 
@@ -551,3 +551,25 @@
 - **Key Checks Verified**: all 3 `allocationParityVectors` reproduce through the server engine (`33.34/33.33/33.33` USD, `167/333/500` JPY, `-3.334/-3.333/-3.333` KWD) with zero drift; `openXmlGlStreamingCase` totals `192500.50 = 192500.50`, balanced, and `01000/04000/05100` keep their leading zeros as strings; the C# sources are statically pinned for `decimal` totals, `MidpointRounding.AwayFromZero`, string account codes, no `double`/`float` money (comments stripped before the scan), `net9.0` target, and streaming row iteration.
 - **Unfinished / Deviations / Traps Hit**: **no .NET SDK in sandbox** -> the C# project is `EXISTS_UNVERIFIED` at the compile level; `dotnet build` + `dotnet test` on a Windows runner is an OWNER gate (`WI-0098-OWN`). `applied`-level parity (C# vs. Node byte equality) is unproven until that runner exists; what is proven is that both sides target the same pinned oracle.
 - **Commit**: `8a165c4`
+
+### [WI-0097A] — `.NET 9` Win11 WebView2 Host & DPAPI Vault | Session: S-024 | Account: A | UTC: 2026-12-06T17:51:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/DESKTOP-BATCH-2.md` (§WI-0097A)
+- **Files Created**: `desktop-win/OneFPA.Host/{OneFPA.Host.csproj,LoopbackSecurity.cs,SingleInstanceGuard.cs,DpapiSecretVault.cs,NodeSidecarSupervisor.cs,DesktopWorkspace.cs,MainWindow.cs,Program.cs}`, `desktop-win/OneFPA.Host.Tests/{OneFPA.Host.Tests.csproj,HostSecurityTests.cs}`
+- **Files Modified**: `desktop-win/OneFPA.Desktop.sln`, `desktop-win/README.md`, `server/auth/session.ts` (`createDesktopTokenMiddleware`), `server/app.ts` (`desktopToken` option + token→session exchange), `server/index.ts` (`ONEFPA_SHUTDOWN` stdin handshake), `server/desktop.test.ts`, `server/compute/desktopOracle.test.ts`
+- **Migrations / Schema Snapshot**: None
+- **Tests Run & Real Output**: `npx tsc --noEmit` -> 0 · `npx vitest run server/desktop.test.ts` -> 4/4 (includes the new token-exchange case) · `npx vitest run server/auth/session.test.ts` -> 15/15 · `npx vitest run server/compute/desktopOracle.test.ts` -> 5/5 · **no .NET SDK, so the C# and its xUnit suite are not compiled here**
+- **Key Checks Verified**: token is 32 CSPRNG bytes → lowercase 64-hex; `IsLoopbackOrigin` accepts only `http://127.0.0.1:<port>` and rejects `192.168.1.50`, wrong port, `https`, and `localhost`; secrets are DPAPI ciphertext (`DataProtectionScope.CurrentUser`) with no plaintext on disk; single-instance mutex is per data-directory; sidecar token travels in the environment, never argv; WebView2 attaches the token only on loopback WebResource requests and cancels foreign navigation. Server side: `X-OneFPA-Desktop-Token` now resolves to a real session so the packaged build needs no Firebase credential — proven by a live HTTP case (200 with token, 401 wrong token, 401 none, 200 bearer).
+- **Unfinished / Deviations / Traps Hit**: C# remains `EXISTS_UNVERIFIED` at the compile level (`dotnet build`/`dotnet test` = `WI-0098-OWN`). The `MainWindow`/`Program` WinForms surface cannot be exercised headlessly here; only its structural invariants are pinned from Node.
+- **Commit**: `55e200f`
+
+### [WI-0097B] — One-Click Local Desktop Excel Add-in Sideloader | Session: S-024 | Account: A | UTC: 2026-12-06T17:55:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/DESKTOP-BATCH-2.md` (§WI-0097B)
+- **Files Created**: `shared/spreadsheets.test.ts`, `desktop-win/OneFPA.ExcelBridge/{OneFPA.ExcelBridge.csproj,ExcelSideloader.cs,sideload-excel-addin.ps1}`
+- **Files Modified**: `shared/spreadsheets.ts` (`buildDesktopLoopbackExcelManifest`, `DesktopExcelManifestResponseSchema`), `server/app.ts` (`GET …/spreadsheets/excel/desktop-manifest`), `src/api/client.ts` (`getDesktopExcelManifest`), `src/components/SpreadsheetAddinPanel.tsx` (HKCU sideloader section), `src/api/client.test.ts`, `src/planning.test.tsx`, `server/desktop.test.ts`, `desktop-win/OneFPA.Desktop.sln`
+- **Migrations / Schema Snapshot**: None
+- **Tests Run & Real Output**: `npx tsc --noEmit` -> 0 · `npx vitest run shared/spreadsheets.test.ts` -> 5/5 · `npx vitest run src/api/client.test.ts -t WI-0097B` -> 1/1 · `npx vitest run src/planning.test.tsx -t WI-0097B` -> 1/1 · `npx vitest run server/desktop.test.ts` -> 4/4
+- **Key Checks Verified**: manifest builder rejects `http://evil.example.com`, `http://192.168.1.50:43123`, `https://127.0.0.1`, `localhost`, bare host, bad port and `file://` with `SPREADSHEET_LOOPBACK_ORIGIN_INVALID`; every fetch target in the emitted XML is loopback (namespace URIs filtered); route returns 200 for owner + loopback origin, `422 VALIDATION_FAILED` for a remote origin or missing origin, `401` unauthenticated, `403` foreign tenant; sideloader writes only under `HKCU` + `%LOCALAPPDATA%` (no `HKLM`, no UAC) and the PowerShell script refuses a non-loopback origin before writing anything; panel shows the HKCU section with zero `.rounded-full` pills, zero extra `<h1>`, zero client math.
+- **Unfinished / Deviations / Traps Hit**: the C# `ExcelSideloader` and the `.ps1` are not executed here (no .NET/Windows) — `EXISTS_UNVERIFIED`. The panel's button is inert on the hosted web origin by design: it explains that the sideloader requires the desktop sidecar, rather than pretending to work.
+- **Commit**: `55e200f`

@@ -8,6 +8,7 @@ import express, {
 import { z } from 'zod';
 import { generateFiscalYears, type CalendarGenerateOptions, buildSlackSignatureBaseString, parseOmniApprovalAction, buildOmniNotificationPayload } from '../core/index.js';
 import { evaluateMessyGlCsv } from '../core/import/index.js';
+import { buildDesktopLoopbackExcelManifest, DesktopExcelManifestResponseSchema } from '../shared/spreadsheets.js';
 import { money, serialize } from '../core/money/index.js';
 import { AppError } from '../shared/errors.js';
 import { UtcInstantSchema } from '../shared/temporal.js';
@@ -3403,6 +3404,54 @@ export function createSpineApp(context: SpineContext) {
           scenarioName,
         });
         res.status(200).json(SpreadsheetPullResponseSchema.parse(result));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Local desktop Excel sideloader (`WI-0097B`): the sidecar hands the packaged shell a loopback-only
+  // Office manifest. Read for every company member (it is inert XML, and a viewer may still open a
+  // workbook read-only); the manifest can never point anywhere but `http://127.0.0.1:<port>`.
+  app.get(
+    '/api/companies/:companyId/spreadsheets/excel/desktop-manifest',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const rawOrigin = req.query['origin'];
+        if (typeof rawOrigin !== 'string' || rawOrigin.trim().length === 0) {
+          throw new AppError('VALIDATION_FAILED', {
+            userMessage: 'The loopback origin of the desktop sidecar is required.',
+            details: { issues: ['origin: expected http://127.0.0.1:<port>'] },
+          });
+        }
+        let manifestXml: string;
+        try {
+          manifestXml = buildDesktopLoopbackExcelManifest({
+            loopbackOrigin: rawOrigin,
+            companyId,
+          });
+        } catch (error) {
+          throw new AppError('VALIDATION_FAILED', {
+            userMessage:
+              'The desktop Excel add-in may only be served from the local loopback sidecar.',
+            details: {
+              issues: [error instanceof Error ? error.message : 'SPREADSHEET_LOOPBACK_ORIGIN_INVALID'],
+            },
+          });
+        }
+        res.status(200).json(
+          DesktopExcelManifestResponseSchema.parse({
+            manifestXml,
+            loopbackOrigin: rawOrigin.trim().replace(/\/+$/, ''),
+            instructions: [
+              'Run the OneFP&A desktop installer, or use the bundled sideload script (no administrator rights).',
+              'Open Excel → File → Options → Trust Center → Trusted Add-in Catalogs and point it at the local catalog.',
+              'The manifest only ever references http://127.0.0.1, so the workbook stays on this machine.',
+            ],
+          }),
+        );
       } catch (error) {
         next(error);
       }

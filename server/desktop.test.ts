@@ -355,3 +355,51 @@ describe('WI-0095B Worker pool parity with the simulations API', () => {
     }
   });
 });
+
+describe('WI-0097B desktop Excel sideloader manifest route', () => {
+  it('serves a loopback-only manifest and refuses any other origin', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:sideload-owner@onefpa.test',
+      email: 'sideload-owner@onefpa.test',
+      displayName: 'Sideload Owner',
+    };
+    const fixture = await seedTenant(owner, 'Sideload Co');
+    const path = `${baseUrl}/api/companies/${fixture.companyId}/spreadsheets/excel/desktop-manifest`;
+
+    const ok = await fetch(`${path}?origin=${encodeURIComponent('http://127.0.0.1:43123')}`, {
+      headers: fixture.ownerHeaders,
+    });
+    expect(ok.status).toBe(200);
+    const body = (await ok.json()) as {
+      manifestXml: string;
+      loopbackOrigin: string;
+      instructions: string[];
+    };
+    expect(body.loopbackOrigin).toBe('http://127.0.0.1:43123');
+    expect(body.manifestXml).toContain('<AppDomain>http://127.0.0.1:43123</AppDomain>');
+    expect(body.manifestXml).toContain(`/api/companies/${fixture.companyId}/spreadsheets/excel/pull`);
+    expect(body.instructions.length).toBeGreaterThan(0);
+
+    // A remote origin is refused, not rewritten.
+    const remote = await fetch(`${path}?origin=${encodeURIComponent('http://evil.example.com')}`, {
+      headers: fixture.ownerHeaders,
+    });
+    expect(remote.status).toBe(422);
+    expect(((await remote.json()) as { error: { code: string } }).error.code).toBe('VALIDATION_FAILED');
+
+    // Missing origin, unauthenticated, and foreign-tenant requests all fail closed.
+    expect((await fetch(path, { headers: fixture.ownerHeaders })).status).toBe(422);
+    expect((await fetch(`${path}?origin=${encodeURIComponent('http://127.0.0.1:43123')}`)).status).toBe(401);
+    expect(
+      (
+        await fetch(`${path}?origin=${encodeURIComponent('http://127.0.0.1:43123')}`, {
+          headers: bearer({
+            firebaseUid: 'sandbox:sideload-intruder@onefpa.test',
+            email: 'sideload-intruder@onefpa.test',
+            displayName: 'Intruder',
+          }),
+        })
+      ).status,
+    ).toBe(403);
+  });
+});

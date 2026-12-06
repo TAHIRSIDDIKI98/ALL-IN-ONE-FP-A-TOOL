@@ -3327,6 +3327,55 @@ describe('WI-0019 browser API client (relative URLs, typed errors, string money)
     expect(calls[3]?.headers['Idempotency-Key']).toBe('sheets-key-stale');
   });
 
+  it('WI-0097B: fetches the loopback desktop Excel manifest and surfaces a server refusal', async () => {
+    const companyId = '11111111-1111-4111-8111-111111111111';
+    const calls: Array<{ url: string; method: string }> = [];
+    const jsonResponse = (status: number, body: unknown): Response =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
+
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      calls.push({ url, method: init?.method ?? 'GET' });
+      const parsed = new URL(url, 'http://127.0.0.1:43123');
+      const origin = parsed.searchParams.get('origin');
+      if (origin !== 'http://127.0.0.1:43123') {
+        return jsonResponse(422, {
+          error: {
+            code: 'VALIDATION_FAILED',
+            userMessage: 'The desktop Excel add-in may only be served from the local loopback sidecar.',
+            details: { issues: ['SPREADSHEET_LOOPBACK_ORIGIN_INVALID'] },
+          },
+        });
+      }
+      return jsonResponse(200, {
+        manifestXml:
+          '<?xml version="1.0"?><OfficeApp><AppDomain>http://127.0.0.1:43123</AppDomain></OfficeApp>',
+        loopbackOrigin: origin,
+        instructions: [
+          'Run the OneFP&A desktop installer, or use the bundled sideload script (no administrator rights).',
+        ],
+      });
+    }) as unknown as typeof fetch;
+
+    const client = createApiClient({ getToken: () => 'tok-123', fetchImpl });
+
+    const manifest = await client.getDesktopExcelManifest(companyId, 'http://127.0.0.1:43123');
+    expect(calls[0]?.method).toBe('GET');
+    expect(calls[0]?.url).toBe(
+      `/api/companies/${companyId}/spreadsheets/excel/desktop-manifest?origin=http%3A%2F%2F127.0.0.1%3A43123`,
+    );
+    expect(manifest.loopbackOrigin).toBe('http://127.0.0.1:43123');
+    expect(manifest.manifestXml).toContain('http://127.0.0.1:43123');
+    expect(manifest.instructions.length).toBeGreaterThan(0);
+
+    await expect(
+      client.getDesktopExcelManifest(companyId, 'http://192.168.1.50:43123'),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED', httpStatus: 422 });
+  });
+
   it('WI-0060C: executes, lists, and fetches persisted Monte Carlo runs with Idempotency-Key and verbatim decimal strings', async () => {
     const companyId = '11111111-1111-4111-8111-111111111111';
     const runId = '77777777-7777-4777-8777-777777777777';

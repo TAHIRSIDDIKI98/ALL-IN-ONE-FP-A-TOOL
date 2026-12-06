@@ -316,10 +316,12 @@ import type {
   StatementLineLineageGraph,
 } from '../../shared/lineage.js';
 import {
+  DesktopExcelManifestResponseSchema,
   SpreadsheetPullResponseSchema,
   SpreadsheetPushResponseSchema,
   type SpreadsheetCellEdit,
   type SpreadsheetCellRow,
+  type DesktopExcelManifestResponse,
   type SpreadsheetPullResponse,
   type SpreadsheetPushRequest,
   type SpreadsheetPushResponse,
@@ -374,6 +376,7 @@ export type {
   StatementLineLineageGraph,
   SpreadsheetCellEdit,
   SpreadsheetCellRow,
+  DesktopExcelManifestResponse,
   SpreadsheetPullResponse,
   SpreadsheetPushRequest,
   SpreadsheetPushResponse,
@@ -995,6 +998,10 @@ export interface ApiClient {
     request: SpreadsheetPushRequest,
     idempotencyKey?: string,
   ): Promise<SpreadsheetPushResponse>;
+  getDesktopExcelManifest(
+    companyId: string,
+    loopbackOrigin: string,
+  ): Promise<DesktopExcelManifestResponse>;
   runMonteCarloSimulation(
     companyId: string,
     idempotencyKey: string,
@@ -2068,6 +2075,16 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
           body,
           true,
           headers,
+        ),
+      );
+    },
+    getDesktopExcelManifest: async (companyId, loopbackOrigin) => {
+      // Local desktop sideloader (`WI-0097B`): the server refuses anything but a loopback origin.
+      const suffix = `?origin=${encodeURIComponent(loopbackOrigin)}`;
+      return DesktopExcelManifestResponseSchema.parse(
+        await request<unknown>(
+          'GET',
+          `/api/companies/${encodeURIComponent(companyId)}/spreadsheets/excel/desktop-manifest${suffix}`,
         ),
       );
     },
