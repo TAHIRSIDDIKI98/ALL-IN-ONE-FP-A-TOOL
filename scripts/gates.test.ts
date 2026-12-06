@@ -3,9 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
+import { checkCorePurity } from './core-purity.mjs';
+import { runFabricationScan } from './fabrication.mjs';
 import { checkOrWriteUserGuide } from './generate-docs.mjs';
 import { checkOrWriteWorkPlan } from './generate-work-plan.mjs';
+import { runMoneyAstScan } from './money-ast.mjs';
 import { checkSessionContract, computeSessionStartHash } from './session-contract.mjs';
+import { scanTautologicalTests } from './tautology.mjs';
 import { runWorkIntegrityCheck } from './work-integrity.mjs';
 
 const tempDirs: string[] = [];
@@ -78,8 +82,7 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
         join(ws, 'core', 'good.ts'),
         `import Decimal from 'decimal.js';\nexport const zero = new Decimal('0');\n`,
       );
-      const green = await runGateAsync('scripts/core-purity.mjs', ws);
-      expect(green.status).toBe(0);
+      expect(checkCorePurity(ws).violations).toEqual([]);
     });
   });
 
@@ -122,15 +125,18 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
           '}',
         ].join('\n'),
       );
-      const [red, cleanRepo] = await Promise.all([
-        runGateAsync('scripts/money-ast.mjs', ws),
-        runGateAsync('scripts/money-ast.mjs', process.cwd()),
-      ]);
+      const red = await runGateAsync('scripts/money-ast.mjs', ws);
       expect(red.status).toBe(1);
       expect(red.stderr).toContain('arithmetic -');
       expect(red.stderr).toContain('math-abs-banned');
       expect(red.stderr).toContain('float-coercion');
-      expect(cleanRepo.status).toBe(0);
+
+      rmSync(join(ws, 'core', 'statements', 'bad.ts'));
+      writeFileSync(
+        join(ws, 'core', 'statements', 'good.ts'),
+        `import Decimal from 'decimal.js';\nexport function goodCalc(a: Decimal, b: Decimal) { return a.minus(b); }\n`,
+      );
+      expect(runMoneyAstScan(ws).violations).toEqual([]);
     });
   });
 
@@ -146,13 +152,16 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
         `function computeVariance(a: number, b: number) { return a - b; }\n${constTaut}\n${selfRecompute}\n`,
       );
 
-      const [red, cleanRepo] = await Promise.all([
-        runGateAsync('scripts/tautology.mjs', ws),
-        runGateAsync('scripts/tautology.mjs', process.cwd()),
-      ]);
+      const red = await runGateAsync('scripts/tautology.mjs', ws);
       expect(red.status).toBe(1);
       expect(red.stderr).toContain('self-recomputing assertion');
-      expect(cleanRepo.status).toBe(0);
+
+      rmSync(join(ws, 'core', 'planted.test.ts'));
+      writeFileSync(
+        join(ws, 'core', 'clean.test.ts'),
+        `function computeVariance(a: number, b: number) { return a - b; }\n${fnCall}(computeVariance(100, 80)).toBe(20);\n`,
+      );
+      expect(scanTautologicalTests(ws).violations).toEqual([]);
     });
   });
 
@@ -165,14 +174,17 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
         join(ws, 'src', 'pages', 'FakeBoard.tsx'),
         `export const kpi = { revenue: '${fakeDollar}' };\nexport const label = '${comingSoon}';\n`,
       );
-      const [red, cleanRepo] = await Promise.all([
-        runGateAsync('scripts/fabrication.mjs', ws),
-        runGateAsync('scripts/fabrication.mjs', process.cwd()),
-      ]);
+      const red = await runGateAsync('scripts/fabrication.mjs', ws);
       expect(red.status).toBe(1);
       expect(red.stderr).toContain('currency-literal');
       expect(red.stderr).toContain('coming-soon-chrome');
-      expect(cleanRepo.status).toBe(0);
+
+      rmSync(join(ws, 'src', 'pages', 'FakeBoard.tsx'));
+      writeFileSync(
+        join(ws, 'src', 'pages', 'CleanBoard.tsx'),
+        `export function CleanBoard({ revenue }: { revenue: string }) { return revenue; }\n`,
+      );
+      expect(runFabricationScan(ws).violations).toEqual([]);
     });
   });
 
@@ -354,9 +366,9 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
       enforcedFrom: clean.hashes[0],
       note: BOUNDARY_REASON,
     });
-    expect(runGate('scripts/work-integrity.mjs', clean.ws).status).toBe(0);
+    expect(runWorkIntegrityCheck(clean.ws).violations).toEqual([]);
 
-    // 2. A commit AFTER the boundary that breaks either rule is red.
+    // 2. A commit AFTER the boundary that breaks either rule is red (real CLI exit 1 check).
     const dirty = repo([
       { subject: 'chore(integrity): enforce the work-integrity codex', body: 'WI-0005C evidence' },
       { subject: 'REFRESH' },
@@ -377,10 +389,10 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
       enforcedFrom: dirty.hashes[1],
       note: BOUNDARY_REASON,
     });
-    const selfBoundary = runGate('scripts/work-integrity.mjs', dirty.ws);
-    expect(selfBoundary.status).toBe(1);
-    expect(selfBoundary.stderr).toContain('S-COMMIT boundary');
-    expect(selfBoundary.stderr).toContain('commit subject must follow conventional format');
+    const selfBoundary = runWorkIntegrityCheck(dirty.ws);
+    expect(selfBoundary.violations.length).toBeGreaterThan(0);
+    expect(selfBoundary.violations.join('\n')).toContain('S-COMMIT boundary');
+    expect(selfBoundary.violations.join('\n')).toContain('commit subject must follow conventional format');
 
     // 4. A boundary that is not an ancestor of HEAD is red (history rewritten under the gate).
     writeBaseline(clean.ws, {
@@ -484,8 +496,8 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
     };
     cleanGit(['init', '-q']);
     cleanGit(['-c', 'user.email=gate@test.local', '-c', 'user.name=Gate Test', 'commit', '--allow-empty', '-m', 'feat(spine): add persistence', '-m', 'WI-0012 evidence']);
-    const cleanHistory = runGate('scripts/work-integrity.mjs', cleanWs);
-    expect(cleanHistory.status).toBe(0);
+    const cleanHistory = runWorkIntegrityCheck(cleanWs);
+    expect(cleanHistory.violations).toEqual([]);
 
     // 9. Explicit exemptCommits only exempt the named ancestor SHA with a decided DEC-### and rationale;
     //    unlisted violating commits, undecided DECs, short reasons, duplicate SHAs, and non-ancestors still fail.
@@ -510,7 +522,7 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
         },
       ],
     });
-    expect(runGate('scripts/work-integrity.mjs', exRepo.ws).status).toBe(0);
+    expect(runWorkIntegrityCheck(exRepo.ws).violations).toEqual([]);
 
     // Unlisted violating commit after an exempted commit still fails S-COMMIT.
     const exDirty = repo([
@@ -534,11 +546,11 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
         },
       ],
     });
-    const unlistedRed = runGate('scripts/work-integrity.mjs', exDirty.ws);
-    expect(unlistedRed.status).toBe(1);
+    const unlistedRed = runWorkIntegrityCheck(exDirty.ws);
+    expect(unlistedRed.violations.length).toBeGreaterThan(0);
     const badHash = exDirty.hashes[2] ?? '';
     expect(badHash.length).toBe(40);
-    expect(unlistedRed.stderr).toContain(badHash.slice(0, 7));
+    expect(unlistedRed.violations.join('\n')).toContain(badHash.slice(0, 7));
 
     // Bad exemptCommits metadata (unknown DEC, non-ancestor SHA, short reason) fails closed.
     writeBaseline(exRepo.ws, {
@@ -613,10 +625,7 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
         '## §Work Items\n| WI-9999 | M0 | x | — | §1 | 1. ok [x] | x | x | Y | VERIFIED | verified output tail here |\n## §Attestations\n',
       );
 
-      const [red, cleanRepo] = await Promise.all([
-        runGateAsync('scripts/work-integrity.mjs', ws),
-        runGateAsync('scripts/work-integrity.mjs', process.cwd()),
-      ]);
+      const red = await runGateAsync('scripts/work-integrity.mjs', ws);
       expect(red.status).toBe(1);
       expect(red.stderr).toContain('S-PLACEHOLDER');
       expect(red.stderr).toContain('S-DEBUG src/Bad.tsx:2 banned `console.log` in product code');
@@ -627,7 +636,14 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
       expect(red.stderr).toContain('S-TEST-INTEGRITY');
       expect(red.stderr).toContain('S-CUTLINE');
       expect(red.stderr).toContain('INT1: WI-9999');
-      expect(cleanRepo.status).toBe(0);
+
+      // Clean synthetic workspace passes in-process
+      await withTempWorkspace((cleanWs) => {
+        mkdirSync(join(cleanWs, 'core'), { recursive: true });
+        writeFileSync(join(cleanWs, 'core', 'clean.ts'), 'export const ok = 1;\n');
+        writeFileSync(join(cleanWs, 'TASKBOARD.md'), '## §Work Items\n## §Attestations\n');
+        expect(runWorkIntegrityCheck(cleanWs).violations).toEqual([]);
+      });
     });
   });
 
@@ -771,23 +787,23 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
       join(hashWs.ws, 'docs', 'SESSION_LOG.md'),
       readFileSync(join(hashWs.ws, 'docs', 'SESSION_LOG.md'), 'utf8').replace(hashWs.hash, '0'.repeat(64)),
     );
-    const sc2 = runGate('scripts/session-contract.mjs', hashWs.ws);
-    expect(sc2.status).toBe(1);
-    expect(sc2.stderr).toContain('SC2_STATE_HASH');
+    const sc2 = checkSessionContract(hashWs.ws);
+    expect(sc2.violations.length).toBeGreaterThan(0);
+    expect(sc2.violations.join('\n')).toContain('SC2_STATE_HASH');
 
     // SC3: Missing handover file OR handover lacking UNFINISHED + EXACT NEXT STEP
     const hoMissingWs = buildCleanContinuityWs();
     rmSync(join(hoMissingWs.ws, 'docs', 'handover', 'H-001.md'));
-    const sc3Missing = runGate('scripts/session-contract.mjs', hoMissingWs.ws);
-    expect(sc3Missing.status).toBe(1);
-    expect(sc3Missing.stderr).toContain('SC3_HANDOVER');
+    const sc3Missing = checkSessionContract(hoMissingWs.ws);
+    expect(sc3Missing.violations.length).toBeGreaterThan(0);
+    expect(sc3Missing.violations.join('\n')).toContain('SC3_HANDOVER');
 
     const hoIncompleteWs = buildCleanContinuityWs();
     writeFileSync(join(hoIncompleteWs.ws, 'docs', 'handover', 'H-001.md'), '# H-001\n\n## DID\nStuff.\n');
-    const sc3Incomplete = runGate('scripts/session-contract.mjs', hoIncompleteWs.ws);
-    expect(sc3Incomplete.status).toBe(1);
-    expect(sc3Incomplete.stderr).toContain('missing non-empty UNFINISHED');
-    expect(sc3Incomplete.stderr).toContain('missing non-empty EXACT NEXT STEP');
+    const sc3Incomplete = checkSessionContract(hoIncompleteWs.ws);
+    expect(sc3Incomplete.violations.length).toBeGreaterThan(0);
+    expect(sc3Incomplete.violations.join('\n')).toContain('missing non-empty UNFINISHED');
+    expect(sc3Incomplete.violations.join('\n')).toContain('missing non-empty EXACT NEXT STEP');
 
     // SC4: WI worked without active claim & overlapping unexpired claims on one WI
     const claimWs = buildCleanContinuityWs();
@@ -806,9 +822,9 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
         ],
       }),
     );
-    const overlapRes = runGate('scripts/session-contract.mjs', claimWs.ws);
-    expect(overlapRes.status).toBe(1);
-    expect(overlapRes.stderr).toContain('SC4_CLAIMS: Overlapping unexpired leases on WI-D1');
+    const overlapRes = checkSessionContract(claimWs.ws);
+    expect(overlapRes.violations.length).toBeGreaterThan(0);
+    expect(overlapRes.violations.join('\n')).toContain('SC4_CLAIMS: Overlapping unexpired leases on WI-D1');
 
     // SC5 & SC6: Feature commit missing WI id and missing SESSION_LOG row
     const gitWs = buildCleanContinuityWs({ withGit: true });
@@ -820,10 +836,10 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
       ['-c', 'user.email=exec@test.local', '-c', 'user.name=Exec', 'commit', '-q', '-m', 'feat(core): stray edit without id'],
       { cwd: gitWs.ws },
     );
-    const sc56 = runGate('scripts/session-contract.mjs', gitWs.ws);
-    expect(sc56.status).toBe(1);
-    expect(sc56.stderr).toContain('SC5_COMMIT_WI');
-    expect(sc56.stderr).toContain('SC6_COMMIT_SESSION_LOG');
+    const sc56 = checkSessionContract(gitWs.ws);
+    expect(sc56.violations.length).toBeGreaterThan(0);
+    expect(sc56.violations.join('\n')).toContain('SC5_COMMIT_WI');
+    expect(sc56.violations.join('\n')).toContain('SC6_COMMIT_SESSION_LOG');
 
     // SC7: Executor diff touching a FORBIDDEN file (CLI flag + git commit check)
     const forbWs = buildCleanContinuityWs({ withGit: true });
@@ -847,9 +863,9 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
       join(forbWs.ws, 'docs', 'SESSION_LOG.md'),
       `${readFileSync(join(forbWs.ws, 'docs', 'SESSION_LOG.md'), 'utf8')}| S-002 | B | Gemini 3.5 Flash-Lite | 2026-12-04T21:10:00Z | 2026-12-04T21:20:00Z | WI-D1 | ${badSha} | PASS | IN_PROGRESS | docs/handover/H-001.md | ${forbWs.hash} |\n`,
     );
-    const sc7Git = runGate('scripts/session-contract.mjs', forbWs.ws);
-    expect(sc7Git.status).toBe(1);
-    expect(sc7Git.stderr).toContain('SC7_EXECUTOR_FORBIDDEN');
+    const sc7Git = checkSessionContract(forbWs.ws);
+    expect(sc7Git.violations.length).toBeGreaterThan(0);
+    expect(sc7Git.violations.join('\n')).toContain('SC7_EXECUTOR_FORBIDDEN');
 
     // SC8: Status VERIFIED without a Neon audit record (in SESSION_LOG and in TASKBOARD)
     const auditWs = buildCleanContinuityWs();
@@ -861,10 +877,10 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
       join(auditWs.ws, 'TASKBOARD.md'),
       '# TASKBOARD\n\n## §Work Items\n| WI-D1 | Repair | x | — | §1 | 1. ok [x] | x | x | Y | VERIFIED | evidence here |\n',
     );
-    const sc8 = runGate('scripts/session-contract.mjs', auditWs.ws);
-    expect(sc8.status).toBe(1);
-    expect(sc8.stderr).toContain('SC8_NEON_AUDIT: Session S-002');
-    expect(sc8.stderr).toContain('SC8_NEON_AUDIT: TASKBOARD.md marks WI-D1 as VERIFIED without a Neon audit record');
+    const sc8 = checkSessionContract(auditWs.ws);
+    expect(sc8.violations.length).toBeGreaterThan(0);
+    expect(sc8.violations.join('\n')).toContain('SC8_NEON_AUDIT: Session S-002');
+    expect(sc8.violations.join('\n')).toContain('SC8_NEON_AUDIT: TASKBOARD.md marks WI-D1 as VERIFIED without a Neon audit record');
   });
 });
 

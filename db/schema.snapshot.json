@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "0029_m5_bi_serving",
-  "migration": "db/migrations/0029_m5_bi_serving.sql",
-  "tableCount": 70,
+  "schemaVersion": "0032_m5_marketplace_foundation",
+  "migration": "db/migrations/0032_m5_marketplace_foundation.sql",
+  "tableCount": 74,
   "tables": [
     "account",
     "ai_egress_audit",
@@ -51,14 +51,18 @@
     "lineage_edge",
     "lineage_node",
     "long_range_plan",
+    "marketplace_install",
+    "marketplace_listing",
     "membership",
     "narrative_commentary",
     "notification",
     "period_lock_event",
     "plan_line",
     "plan_version",
+    "public_benchmark_series",
     "rectification_journal",
     "report_schedule",
+    "residency_policy_event",
     "saas_cohort_fact",
     "sales_quota",
     "scenario",
@@ -258,6 +262,26 @@
     {
       "table": "plan_line",
       "column": "amount",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "p25",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "p50",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "p75",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "mean_value",
       "type": "NUMERIC(28,6)"
     },
     {
@@ -1855,6 +1879,13 @@
       "type": "timestamp with time zone",
       "nullable": false,
       "default": "now()"
+    },
+    {
+      "table": "company",
+      "column": "data_region",
+      "type": "text",
+      "nullable": false,
+      "default": "'us'::text"
     },
     {
       "table": "connector_config",
@@ -4286,6 +4317,132 @@
       "default": "clock_timestamp()"
     },
     {
+      "table": "marketplace_install",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_install",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_install",
+      "column": "listing_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_install",
+      "column": "granted_scopes",
+      "type": "jsonb",
+      "nullable": false,
+      "default": "'[]'::jsonb"
+    },
+    {
+      "table": "marketplace_install",
+      "column": "installed_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_install",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": "'installed'::text"
+    },
+    {
+      "table": "marketplace_install",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "marketplace_listing",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_listing",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_listing",
+      "column": "slug",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_listing",
+      "column": "name",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_listing",
+      "column": "publisher_key",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_listing",
+      "column": "version",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_listing",
+      "column": "requested_scopes",
+      "type": "jsonb",
+      "nullable": false,
+      "default": "'[]'::jsonb"
+    },
+    {
+      "table": "marketplace_listing",
+      "column": "manifest_sha256",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_listing",
+      "column": "signature_hex",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_listing",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": "'active'::text"
+    },
+    {
+      "table": "marketplace_listing",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "membership",
       "column": "id",
       "type": "uuid",
@@ -4699,6 +4856,90 @@
       "default": "now()"
     },
     {
+      "table": "public_benchmark_series",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "vertical",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "metric_key",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "cohort_size",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "p25",
+      "type": "numeric(28,6)",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "p50",
+      "type": "numeric(28,6)",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "p75",
+      "type": "numeric(28,6)",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "mean_value",
+      "type": "numeric(28,6)",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "vintage",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "public_benchmark_series",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "rectification_journal",
       "column": "id",
       "type": "uuid",
@@ -4890,6 +5131,69 @@
     {
       "table": "report_schedule",
       "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "residency_policy_event",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "residency_policy_event",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "residency_policy_event",
+      "column": "event_kind",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "residency_policy_event",
+      "column": "source_region",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "residency_policy_event",
+      "column": "target_region",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "residency_policy_event",
+      "column": "allowed",
+      "type": "boolean",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "residency_policy_event",
+      "column": "reason",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "residency_policy_event",
+      "column": "actor_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "residency_policy_event",
+      "column": "created_at",
       "type": "timestamp with time zone",
       "nullable": false,
       "default": "now()"
@@ -8670,6 +8974,20 @@
       "type": "CHECK",
       "columns": [],
       "references": "company.created_at"
+    },
+    {
+      "table": "company",
+      "name": "company_data_region_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "company.data_region"
+    },
+    {
+      "table": "company",
+      "name": "company_data_region_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "company.data_region"
     },
     {
       "table": "company",
@@ -12901,6 +13219,232 @@
       "references": "long_range_plan.company_id"
     },
     {
+      "table": "marketplace_install",
+      "name": "marketplace_install_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_install.company_id"
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_install.created_at"
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_granted_scopes_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_install.granted_scopes"
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_install.id"
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_installed_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_install.installed_by"
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_listing_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_install.listing_id"
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_install.status"
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_install.status"
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_company_id_listing_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "listing_id"
+      ],
+      "references": "marketplace_listing.id"
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_installed_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "installed_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "marketplace_install.id"
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "marketplace_install.id"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_listing.company_id"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_listing.created_at"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_listing.id"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_manifest_sha256_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_listing.manifest_sha256"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_name_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_listing.name"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_publisher_key_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_listing.publisher_key"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_requested_scopes_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_listing.requested_scopes"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_signature_hex_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_listing.signature_hex"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_slug_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_listing.slug"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_listing.status"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_listing.status"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_version_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_listing.version"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "marketplace_listing.id"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "marketplace_listing.id"
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_company_id_slug_version_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "slug",
+        "version"
+      ],
+      "references": "marketplace_listing.company_id"
+    },
+    {
       "table": "membership",
       "name": "membership_company_id_not_null",
       "type": "CHECK",
@@ -13769,6 +14313,104 @@
       "references": "plan_version.company_id"
     },
     {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_cohort_size_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "public_benchmark_series.cohort_size"
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_cohort_size_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "public_benchmark_series.cohort_size"
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "public_benchmark_series.company_id"
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "public_benchmark_series.created_at"
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "public_benchmark_series.id"
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_metric_key_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "public_benchmark_series.metric_key"
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "public_benchmark_series.status"
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "public_benchmark_series.status"
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_vertical_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "public_benchmark_series.vertical"
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_vintage_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "public_benchmark_series.vintage"
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "public_benchmark_series.id"
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "public_benchmark_series.id"
+    },
+    {
       "table": "rectification_journal",
       "name": "rectification_journal_basis_check",
       "type": "CHECK",
@@ -14127,6 +14769,127 @@
         "id"
       ],
       "references": "report_schedule.id"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_actor_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "residency_policy_event.actor_id"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_allowed_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "residency_policy_event.allowed"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "residency_policy_event.company_id"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "residency_policy_event.created_at"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_event_kind_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "residency_policy_event.event_kind"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_event_kind_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "residency_policy_event.event_kind"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "residency_policy_event.id"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_reason_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "residency_policy_event.reason"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_source_region_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "residency_policy_event.source_region"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_source_region_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "residency_policy_event.source_region"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_target_region_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "residency_policy_event.target_region"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_target_region_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "residency_policy_event.target_region"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_actor_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "actor_id"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "residency_policy_event.id"
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "residency_policy_event.id"
     },
     {
       "table": "saas_cohort_fact",
@@ -17838,6 +18601,66 @@
       ]
     },
     {
+      "table": "marketplace_install",
+      "name": "idx_marketplace_install_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "marketplace_install",
+      "name": "marketplace_install_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "idx_marketplace_listing_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_company_id_slug_version_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "slug",
+        "version"
+      ]
+    },
+    {
+      "table": "marketplace_listing",
+      "name": "marketplace_listing_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
       "table": "membership",
       "name": "membership_company_id_id_key",
       "unique": true,
@@ -18015,6 +18838,31 @@
       ]
     },
     {
+      "table": "public_benchmark_series",
+      "name": "idx_public_benchmark_series_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "public_benchmark_series",
+      "name": "public_benchmark_series_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
       "table": "rectification_journal",
       "name": "idx_rectification_journal_company_period",
       "unique": false,
@@ -18071,6 +18919,31 @@
     {
       "table": "report_schedule",
       "name": "report_schedule_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "idx_residency_policy_event_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "residency_policy_event",
+      "name": "residency_policy_event_pkey",
       "unique": true,
       "columns": [
         "id"

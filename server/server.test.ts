@@ -8835,8 +8835,8 @@ describe('M1 Express spine API (/server/app.ts)', () => {
       headers: bearer(ownerToken),
       body: JSON.stringify({ email: reviewerIdentity.email, displayName: reviewerIdentity.displayName, role: 'reviewer' }),
     });
-    const addRevJson = (await addRev.json()) as any;
-    const reviewerUserId = addRevJson.user_id;
+    const addRevJson = (await addRev.json()) as { userId: string };
+    const reviewerUserId = addRevJson.userId;
 
     const chartCsv = [
       'code,name,type,normal_side,statement_line_key',
@@ -8926,8 +8926,8 @@ describe('M1 Express spine API (/server/app.ts)', () => {
       },
       body: rawSlack,
     });
-    expect(goodSlackRes.status).toBe(200);
     const goodSlackJson = (await goodSlackRes.json()) as any;
+    expect(goodSlackRes.status).toBe(200);
     expect(goodSlackJson.success).toBe(true);
     expect(goodSlackJson.status).toBe('approved');
     expect(goodSlackJson.notification.channel).toBe('#finance-approvals');

@@ -1,16 +1,2 @@
 {
-  "WI-0084A": {
-    "session_id": "S-023",
-    "account": "A",
-    "model": "Gemini 3.5 Flash Lite",
-    "claimed_at": "2026-12-06T03:30:00Z",
-    "expires_at": "2026-12-06T07:30:00Z"
-  },
-  "WI-0084B": {
-    "session_id": "S-023",
-    "account": "A",
-    "model": "Gemini 3.5 Flash Lite",
-    "claimed_at": "2026-12-06T03:30:00Z",
-    "expires_at": "2026-12-06T07:30:00Z"
-  }
 }

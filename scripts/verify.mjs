@@ -8,23 +8,46 @@
  */
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { checkCorePurity } from './core-purity.mjs';
+import { runMoneyAstScan } from './money-ast.mjs';
+import { scanTautologicalTests } from './tautology.mjs';
+import { runFabricationScan } from './fabrication.mjs';
+import { runWorkIntegrityCheck } from './work-integrity.mjs';
+import { checkSessionContract } from './session-contract.mjs';
 
 const BUDGET_MS = 60_000;
 const IS_WIN = process.platform === 'win32';
 const binPath = (name) => join(process.cwd(), 'node_modules', '.bin', IS_WIN ? `${name}.cmd` : name);
 
-const STATIC_READONLY_STEPS = [
-  { id: 'core-purity', cmd: 'node', args: ['scripts/core-purity.mjs'] },
-  { id: 'money-ast', cmd: 'node', args: ['scripts/money-ast.mjs'] },
-  { id: 'tautology', cmd: 'node', args: ['scripts/tautology.mjs'] },
-  { id: 'fabrication', cmd: 'node', args: ['scripts/fabrication.mjs'] },
+const IN_PROCESS_GATES = [
+  { id: 'core-purity', fn: () => checkCorePurity(process.cwd()).violations },
+  { id: 'money-ast', fn: () => runMoneyAstScan(process.cwd()).violations },
+  { id: 'tautology', fn: () => scanTautologicalTests(process.cwd()).violations },
+  { id: 'fabrication', fn: () => runFabricationScan(process.cwd()).violations },
+  { id: 'work-integrity', fn: () => runWorkIntegrityCheck(process.cwd()).violations },
+  { id: 'session-contract', fn: () => checkSessionContract(process.cwd()).violations },
+];
+
+const STATIC_CLI_STEPS = [
   { id: 'readme-claims', cmd: 'node', args: ['scripts/readme-claims.mjs'] },
   { id: 'constitution', cmd: 'node', args: ['scripts/constitution-check.mjs'] },
   { id: 'licenses', cmd: 'node', args: ['scripts/license-check.mjs'] },
-  { id: 'work-integrity', cmd: 'node', args: ['scripts/work-integrity.mjs'] },
-  { id: 'session-contract', cmd: 'node', args: ['scripts/session-contract.mjs'] },
   { id: 'no-native-deps', cmd: 'node', args: ['scripts/no-native-deps.mjs'] },
   { id: 'schema-scope', cmd: 'node', args: ['scripts/schema-scope.mjs'] },
+];
+
+const STATIC_ORDER = [
+  'core-purity',
+  'money-ast',
+  'tautology',
+  'fabrication',
+  'readme-claims',
+  'constitution',
+  'licenses',
+  'work-integrity',
+  'session-contract',
+  'no-native-deps',
+  'schema-scope',
 ];
 
 const POST_TEST_STEPS = [
@@ -81,6 +104,31 @@ function runStepAsync(step) {
   });
 }
 
+function runInProcessGate(gate) {
+  const stepStart = Date.now();
+  try {
+    const violations = gate.fn();
+    const ok = violations.length === 0;
+    return {
+      id: gate.id,
+      ok,
+      exitCode: ok ? 0 : 1,
+      durationMs: Date.now() - stepStart,
+      stdout: '',
+      stderr: ok ? '' : `${gate.id.toUpperCase()} FAILED (${violations.length} violation(s)):\n${violations.map((v) => `  ✗ ${v}`).join('\n')}\n`,
+    };
+  } catch (err) {
+    return {
+      id: gate.id,
+      ok: false,
+      exitCode: 1,
+      durationMs: Date.now() - stepStart,
+      stdout: '',
+      stderr: `${err instanceof Error ? err.stack ?? err.message : String(err)}\n`,
+    };
+  }
+}
+
 function printResult(res) {
   const mark = res.ok ? 'PASS' : 'FAIL';
   console.log(`[${mark}] ${res.id.padEnd(16)} (${res.durationMs}ms)`);
@@ -93,56 +141,82 @@ function printResult(res) {
 const summary = [];
 let failed = false;
 
-// Phase 1: run read-only static AST checks, schema-parity, build -> bundle-size -> secret-scan
-// before Vitest starts so dist/ is quiescent, while launching typecheck from t=0 so it overlaps cleanly.
-const typecheckPromise = runStepAsync({
-  id: 'typecheck',
-  cmd: binPath('tsc'),
-  args: ['--noEmit'],
+// Phase 1: run build, typecheck, and schema-parity concurrently on 3 slots while the 4th slot
+// executes the 6 TS-AST/governance gates in-process (sharing one TypeScript module load) + 5 tiny CLI gates.
+const buildPromise = (async () => {
+  const out = [];
+  for (const step of POST_TEST_STEPS) {
+    const res = await runStepAsync(step);
+    out.push(res);
+    if (!res.ok) break;
+  }
+  return out;
+})();
+
+const typecheckPromise = runStepAsync({ id: 'typecheck', cmd: binPath('tsc'), args: ['--noEmit'] });
+const schemaParityPromise = runStepAsync({
+  id: 'schema-parity',
+  cmd: binPath('tsx'),
+  args: ['scripts/schema-parity.ts'],
 });
 
-const [schemaParityRes, staticResults, buildChainResults] = await Promise.all([
-  runStepAsync({ id: 'schema-parity', cmd: binPath('tsx'), args: ['scripts/schema-parity.ts'] }),
-  Promise.all(STATIC_READONLY_STEPS.map(runStepAsync)),
-  (async () => {
-    const out = [];
-    for (const step of POST_TEST_STEPS) {
-      const res = await runStepAsync(step);
-      out.push(res);
-      if (!res.ok) break;
-    }
-    return out;
-  })(),
+const staticPromise = (async () => {
+  const byId = new Map();
+  // Yield once so child processes spawn immediately before synchronous AST scans run on this thread.
+  await new Promise((r) => setImmediate(r));
+  for (const gate of IN_PROCESS_GATES) {
+    byId.set(gate.id, runInProcessGate(gate));
+    await new Promise((r) => setImmediate(r));
+  }
+  for (const step of STATIC_CLI_STEPS) {
+    byId.set(step.id, await runStepAsync(step));
+  }
+  return STATIC_ORDER.map((id) => byId.get(id));
+})();
+
+const [buildChainResults, typecheckRes, schemaParityRes, staticResults] = await Promise.all([
+  buildPromise,
+  typecheckPromise,
+  schemaParityPromise,
+  staticPromise,
 ]);
 
-const phase1Ordered = [...staticResults, schemaParityRes, ...buildChainResults];
-for (const res of phase1Ordered) {
+const phase1Failed =
+  buildChainResults.some((r) => !r.ok) ||
+  !schemaParityRes.ok ||
+  !typecheckRes.ok ||
+  staticResults.some((r) => !r.ok);
+
+// Phase 2: Vitest runs solo with 100% of CPU cores (zero PGLite/WASM starvation).
+const vitestRes = phase1Failed
+  ? {
+      id: 'vitest',
+      ok: true,
+      exitCode: 0,
+      durationMs: 0,
+      stdout: '',
+      stderr: '',
+    }
+  : await runStepAsync({
+      id: 'vitest',
+      cmd: binPath('vitest'),
+      args: ['run'],
+    });
+
+const allOrdered = [
+  ...staticResults,
+  schemaParityRes,
+  ...buildChainResults,
+  typecheckRes,
+  vitestRes,
+];
+for (const res of allOrdered) {
   summary.push(res);
   printResult(res);
   if (!res.ok) {
     failed = true;
     break;
   }
-}
-
-// Phase 2: Vitest starts immediately once dist/ is built & quiescent; collect typecheck cleanly alongside it.
-if (!failed) {
-  const [typecheckRes, vitestRes] = await Promise.all([
-    typecheckPromise,
-    runStepAsync({ id: 'vitest', cmd: binPath('vitest'), args: ['run'] }),
-  ]);
-  for (const res of [typecheckRes, vitestRes]) {
-    summary.push(res);
-    printResult(res);
-    if (!res.ok) {
-      failed = true;
-      break;
-    }
-  }
-} else {
-  const typecheckRes = await typecheckPromise;
-  summary.push(typecheckRes);
-  printResult(typecheckRes);
 }
 
 const totalMs = Date.now() - startedAt;

@@ -41,22 +41,49 @@ export default defineConfig({
     },
   },
   test: {
-    include: [
-      'core/**/*.test.ts',
-      'shared/**/*.test.ts',
-      'server/**/*.test.ts',
-      'db/**/*.test.ts',
-      'fixtures/**/*.test.ts',
-      'scripts/**/*.test.ts',
-      'src/**/*.test.ts',
-      'src/**/*.test.tsx',
-    ],
-    exclude: ['node_modules/**', 'dist/**', 'e2e/**'],
-    environment: 'node',
     testTimeout: 30000,
     hookTimeout: 30000,
-    // Scale fork pool to available vCPUs (2 on 2-vCPU CI runners, up to 4 on 4-vCPU sandboxes).
-    pool: 'forks',
-    poolOptions: { forks: { maxForks: VITEST_MAX_FORKS, minForks: 1 } },
+    poolOptions: {
+      vmThreads: {
+        maxThreads: Math.max(2, VITEST_MAX_FORKS - 1),
+        minThreads: Math.max(2, VITEST_MAX_FORKS - 1),
+      },
+      forks: {
+        maxForks: 1,
+        minForks: 1,
+      },
+    },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: [
+            'core/**/*.test.ts',
+            'shared/**/*.test.ts',
+            'server/auth/**/*.test.ts',
+            'server/db/**/*.test.ts',
+            'db/**/*.test.ts',
+            'fixtures/**/*.test.ts',
+            'scripts/**/*.test.ts',
+            'src/**/*.test.ts',
+            'src/**/*.test.tsx',
+          ],
+          exclude: ['node_modules/**', 'dist/**', 'e2e/**'],
+          environment: 'node',
+          pool: 'vmThreads',
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'server-http',
+          include: ['server/**/*.test.ts'],
+          exclude: ['node_modules/**', 'dist/**', 'e2e/**', 'server/auth/**/*.test.ts', 'server/db/**/*.test.ts'],
+          environment: 'node',
+          pool: 'forks',
+        },
+      },
+    ],
   },
 });

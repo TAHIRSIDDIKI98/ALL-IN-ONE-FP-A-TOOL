@@ -34,6 +34,9 @@ export const ERROR_CODES = [
   'ENTITLEMENT_REQUIRED',
   'OMNI_SIGNATURE_INVALID',
   'SOX_SOD_VIOLATION',
+  'REGION_IMMUTABLE',
+  'RESIDENCY_EGRESS_BLOCKED',
+  'BI_READONLY_VIOLATION',
   'INTERNAL_ERROR',
 ] as const;
 
@@ -229,6 +232,24 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorSpec> = {
     retryable: false,
     defaultUserMessage: 'Segregation of duties violation: preparer cannot approve their own item.',
     hint: 'Assign an independent reviewer or approver.',
+  },
+  REGION_IMMUTABLE: {
+    httpStatus: 409,
+    retryable: false,
+    defaultUserMessage: 'Company data residency region is immutable post-creation.',
+    hint: 'Ensure correct data region is selected during initial company setup.',
+  },
+  RESIDENCY_EGRESS_BLOCKED: {
+    httpStatus: 403,
+    retryable: false,
+    defaultUserMessage: 'Data egress to target region is blocked by data residency policy.',
+    hint: 'Provide an explicit override reason or target the authorized data region.',
+  },
+  BI_READONLY_VIOLATION: {
+    httpStatus: 403,
+    retryable: false,
+    defaultUserMessage: 'BI serving datasets are read-only and block modifications.',
+    hint: 'Use GET requests to query BI export manifests and serving views.',
   },
   INTERNAL_ERROR: {
     httpStatus: 500,

@@ -63,6 +63,14 @@ import { getSubscriptionState, upsertSubscriptionState, assertCompanyEntitled } 
 import { UpsertSubscriptionRequestSchema, SubscriptionStateSchema } from '../shared/billing.js';
 import { verifyStripeWebhookSignature } from './billing/stripe.js';
 import { listDsrRequests, createDsrRequest, executeDsrRequest } from './db/repositories/dsr.js';
+import { getCompanyDataRegion, listResidencyEvents, logResidencyPolicyEvent } from './db/repositories/residency.js';
+import { DataRegionSchema, CheckResidencyEgressRequestSchema, ResidencyPolicyEventSchema } from '../shared/residency.js';
+import { evaluateRegionEgress } from '../core/compliance/residency.js';
+import { listBenchmarkSeries, publishBenchmarkCohort } from './db/repositories/benchmarks.js';
+import { BenchmarkCohortRequestSchema, BenchmarkCohortResultSchema } from '../shared/benchmarks.js';
+import { computeBenchmarkCohort, computeManifestDigest, verifyListingManifest, validateGrantedScopes } from '../core/index.js';
+import { listMarketplaceListings, createMarketplaceListing, listMarketplaceInstalls, installMarketplaceListing, uninstallMarketplaceInstall } from './db/repositories/marketplace.js';
+import { CreateListingRequestSchema, InstallListingRequestSchema } from '../shared/marketplace.js';
 import { DsrRequestSchema, CreateDsrRequestSchema } from '../shared/privacy.js';
 import { CreateApiKeySchema, CreateWebhookSubscriptionSchema, SetFeatureFlagSchema } from '../shared/publicApi.js';
 import { BiDatasetNameSchema } from '../shared/biServing.js';
@@ -4513,6 +4521,340 @@ export function createSpineApp(context: SpineContext) {
             summary: `Task ${task.title} was ${task.status} via Microsoft Teams interactive action`,
           }),
         });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Data Residency Routes (WI-0084B)
+  app.get(
+    '/api/companies/:companyId/residency',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const dataRegion = await getCompanyDataRegion(db, companyId);
+        const events = await listResidencyEvents(db, companyId);
+        res.status(200).json({
+          dataRegion,
+          events: z.array(ResidencyPolicyEventSchema).parse(events),
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.patch(
+    '/api/companies/:companyId/residency',
+    requireAuth,
+    standardJson,
+    async (_req: Request, _res: Response, next: NextFunction) => {
+      try {
+        throw new AppError('REGION_IMMUTABLE', { userMessage: 'Company data residency region cannot be changed post-creation.' });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/residency/check',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can perform residency egress checks.' });
+        }
+
+        const body = parseBody(CheckResidencyEgressRequestSchema, req.body);
+        const companyRegion = DataRegionSchema.parse(await getCompanyDataRegion(db, companyId));
+        const evaluation = evaluateRegionEgress({
+          companyRegion,
+          targetRegion: body.targetRegion,
+          explicitOverrideReason: body.explicitOverrideReason ?? null,
+        });
+
+        const eventKind = body.explicitOverrideReason ? 'override_approved' : 'egress_check';
+        const event = await db.transaction(async (tx) => {
+          return logResidencyPolicyEvent(
+            tx,
+            companyId,
+            userId,
+            eventKind,
+            companyRegion,
+            body.targetRegion,
+            evaluation.allowed,
+            body.explicitOverrideReason ?? (evaluation.allowed ? 'Normal regional egress' : 'Region mismatch without override'),
+            new Date().toISOString(),
+          );
+        });
+
+        if (!evaluation.allowed) {
+          throw new AppError('RESIDENCY_EGRESS_BLOCKED', {
+            userMessage: 'Data egress to target region is blocked by data residency policy.',
+            details: { companyRegion, targetRegion: body.targetRegion },
+          });
+        }
+
+        res.status(200).json({
+          evaluation,
+          event: ResidencyPolicyEventSchema.parse(event),
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Public Benchmarks Routes (WI-0085B)
+  app.get(
+    '/api/companies/:companyId/benchmarks',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const series = await listBenchmarkSeries(db, companyId);
+        res.status(200).json({ series });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/benchmarks/publish',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can publish benchmark cohorts.' });
+        }
+
+        const body = parseBody(BenchmarkCohortRequestSchema, req.body);
+        const result = computeBenchmarkCohort({
+          metricKey: body.metricKey,
+          vertical: body.vertical,
+          samples: body.samples,
+          minCohortSize: body.minCohortSize,
+        });
+
+        const vintage = new Date().toISOString().slice(0, 7);
+        const now = new Date().toISOString();
+        const record = await db.transaction(async (tx) => {
+          return publishBenchmarkCohort(
+            tx,
+            companyId,
+            userId,
+            body.vertical,
+            body.metricKey,
+            result,
+            vintage,
+            now,
+          );
+        });
+
+        res.status(200).json({
+          result: BenchmarkCohortResultSchema.parse(result),
+          record,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Marketplace Routes (WI-0086B)
+  app.get(
+    '/api/companies/:companyId/marketplace/listings',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const listings = await listMarketplaceListings(db, companyId);
+        res.status(200).json({ listings });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/marketplace/listings',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can publish marketplace listings.' });
+        }
+
+        const body = parseBody(CreateListingRequestSchema, req.body);
+        const manifestSha256 = computeManifestDigest({
+          slug: body.slug,
+          version: body.version,
+          publisherKey: body.publisherKey,
+          requestedScopes: body.requestedScopes,
+        });
+
+        const verify = verifyListingManifest({
+          slug: body.slug,
+          version: body.version,
+          publisherKey: body.publisherKey,
+          requestedScopes: body.requestedScopes,
+          manifestSha256,
+          signatureHex: body.signatureHex,
+        });
+
+        if (!verify.valid) {
+          throw new AppError('VALIDATION_FAILED', {
+            userMessage: `Marketplace listing verification failed: ${verify.code}`,
+            details: { code: verify.code },
+          });
+        }
+
+        const now = new Date().toISOString();
+        const listing = await db.transaction(async (tx) => {
+          return createMarketplaceListing(
+            tx,
+            companyId,
+            userId,
+            {
+              slug: body.slug,
+              name: body.name,
+              publisherKey: body.publisherKey,
+              version: body.version,
+              requestedScopes: body.requestedScopes,
+              manifestSha256,
+              signatureHex: body.signatureHex,
+            },
+            now,
+          );
+        });
+
+        res.status(201).json({ listing });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/marketplace/installs',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const installs = await listMarketplaceInstalls(db, companyId);
+        res.status(200).json({ installs });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/marketplace/installs',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can install marketplace listings.' });
+        }
+
+        const body = parseBody(InstallListingRequestSchema, req.body);
+        if (!body.consentConfirmed) {
+          throw new AppError('VALIDATION_FAILED', { userMessage: 'Explicit scope consent confirmation is required.' });
+        }
+
+        const listings = await listMarketplaceListings(db, companyId);
+        const listing = listings.find((l) => l.id === body.listingId);
+        if (!listing) {
+          throw new AppError('NOT_FOUND', { userMessage: 'Marketplace listing not found.' });
+        }
+
+        const scopeCheck = validateGrantedScopes(listing.requestedScopes, body.grantedScopes);
+        if (!scopeCheck.valid) {
+          throw new AppError('VALIDATION_FAILED', {
+            userMessage: `Granted scopes exceed requested scopes: ${scopeCheck.code}`,
+            details: { code: scopeCheck.code },
+          });
+        }
+
+        const now = new Date().toISOString();
+        const install = await db.transaction(async (tx) => {
+          return installMarketplaceListing(
+            tx,
+            companyId,
+            userId,
+            body.listingId,
+            body.grantedScopes,
+            now,
+          );
+        });
+
+        res.status(201).json({ install });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.delete(
+    '/api/companies/:companyId/marketplace/installs/:installId',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can uninstall marketplace listings.' });
+        }
+
+        const rawId = req.params['installId'];
+        const installId = Array.isArray(rawId) ? rawId[0] : rawId;
+        if (!installId) {
+          throw new AppError('VALIDATION_FAILED', { userMessage: 'Install ID is required.' });
+        }
+
+        const now = new Date().toISOString();
+        const install = await db.transaction(async (tx) => {
+          return uninstallMarketplaceInstall(tx, companyId, userId, installId, now);
+        });
+
+        res.status(200).json({ install });
       } catch (error) {
         next(error);
       }

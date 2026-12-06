@@ -6,6 +6,7 @@ import { DimensionRbacPanel } from '../components/DimensionRbacPanel.js';
 import { SsoConfigPanel } from '../components/SsoConfigPanel.js';
 import { PrivacyDsrPanel } from '../components/PrivacyDsrPanel.js';
 import { BillingPanel } from '../components/BillingPanel.js';
+import { ResidencyPanel } from '../components/ResidencyPanel.js';
 import { ApiWebhooksPanel } from '../components/ApiWebhooksPanel.js';
 import { BiServingPanel } from '../components/BiServingPanel.js';
 import { useWorkspaceStore } from '../state/workspaceStore.js';
@@ -297,6 +298,11 @@ export default function SetupWizardPage({ onNavigate, forcedState }: SpinePagePr
           <PrivacyDsrPanel
             companyId={company.id}
             companyName={company.name}
+            client={createApiClient({ getToken: () => authToken })}
+            isOwner={true}
+          />
+          <ResidencyPanel
+            companyId={company.id}
             client={createApiClient({ getToken: () => authToken })}
             isOwner={true}
           />

@@ -1,38 +1,35 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { evaluateRegionEgress, verifyBackupRegionParity } from './residency.js';
 
-describe('Residency & Egress Guard Core', () => {
-  it('allows same region egress without override', () => {
-    const res = evaluateRegionEgress({ companyRegion: 'us', targetRegion: 'us' });
+describe('M5 Data Residency & Egress Guard (WI-0084A)', () => {
+  it('allows egress when target region matches company data region', () => {
+    const res = evaluateRegionEgress({ companyRegion: 'eu', targetRegion: 'eu' });
     expect(res.allowed).toBe(true);
     expect(res.code).toBeNull();
     expect(res.requiresAuditOverride).toBe(false);
   });
 
-  it('blocks cross-region egress without override reason', () => {
+  it('blocks egress on region mismatch when no override reason is given', () => {
     const res = evaluateRegionEgress({ companyRegion: 'eu', targetRegion: 'us' });
     expect(res.allowed).toBe(false);
     expect(res.code).toBe('RESIDENCY_EGRESS_BLOCKED');
     expect(res.requiresAuditOverride).toBe(true);
   });
 
-  it('allows cross-region egress with valid override reason', () => {
+  it('allows egress on region mismatch when an explicit override reason is provided', () => {
     const res = evaluateRegionEgress({
       companyRegion: 'eu',
       targetRegion: 'us',
-      explicitOverrideReason: 'Authorized cross-border backup dispatch ticket #9901',
+      explicitOverrideReason: 'Audit compliance exception #4482',
     });
     expect(res.allowed).toBe(true);
     expect(res.code).toBe('RESIDENCY_OVERRIDE_LOGGED');
     expect(res.requiresAuditOverride).toBe(true);
   });
 
-  it('verifies backup region parity', () => {
+  it('verifies backup region parity correctly', () => {
     expect(verifyBackupRegionParity('us', 'us').valid).toBe(true);
-    expect(verifyBackupResult('eu', 'us').valid).toBe(false);
+    expect(verifyBackupRegionParity('eu', 'ap').valid).toBe(false);
+    expect(verifyBackupRegionParity('eu', 'ap').code).toBe('BACKUP_REGION_MISMATCH');
   });
 });
-
-function verifyBackupResult(c: 'us' | 'eu' | 'ap', b: 'us' | 'eu' | 'ap') {
-  return verifyBackupRegionParity(c, b);
-}

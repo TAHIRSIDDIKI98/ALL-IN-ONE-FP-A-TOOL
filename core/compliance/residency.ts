@@ -1,22 +1,20 @@
-import { DataRegion, DataRegionSchema } from '../../shared/residency.js';
+export type DataRegion = 'us' | 'eu' | 'ap';
 
-export interface EgressEvaluationInput {
-  companyRegion: DataRegion;
-  targetRegion: DataRegion;
-  explicitOverrideReason?: string;
+export interface EvaluateRegionEgressInput {
+  readonly companyRegion: DataRegion;
+  readonly targetRegion: DataRegion;
+  readonly explicitOverrideReason?: string | null;
 }
 
-export interface EgressEvaluationResult {
-  allowed: boolean;
-  code: string | null;
-  requiresAuditOverride: boolean;
+export interface RegionEgressResult {
+  readonly allowed: boolean;
+  readonly code: string | null;
+  readonly requiresAuditOverride: boolean;
 }
 
-export function evaluateRegionEgress(input: EgressEvaluationInput): EgressEvaluationResult {
-  const parsedCompany = DataRegionSchema.parse(input.companyRegion);
-  const parsedTarget = DataRegionSchema.parse(input.targetRegion);
-
-  if (parsedCompany === parsedTarget) {
+export function evaluateRegionEgress(input: EvaluateRegionEgressInput): RegionEgressResult {
+  const { companyRegion, targetRegion, explicitOverrideReason } = input;
+  if (companyRegion === targetRegion) {
     return {
       allowed: true,
       code: null,
@@ -24,8 +22,8 @@ export function evaluateRegionEgress(input: EgressEvaluationInput): EgressEvalua
     };
   }
 
-  const hasOverride = Boolean(input.explicitOverrideReason && input.explicitOverrideReason.trim().length > 0);
-  if (!hasOverride) {
+  const hasReason = typeof explicitOverrideReason === 'string' && explicitOverrideReason.trim().length > 0;
+  if (!hasReason) {
     return {
       allowed: false,
       code: 'RESIDENCY_EGRESS_BLOCKED',
@@ -40,16 +38,8 @@ export function evaluateRegionEgress(input: EgressEvaluationInput): EgressEvalua
   };
 }
 
-export interface BackupParityResult {
-  valid: boolean;
-  code: string | null;
-}
-
-export function verifyBackupRegionParity(companyRegion: DataRegion, backupManifestRegion: DataRegion): BackupParityResult {
-  const c = DataRegionSchema.parse(companyRegion);
-  const b = DataRegionSchema.parse(backupManifestRegion);
-
-  const valid = c === b;
+export function verifyBackupRegionParity(companyRegion: DataRegion, backupManifestRegion: DataRegion): { readonly valid: boolean; readonly code: string | null } {
+  const valid = companyRegion === backupManifestRegion;
   return {
     valid,
     code: valid ? null : 'BACKUP_REGION_MISMATCH',

@@ -76,6 +76,7 @@ export const CompanySetupRequestSchema = z.object({
     .string()
     .transform((value) => value.trim())
     .refine((value) => value.length >= 1 && value.length <= 120, 'Entity name must be 1–120 characters.'),
+  dataRegion: DataRegionSchema.optional(),
 });
 
 export type CompanySetupRequest = z.infer<typeof CompanySetupRequestSchema>;

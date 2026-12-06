@@ -15,6 +15,8 @@ import { CapexPanel } from '../components/CapexPanel.js';
 import { TreasuryPanel } from '../components/TreasuryPanel.js';
 import { FluxPvmPanel } from '../components/FluxPvmPanel.js';
 import { ProfitabilityPanel } from '../components/ProfitabilityPanel.js';
+import { BenchmarksPanel } from '../components/BenchmarksPanel.js';
+import { MobileCompanionBar } from '../components/MobileCompanionBar.js';
 import {
   EmptyState,
   ErrorState,
@@ -31,7 +33,7 @@ import {
 import { useWorkspaceStore } from '../state/workspaceStore.js';
 import type { SpinePageProps } from './SignInPage.js';
 
-type StatementTab = 'pl' | 'bs' | 'cf' | 'bva' | 'flux' | 'dashboards' | 'consolidation' | 'ai' | 'capex' | 'treasury';
+type StatementTab = 'pl' | 'bs' | 'cf' | 'bva' | 'flux' | 'dashboards' | 'consolidation' | 'ai' | 'capex' | 'treasury' | 'benchmarks';
 
 interface StatementLine {
   readonly label: string;
@@ -92,7 +94,8 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
       param === 'consolidation' ||
       param === 'ai' ||
       param === 'capex' ||
-      param === 'treasury'
+      param === 'treasury' ||
+      param === 'benchmarks'
     ) {
       return param;
     }
@@ -419,6 +422,7 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
               { id: 'ai', label: 'AI & Commentary' },
               { id: 'capex', label: 'CapEx & Depreciation' },
               { id: 'treasury', label: 'Treasury & Runway' },
+              { id: 'benchmarks', label: 'Public Benchmarks' },
             ] as const
           ).map((t) => (
             <button
@@ -479,6 +483,12 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
           authToken={authToken}
           onOpenImport={() => navigate('/import')}
           onSelectCashCitation={() => selectTab('bs')}
+        />
+      ) : activeTab === 'benchmarks' ? (
+        <BenchmarksPanel
+          client={createApiClient({ getToken: () => authToken })}
+          companyId={companyId}
+          isOwner={true}
         />
       ) : activeTab === 'dashboards' ? (
         <DashboardsPanel
@@ -725,6 +735,7 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
           </p>
         </div>
       )}
+      <MobileCompanionBar onNavigate={navigate} />
     </section>
   );
 }

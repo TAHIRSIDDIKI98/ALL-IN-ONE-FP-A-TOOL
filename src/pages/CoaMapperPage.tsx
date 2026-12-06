@@ -18,6 +18,7 @@ import {
 } from '../api/client.js';
 import { EmptyState, ErrorState, LoadingState, PartialBanner } from '../components/StateFrame.js';
 import { useWorkspaceStore } from '../state/workspaceStore.js';
+import { MarketplaceDrawer } from '../components/MarketplaceDrawer.js';
 import type { SpinePageProps } from './SignInPage.js';
 
 type MapperAction = 'load' | 'import' | 'loadMapping' | 'commitMapping' | 'applyPack';
@@ -966,6 +967,11 @@ export default function CoaMapperPage({ onNavigate, forcedState }: SpinePageProp
         appliedResult={appliedPack}
         onSelect={(key) => setSelectedPackKey(key)}
         onApply={(key) => void applyPack(key)}
+      />
+      <MarketplaceDrawer
+        client={createApiClient({ getToken: () => authToken })}
+        companyId={companyId}
+        isOwner={true}
       />
       <div className="space-y-2">
         <label htmlFor="chart-csv-more" className="block text-sm font-medium text-slate-700">

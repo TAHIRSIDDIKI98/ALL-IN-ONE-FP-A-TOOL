@@ -18,3 +18,9 @@ export const ResidencyPolicyEventSchema = z.object({
   createdAt: z.string(),
 });
 export type ResidencyPolicyEvent = z.infer<typeof ResidencyPolicyEventSchema>;
+
+export const CheckResidencyEgressRequestSchema = z.object({
+  targetRegion: DataRegionSchema,
+  explicitOverrideReason: z.string().optional(),
+});
+export type CheckResidencyEgressRequest = z.infer<typeof CheckResidencyEgressRequestSchema>;

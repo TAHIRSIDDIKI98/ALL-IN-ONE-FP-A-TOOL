@@ -74,6 +74,10 @@ import {
   type CreateDsrRequest,
 } from '../../shared/privacy.js';
 import type { SubscriptionState, UpsertSubscriptionRequest } from '../../shared/billing.js';
+import type { ResidencyPolicyEvent, CheckResidencyEgressRequest } from '../../shared/residency.js';
+import type { RegionEgressResult } from '../../core/compliance/residency.js';
+import type { BenchmarkCohortRequest, BenchmarkCohortResult, BenchmarkSeriesRecord } from '../../shared/benchmarks.js';
+import type { CreateListingRequest, InstallListingRequest, MarketplaceListingRecord, MarketplaceInstallRecord } from '../../shared/marketplace.js';
 import {
   ApiKeyRecordSchema,
   CreateApiKeyResponseSchema,
@@ -933,6 +937,15 @@ export interface ApiClient {
   getBillingOverview(companyId: string): Promise<{ readonly subscription: SubscriptionState | null; readonly usage: { readonly aiCallsLastHour: number } }>;
   updateBillingSubscription(companyId: string, request: UpsertSubscriptionRequest): Promise<SubscriptionState>;
   createBillingPortalSession(companyId: string): Promise<{ readonly url: string; readonly returnUrl: string; readonly mode: string }>;
+  getDataResidency(companyId: string): Promise<{ readonly dataRegion: string; readonly events: readonly ResidencyPolicyEvent[] }>;
+  checkResidencyEgress(companyId: string, request: CheckResidencyEgressRequest): Promise<{ readonly evaluation: RegionEgressResult; readonly event: ResidencyPolicyEvent }>;
+  listBenchmarks(companyId: string): Promise<{ readonly series: readonly BenchmarkSeriesRecord[] }>;
+  publishBenchmarkCohort(companyId: string, request: BenchmarkCohortRequest): Promise<{ readonly result: BenchmarkCohortResult; readonly record: BenchmarkSeriesRecord }>;
+  listMarketplaceListings(companyId: string): Promise<{ readonly listings: readonly MarketplaceListingRecord[] }>;
+  createMarketplaceListing(companyId: string, request: CreateListingRequest): Promise<{ readonly listing: MarketplaceListingRecord }>;
+  listMarketplaceInstalls(companyId: string): Promise<{ readonly installs: readonly MarketplaceInstallRecord[] }>;
+  installMarketplaceListing(companyId: string, request: InstallListingRequest): Promise<{ readonly install: MarketplaceInstallRecord }>;
+  uninstallMarketplaceListing(companyId: string, installId: string): Promise<{ readonly install: MarketplaceInstallRecord }>;
 }
 
 export type {
@@ -1959,6 +1972,55 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       request<{ readonly url: string; readonly returnUrl: string; readonly mode: string }>(
         'POST',
         `/api/companies/${encodeURIComponent(companyId)}/billing/portal`,
+      ),
+    getDataResidency: (companyId) =>
+      request<{ readonly dataRegion: string; readonly events: readonly ResidencyPolicyEvent[] }>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/residency`,
+      ),
+    checkResidencyEgress: (companyId, body) =>
+      request<{ readonly evaluation: RegionEgressResult; readonly event: ResidencyPolicyEvent }>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/residency/check`,
+        body,
+      ),
+    listBenchmarks: (companyId: string) =>
+      request<{ readonly series: readonly BenchmarkSeriesRecord[] }>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/benchmarks`,
+      ),
+    publishBenchmarkCohort: (companyId: string, body: BenchmarkCohortRequest) =>
+      request<{ readonly result: BenchmarkCohortResult; readonly record: BenchmarkSeriesRecord }>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/benchmarks/publish`,
+        body,
+      ),
+    listMarketplaceListings: (companyId: string) =>
+      request<{ readonly listings: readonly MarketplaceListingRecord[] }>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/marketplace/listings`,
+      ),
+    createMarketplaceListing: (companyId: string, body: CreateListingRequest) =>
+      request<{ readonly listing: MarketplaceListingRecord }>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/marketplace/listings`,
+        body,
+      ),
+    listMarketplaceInstalls: (companyId: string) =>
+      request<{ readonly installs: readonly MarketplaceInstallRecord[] }>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/marketplace/installs`,
+      ),
+    installMarketplaceListing: (companyId: string, body: InstallListingRequest) =>
+      request<{ readonly install: MarketplaceInstallRecord }>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/marketplace/installs`,
+        body,
+      ),
+    uninstallMarketplaceListing: (companyId: string, installId: string) =>
+      request<{ readonly install: MarketplaceInstallRecord }>(
+        'DELETE',
+        `/api/companies/${encodeURIComponent(companyId)}/marketplace/installs/${encodeURIComponent(installId)}`,
       ),
     listReportSchedules: async (companyId) =>
       z.array(ReportScheduleRecordSchema).parse(

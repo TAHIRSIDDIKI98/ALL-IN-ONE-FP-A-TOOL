@@ -28,4 +28,6 @@ export * from './ops/billing.js';
 export * from './ops/webhooks.js';
 export * from './ops/omniActions.js';
 export * from './compliance/residency.js';
+export * from './benchmarks/index.js';
+export * from './marketplace/registry.js';
 

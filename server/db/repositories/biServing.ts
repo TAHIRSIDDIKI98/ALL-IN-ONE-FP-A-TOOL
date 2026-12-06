@@ -8,7 +8,9 @@ import type { SqlExecutor } from '../migrate.js';
 export function assertBiReadOnlyMethod(method: string): void {
   const upper = method.trim().toUpperCase();
   if (upper !== 'GET' && upper !== 'HEAD' && upper !== 'OPTIONS') {
-    throw new Error('BI_READONLY_VIOLATION');
+    throw new AppError('BI_READONLY_VIOLATION', {
+      userMessage: 'BI serving datasets are read-only and block modifications.',
+    });
   }
 }
 

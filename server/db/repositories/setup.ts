@@ -205,10 +205,10 @@ export async function createCompanyWorkspace(
   const actorId = await ensureAppUser(tx, actor);
 
   const companyRes = await tx.query<IdRow>(
-    `INSERT INTO company (name, base_currency, coa_version)
-     VALUES ($1, $2, 1)
+    `INSERT INTO company (name, base_currency, data_region, coa_version)
+     VALUES ($1, $2, $3, 1)
      RETURNING id`,
-    [request.companyName, request.baseCurrency],
+    [request.companyName, request.baseCurrency, request.dataRegion ?? 'us'],
   );
   const companyId = companyRes.rows[0]?.id;
   if (companyId === undefined) {

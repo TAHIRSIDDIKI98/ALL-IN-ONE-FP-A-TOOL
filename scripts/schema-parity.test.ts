@@ -1,9 +1,8 @@
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { diffSnapshots, type SchemaSnapshot } from './schema-parity.js';
+import { diffSnapshots, runSchemaParity, type SchemaSnapshot } from './schema-parity.js';
 
 const tempDirs: string[] = [];
 
@@ -64,30 +63,31 @@ describe('WI-0014 schema parity & drift gate (D1, §3.4)', () => {
     expect(result.differences.length).toBeGreaterThanOrEqual(5);
   });
 
-  it('fails with exit code 1 when a migration is added without regenerating the snapshot', () => {
+  it('fails with exit code 1 when a migration is added without regenerating the snapshot', async () => {
     const root = mkdtempSync(join(tmpdir(), 'onefpa-schema-parity-'));
     tempDirs.push(root);
-    mkdirSync(join(root, 'db', 'migrations'), { recursive: true });
-    const migrationsSrc = join(process.cwd(), 'db', 'migrations');
-    for (const file of readdirSync(migrationsSrc).filter((f) => f.endsWith('.sql')).sort()) {
-      copyFileSync(join(migrationsSrc, file), join(root, 'db', 'migrations', file));
-    }
-    copyFileSync(join(process.cwd(), 'db', 'schema.snapshot.json'), join(root, 'db', 'schema.snapshot.json'));
+    const migrationsDir = join(root, 'db', 'migrations');
+    mkdirSync(migrationsDir, { recursive: true });
     writeFileSync(
-      join(root, 'db', 'migrations', '9999_drift.sql'),
+      join(migrationsDir, '0001_base.sql'),
+      'CREATE TABLE account (id uuid PRIMARY KEY, code text NOT NULL);\n',
+    );
+
+    const init = await runSchemaParity({ root, update: true, neonUrl: '' });
+    expect(init.exitCode).toBe(0);
+    expect(init.stdout).toContain('snapshot updated');
+
+    const clean = await runSchemaParity({ root, update: false, neonUrl: '' });
+    expect(clean.exitCode).toBe(0);
+    expect(clean.stdout).toContain('schema-parity green on PGLite');
+
+    writeFileSync(
+      join(migrationsDir, '9999_drift.sql'),
       'ALTER TABLE account ADD COLUMN unapproved_flag boolean NOT NULL DEFAULT false;\n',
     );
 
-    const result = spawnSync(
-      join(process.cwd(), 'node_modules', '.bin', 'tsx'),
-      [join(process.cwd(), 'scripts', 'schema-parity.ts'), '--root', root],
-      {
-        encoding: 'utf8',
-        env: { ...process.env, NEON_PARITY_DATABASE_URL: '' },
-      },
-    );
-
-    expect(result.status).toBe(1);
+    const result = await runSchemaParity({ root, update: false, neonUrl: '' });
+    expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('SCHEMA PARITY GATE FAILED');
     expect(result.stderr).toContain('unexpected column account.unapproved_flag');
     expect(result.stderr).toContain('--update');

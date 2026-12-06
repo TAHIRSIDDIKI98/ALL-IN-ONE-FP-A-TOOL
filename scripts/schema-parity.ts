@@ -289,7 +289,7 @@ export function diffSnapshots(expected: SchemaSnapshot, actual: SchemaSnapshot):
   return { equal: differences.length === 0, differences };
 }
 
-async function introspectPgliteDatabase(migrationsDir: string): Promise<SchemaSnapshot> {
+export async function introspectPgliteDatabase(migrationsDir: string): Promise<SchemaSnapshot> {
   const pg = new PGlite();
   try {
     const executor: SqlExecutor = {
@@ -337,59 +337,74 @@ async function introspectNeonDatabase(databaseUrl: string): Promise<SchemaSnapsh
   }
 }
 
-async function main(): Promise<number> {
-  const rootIdx = process.argv.indexOf('--root');
-  const root = rootIdx !== -1 && process.argv[rootIdx + 1] ? String(process.argv[rootIdx + 1]) : process.cwd();
-  const update = process.argv.includes('--update');
+export interface SchemaParityRunResult {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+export async function runSchemaParity(options: {
+  readonly root?: string;
+  readonly update?: boolean;
+  readonly neonUrl?: string | undefined;
+} = {}): Promise<SchemaParityRunResult> {
+  const root = options.root ?? process.cwd();
+  const update = options.update ?? false;
+  const neonUrl = options.neonUrl !== undefined ? options.neonUrl : process.env['NEON_PARITY_DATABASE_URL'];
 
   const migrationsDir = join(root, 'db', 'migrations');
   const snapshotPath = join(root, 'db', 'schema.snapshot.json');
+  let stdout = '';
+  let stderr = '';
 
   const actual = await introspectPgliteDatabase(migrationsDir);
 
   if (update) {
     writeFileSync(snapshotPath, `${JSON.stringify(actual, null, 2)}\n`);
-    process.stdout.write(
-      `schema-parity: snapshot updated (${actual.tableCount} tables, ${actual.columns.length} columns, ${actual.migration}).\n`,
-    );
-    return 0;
+    stdout += `schema-parity: snapshot updated (${actual.tableCount} tables, ${actual.columns.length} columns, ${actual.migration}).\n`;
+    return { exitCode: 0, stdout, stderr };
   }
 
   const expected = JSON.parse(readFileSync(snapshotPath, 'utf8')) as SchemaSnapshot;
   const drift = diffSnapshots(expected, actual);
   if (!drift.equal) {
-    process.stderr.write('SCHEMA PARITY GATE FAILED: migrations on PGLite drifted from db/schema.snapshot.json\n');
+    stderr += 'SCHEMA PARITY GATE FAILED: migrations on PGLite drifted from db/schema.snapshot.json\n';
     for (const difference of drift.differences.slice(0, 40)) {
-      process.stderr.write(`  ✗ ${difference}\n`);
+      stderr += `  ✗ ${difference}\n`;
     }
     if (drift.differences.length > 40) {
-      process.stderr.write(`  … ${drift.differences.length - 40} more difference(s)\n`);
+      stderr += `  … ${drift.differences.length - 40} more difference(s)\n`;
     }
-    process.stderr.write('  Fix: re-run `npx tsx scripts/schema-parity.ts --update` in the same commit as the migration.\n');
-    return 1;
+    stderr += '  Fix: re-run `npx tsx scripts/schema-parity.ts --update` in the same commit as the migration.\n';
+    return { exitCode: 1, stdout, stderr };
   }
 
-  const neonUrl = process.env['NEON_PARITY_DATABASE_URL'];
   if (neonUrl === undefined || neonUrl.trim().length === 0) {
-    process.stdout.write(
-      `schema-parity green on PGLite (${actual.tableCount} tables, ${actual.columns.length} columns, ${actual.indexes.length} indexes, ${actual.triggers.length} triggers); Neon leg SKIPPED (NEON_PARITY_DATABASE_URL unset).\n`,
-    );
-    return 0;
+    stdout += `schema-parity green on PGLite (${actual.tableCount} tables, ${actual.columns.length} columns, ${actual.indexes.length} indexes, ${actual.triggers.length} triggers); Neon leg SKIPPED (NEON_PARITY_DATABASE_URL unset).\n`;
+    return { exitCode: 0, stdout, stderr };
   }
 
   const neon = await introspectNeonDatabase(neonUrl);
   const parity = diffSnapshots(expected, neon);
   if (!parity.equal) {
-    process.stderr.write('NEON PARITY FAILED: Neon schema differs from db/schema.snapshot.json\n');
+    stderr += 'NEON PARITY FAILED: Neon schema differs from db/schema.snapshot.json\n';
     for (const difference of parity.differences.slice(0, 40)) {
-      process.stderr.write(`  ✗ ${difference}\n`);
+      stderr += `  ✗ ${difference}\n`;
     }
-    return 1;
+    return { exitCode: 1, stdout, stderr };
   }
-  process.stdout.write(
-    `schema-parity green on PGLite and Neon parity confirmed (${neon.tableCount} tables identical to snapshot).\n`,
-  );
-  return 0;
+  stdout += `schema-parity green on PGLite and Neon parity confirmed (${neon.tableCount} tables identical to snapshot).\n`;
+  return { exitCode: 0, stdout, stderr };
+}
+
+async function main(): Promise<number> {
+  const rootIdx = process.argv.indexOf('--root');
+  const root = rootIdx !== -1 && process.argv[rootIdx + 1] ? String(process.argv[rootIdx + 1]) : process.cwd();
+  const update = process.argv.includes('--update');
+  const result = await runSchemaParity({ root, update });
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  return result.exitCode;
 }
 
 const isEntryPoint = process.argv[1] !== undefined && /schema-parity\.(ts|js|mjs)$/.test(process.argv[1]);

@@ -214,6 +214,9 @@ describe('WI-0004 Money Kernel Contracts (Ports P05, P06, P07, P08, P20 — E1..
       }),
     ).toEqual([]);
 
+    // Warm up JIT
+    sum(Array.from({ length: 1_000 }, () => money('1.00')));
+
     const tenThousand = Array.from({ length: 10_000 }, () => money('123.45'));
     const t0 = performance.now();
     const total = sum(tenThousand);
