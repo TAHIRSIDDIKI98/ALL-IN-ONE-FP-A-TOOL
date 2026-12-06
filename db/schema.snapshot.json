@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "0025_m4_api_webhooks",
-  "migration": "db/migrations/0025_m4_api_webhooks.sql",
-  "tableCount": 66,
+  "schemaVersion": "0027_m5_erp_enterprise",
+  "migration": "db/migrations/0027_m5_erp_enterprise.sql",
+  "tableCount": 68,
   "tables": [
     "account",
     "ai_egress_audit",
@@ -22,6 +22,7 @@
     "commission_tier",
     "company",
     "connector_config",
+    "connector_feed_mapping",
     "consolidation_run",
     "control_attestation",
     "credit_facility",
@@ -32,6 +33,7 @@
     "dsr_request",
     "entity",
     "entity_ownership",
+    "erp_company_code_map",
     "exception_finding",
     "exception_finding_event",
     "feature_flag",
@@ -1849,6 +1851,62 @@
       "default": "now()"
     },
     {
+      "table": "connector_feed_mapping",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "connector_feed_mapping",
+      "column": "connector_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "connector_feed_mapping",
+      "column": "feed_kind",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "connector_feed_mapping",
+      "column": "target_module",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "connector_feed_mapping",
+      "column": "source_field",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "connector_feed_mapping",
+      "column": "target_account_code",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "connector_feed_mapping",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "consolidation_run",
       "column": "id",
       "type": "uuid",
@@ -2515,6 +2573,48 @@
     },
     {
       "table": "entity_ownership",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "erp_company_code_map",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "erp_company_code_map",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "erp_company_code_map",
+      "column": "provider",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "erp_company_code_map",
+      "column": "external_company_code",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "erp_company_code_map",
+      "column": "entity_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "erp_company_code_map",
       "column": "created_at",
       "type": "timestamp with time zone",
       "nullable": false,
@@ -8268,6 +8368,114 @@
       "references": "connector_config.company_id"
     },
     {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "connector_feed_mapping.company_id"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_connector_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "connector_feed_mapping.connector_id"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "connector_feed_mapping.created_at"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_feed_kind_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "connector_feed_mapping.feed_kind"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_feed_kind_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "connector_feed_mapping.feed_kind"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "connector_feed_mapping.id"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_source_field_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "connector_feed_mapping.source_field"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_target_account_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "connector_feed_mapping.target_account_code"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_target_module_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "connector_feed_mapping.target_module"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_target_module_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "connector_feed_mapping.target_module"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_company_id_connector_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "connector_id"
+      ],
+      "references": "connector_config.id"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "connector_feed_mapping.id"
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "connector_feed_mapping.id"
+    },
+    {
       "table": "consolidation_run",
       "name": "consolidation_run_audit_entry_id_not_null",
       "type": "CHECK",
@@ -9591,6 +9799,104 @@
         "child_entity_id"
       ],
       "references": "entity_ownership.company_id"
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "erp_company_code_map.company_id"
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "erp_company_code_map.created_at"
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_entity_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "erp_company_code_map.entity_id"
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_external_company_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "erp_company_code_map.external_company_code"
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "erp_company_code_map.id"
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_provider_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "erp_company_code_map.provider"
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_provider_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "erp_company_code_map.provider"
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_company_id_entity_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "entity_id"
+      ],
+      "references": "entity.id"
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "erp_company_code_map.id"
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "erp_company_code_map.id"
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_company_id_provider_external_company_c_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "provider",
+        "external_company_code"
+      ],
+      "references": "erp_company_code_map.company_id"
     },
     {
       "table": "exception_finding",
@@ -15994,6 +16300,40 @@
       ]
     },
     {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "connector_feed_mapping_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "idx_connector_feed_mapping_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "connector_feed_mapping",
+      "name": "idx_connector_feed_mapping_connector",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "connector_id"
+      ]
+    },
+    {
       "table": "consolidation_run",
       "name": "consolidation_run_company_id_id_key",
       "unique": true,
@@ -16284,6 +16624,50 @@
         "company_id",
         "parent_entity_id",
         "child_entity_id"
+      ]
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_company_id_provider_external_company_c_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "provider",
+        "external_company_code"
+      ]
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "erp_company_code_map_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "idx_erp_company_code_map_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "erp_company_code_map",
+      "name": "idx_erp_company_code_map_entity",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "entity_id"
       ]
     },
     {

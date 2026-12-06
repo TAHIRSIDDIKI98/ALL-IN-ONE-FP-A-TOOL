@@ -1,0 +1,9 @@
+{
+  "sourceSystem": "bank_plaid",
+  "currency": "USD",
+  "expectedRowCount": 4,
+  "transactions": [
+    { "entryRef": "PL-TXN-501", "date": "2026-01-12", "accountCode": "1100", "debit": "7340.25", "credit": "7340.25" },
+    { "entryRef": "PL-TXN-502", "date": "2026-01-28", "accountCode": "1100", "debit": "2500.00", "credit": "2500.00" }
+  ]
+}

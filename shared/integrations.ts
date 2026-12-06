@@ -16,6 +16,12 @@ export const CONNECTOR_SOURCE_SYSTEMS = [
   'xero',
   'netsuite',
   'dynamics_365',
+  'hris_workday',
+  'crm_salesforce',
+  'billing_stripe',
+  'bank_plaid',
+  'sap_s4hana',
+  'oracle_fusion',
 ] as const;
 
 export const ConnectorSourceSystemSchema = z.enum(CONNECTOR_SOURCE_SYSTEMS);
@@ -221,12 +227,123 @@ export const Dynamics365SyncPayloadSchema = z.object({
   journals: z.array(Dynamics365GeneralJournalSchema).min(1),
 });
 
+export const HrisWorkdayRowSchema = z.object({
+  entryRef: z.string().trim().min(1).max(120),
+  date: z.string().trim().min(1).max(32),
+  department: z.string().trim().min(1).max(64),
+  accountCode: z.string().trim().min(1).max(32).default('6000'),
+  debit: z.string().trim().default(''),
+  credit: z.string().trim().default(''),
+  description: z.string().max(400).default(''),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+});
+
+export const HrisWorkdaySyncPayloadSchema = z.object({
+  sourceSystem: z.literal('hris_workday'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  expectedRowCount: z.number().int().nonnegative().optional(),
+  payrollEntries: z.array(HrisWorkdayRowSchema).min(1),
+});
+
+export const CrmSalesforceRowSchema = z.object({
+  entryRef: z.string().trim().min(1).max(120),
+  date: z.string().trim().min(1).max(32),
+  statementLineKey: z.string().trim().min(1).max(120),
+  accountCode: z.string().trim().min(1).max(32).default('4000'),
+  debit: z.string().trim().default(''),
+  credit: z.string().trim().default(''),
+  description: z.string().max(400).default(''),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+});
+
+export const CrmSalesforceSyncPayloadSchema = z.object({
+  sourceSystem: z.literal('crm_salesforce'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  expectedRowCount: z.number().int().nonnegative().optional(),
+  opportunities: z.array(CrmSalesforceRowSchema).min(1),
+});
+
+export const BillingStripeRowSchema = z.object({
+  entryRef: z.string().trim().min(1).max(120),
+  date: z.string().trim().min(1).max(32),
+  accountCode: z.string().trim().min(1).max(32).default('4100'),
+  debit: z.string().trim().default(''),
+  credit: z.string().trim().default(''),
+  description: z.string().max(400).default(''),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+});
+
+export const BillingStripeSyncPayloadSchema = z.object({
+  sourceSystem: z.literal('billing_stripe'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  expectedRowCount: z.number().int().nonnegative().optional(),
+  invoices: z.array(BillingStripeRowSchema).min(1),
+});
+
+export const BankPlaidRowSchema = z.object({
+  entryRef: z.string().trim().min(1).max(120),
+  date: z.string().trim().min(1).max(32),
+  accountCode: z.string().trim().min(1).max(32).default('1100'),
+  debit: z.string().trim().default(''),
+  credit: z.string().trim().default(''),
+  description: z.string().max(400).default(''),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+});
+
+export const BankPlaidSyncPayloadSchema = z.object({
+  sourceSystem: z.literal('bank_plaid'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  expectedRowCount: z.number().int().nonnegative().optional(),
+  transactions: z.array(BankPlaidRowSchema).min(1),
+});
+
+export const SapS4HanaRowSchema = z.object({
+  entryRef: z.string().trim().min(1).max(120),
+  entryDate: z.string().trim().min(1).max(32),
+  accountCode: z.string().trim().min(1).max(32),
+  costCenter: z.string().trim().min(1).max(64).optional(),
+  debit: z.string().trim().default(''),
+  credit: z.string().trim().default(''),
+  description: z.string().max(400).default(''),
+});
+
+export const SapS4HanaSyncPayloadSchema = z.object({
+  sourceSystem: z.literal('sap_s4hana'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  companyCode: z.string().trim().min(1).max(32).optional(),
+  expectedRowCount: z.number().int().nonnegative().optional(),
+  entries: z.array(SapS4HanaRowSchema).min(1),
+});
+
+export const OracleFusionRowSchema = z.object({
+  entryRef: z.string().trim().min(1).max(120),
+  entryDate: z.string().trim().min(1).max(32),
+  accountCode: z.string().trim().min(1).max(32),
+  debit: z.string().trim().default(''),
+  credit: z.string().trim().default(''),
+  description: z.string().max(400).default(''),
+});
+
+export const OracleFusionSyncPayloadSchema = z.object({
+  sourceSystem: z.literal('oracle_fusion'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  ledgerName: z.string().trim().min(1).max(120).optional(),
+  expectedRowCount: z.number().int().nonnegative().optional(),
+  entries: z.array(OracleFusionRowSchema).min(1),
+});
+
 export const ConnectorSyncPayloadSchema = z.discriminatedUnion('sourceSystem', [
   GoogleSheetsSyncPayloadSchema,
   QuickBooksSyncPayloadSchema,
   XeroSyncPayloadSchema,
   NetSuiteSyncPayloadSchema,
   Dynamics365SyncPayloadSchema,
+  HrisWorkdaySyncPayloadSchema,
+  CrmSalesforceSyncPayloadSchema,
+  BillingStripeSyncPayloadSchema,
+  BankPlaidSyncPayloadSchema,
+  SapS4HanaSyncPayloadSchema,
+  OracleFusionSyncPayloadSchema,
 ]);
 
 export type ConnectorSyncPayload = z.infer<typeof ConnectorSyncPayloadSchema>;
@@ -240,6 +357,32 @@ export const CreateConnectorRequestSchema = z.object({
 });
 
 export type CreateConnectorRequest = z.infer<typeof CreateConnectorRequestSchema>;
+
+export const ConnectorFeedKindSchema = z.enum(['hris_workday', 'crm_salesforce', 'billing_stripe', 'bank_plaid']);
+export type ConnectorFeedKind = z.infer<typeof ConnectorFeedKindSchema>;
+
+export const ConnectorTargetModuleSchema = z.enum(['workforce', 'sales', 'saas', 'treasury']);
+export type ConnectorTargetModule = z.infer<typeof ConnectorTargetModuleSchema>;
+
+export const ConnectorFeedMappingSchema = z.object({
+  id: z.string().uuid(),
+  companyId: z.string().uuid(),
+  connectorId: z.string().uuid(),
+  feedKind: ConnectorFeedKindSchema,
+  targetModule: ConnectorTargetModuleSchema,
+  sourceField: z.string().trim().min(1).max(120),
+  targetAccountCode: z.string().trim().min(1).max(32),
+  createdAt: z.string(),
+});
+export type ConnectorFeedMapping = z.infer<typeof ConnectorFeedMappingSchema>;
+
+export const UpsertFeedMappingRequestSchema = z.object({
+  feedKind: ConnectorFeedKindSchema,
+  targetModule: ConnectorTargetModuleSchema,
+  sourceField: z.string().trim().min(1).max(120),
+  targetAccountCode: z.string().trim().min(1).max(32),
+});
+export type UpsertFeedMappingRequest = z.infer<typeof UpsertFeedMappingRequestSchema>;
 
 export const SyncConnectorRequestSchema = z.object({
   mode: SyncModeSchema.default('incremental'),

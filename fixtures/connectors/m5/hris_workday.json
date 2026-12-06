@@ -1,0 +1,9 @@
+{
+  "sourceSystem": "hris_workday",
+  "currency": "USD",
+  "expectedRowCount": 4,
+  "payrollEntries": [
+    { "entryRef": "WD-PAY-2026-01", "date": "2026-01-31", "department": "ENG", "accountCode": "6000", "debit": "12000.00", "credit": "12000.00" },
+    { "entryRef": "WD-PAY-2026-02", "date": "2026-01-31", "department": "SALES", "accountCode": "6000", "debit": "6500.00", "credit": "6500.00" }
+  ]
+}

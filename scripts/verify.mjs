@@ -7,8 +7,11 @@
  * enforcing STOP-THE-LINE on any failure and asserting total elapsed time < 60s.
  */
 import { spawn } from 'node:child_process';
+import { join } from 'node:path';
 
 const BUDGET_MS = 60_000;
+const IS_WIN = process.platform === 'win32';
+const binPath = (name) => join(process.cwd(), 'node_modules', '.bin', IS_WIN ? `${name}.cmd` : name);
 
 const STATIC_READONLY_STEPS = [
   { id: 'core-purity', cmd: 'node', args: ['scripts/core-purity.mjs'] },
@@ -25,7 +28,7 @@ const STATIC_READONLY_STEPS = [
 ];
 
 const POST_TEST_STEPS = [
-  { id: 'build', cmd: './node_modules/.bin/vite', args: ['build'] },
+  { id: 'build', cmd: binPath('vite'), args: ['build'] },
   { id: 'bundle-size', cmd: 'node', args: ['scripts/bundle-size.mjs'] },
   { id: 'secret-scan', cmd: 'node', args: ['scripts/secret-scan.mjs'] },
 ];
@@ -33,9 +36,19 @@ const POST_TEST_STEPS = [
 const startedAt = Date.now();
 const cleanEnv = {
   PATH: process.env.PATH ?? '',
-  HOME: process.env.HOME ?? '/home/user',
+  HOME: process.env.HOME ?? process.env.USERPROFILE ?? '/home/user',
   NODE_ENV: 'test',
   CI: 'true',
+  ...(IS_WIN
+    ? {
+        SystemRoot: process.env.SystemRoot ?? 'C:\\Windows',
+        COMSPEC: process.env.COMSPEC ?? 'C:\\Windows\\System32\\cmd.exe',
+        PATHEXT: process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD',
+        TEMP: process.env.TEMP ?? '',
+        TMP: process.env.TMP ?? '',
+        USERPROFILE: process.env.USERPROFILE ?? '',
+      }
+    : {}),
 };
 
 function runStepAsync(step) {
@@ -44,6 +57,7 @@ function runStepAsync(step) {
     const child = spawn(step.cmd, step.args, {
       cwd: process.cwd(),
       env: cleanEnv,
+      shell: IS_WIN && step.cmd.endsWith('.cmd'),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -83,12 +97,12 @@ let failed = false;
 // before Vitest starts so dist/ is quiescent, while launching typecheck from t=0 so it overlaps cleanly.
 const typecheckPromise = runStepAsync({
   id: 'typecheck',
-  cmd: './node_modules/.bin/tsc',
+  cmd: binPath('tsc'),
   args: ['--noEmit'],
 });
 
 const [schemaParityRes, staticResults, buildChainResults] = await Promise.all([
-  runStepAsync({ id: 'schema-parity', cmd: './node_modules/.bin/tsx', args: ['scripts/schema-parity.ts'] }),
+  runStepAsync({ id: 'schema-parity', cmd: binPath('tsx'), args: ['scripts/schema-parity.ts'] }),
   Promise.all(STATIC_READONLY_STEPS.map(runStepAsync)),
   (async () => {
     const out = [];
@@ -115,7 +129,7 @@ for (const res of phase1Ordered) {
 if (!failed) {
   const [typecheckRes, vitestRes] = await Promise.all([
     typecheckPromise,
-    runStepAsync({ id: 'vitest', cmd: './node_modules/.bin/vitest', args: ['run'] }),
+    runStepAsync({ id: 'vitest', cmd: binPath('vitest'), args: ['run'] }),
   ]);
   for (const res of [typecheckRes, vitestRes]) {
     summary.push(res);

@@ -1,5 +1,5 @@
 # OneFP&A — MASTER PROMPT (Attempt #6 · Final)
-> Version 1.4 · Owner: Tahir (TAHIRSIDDIKI98) · Tool: Google AI Studio Build mode (Two-Tier: Gemini Neon Planner ↔ Gemini 3.5 Flash-Lite Executor)
+> Version 1.5 · Owner: Tahir (TAHIRSIDDIKI98) · Tool: Google AI Studio Build mode (Two-Tier: Gemini Neon Planner ↔ Gemini 3.5 Flash-Lite Executor)
 > Placement: repo root. AGENTS.md / GEMINI.md / CLAUDE.md must contain only:
 > "Read MASTER_PROMPT.md fully before any action."
 > Read this entire document at the start of every session. Owner commands outrank it;
@@ -11,6 +11,7 @@
 > - **v1.2 (2026-11-24 · DEC-003)**: Appended Part 12 (Addon 2: Second-Order Systems — Temporal, AI Governance, Compliance, Ops) per owner directive.
 > - **v1.3 (2026-11-24 · DEC-004)**: Appended Part 13 (Final Addon: The Work-Integrity Codex — Zero-Shortcut Law) per owner directive.
 > - **v1.4 (2026-11-28 · DEC-025)**: Appended Part 14 (Addon 3: Two-Tier Planner / Executor & Low-Level AI Execution Protocol) and top-of-file Session Startup Banner per owner directive.
+> - **v1.5 (2026-12-06 · DEC-047)**: Appended `§14.10` (Windows 11 Offline-First Desktop & Hybrid `.NET 9` Contract — `ADR-0006`, `DESK1–DESK3`, `Wave 10` `WI-0095A`–`WI-0098B`) per owner-approved architectural RFC.
 
 [ PART 1 — Mission & Constitution ]
 [ PART 2 — Product Scope & Spine Definition ]
@@ -2384,5 +2385,19 @@ After an Executor completes a feature's `A`, `B`, and `C` slices (or escalates a
 | `PE4` | Two-attempt hard stop: after 2 failed attempts on the same error, Executor logs exact error in `TASKBOARD.md §Blockers` and escalates to Gemini Neon. | Executor stop protocol + `TASKBOARD.md §Blockers` (`§14.7`) |
 | `PE5` | Mandatory post-slice Neon Audit before opening the next feature blueprint. | `TASKBOARD.md §Handover` + Neon Audit turn (`§14.8`) |
 
-> End of MASTER_PROMPT v1.4. Changes require owner approval and a version bump (`DEC-025`).
+### 14.10 WINDOWS 11 DESKTOP & HYBRID `.NET 9` CONTRACT (`DEC-047`, `ADR-0006`, `DESK1`–`DESK3`)
+Per owner-approved architectural RFC (`DEC-047`, `ADR-0006`), OneFP&A targets an **offline-first Windows 11 desktop application with optional cloud sync**, engineered cleanly inside the Linux AI sandbox and verified natively on GitHub Actions `windows-latest` CI:
+1. **Preserved TypeScript Spine & One-Engine Law (`§2.4`)**: `~98%` of verified `/core`, `/shared`, `/server`, `/src`, and SQL migrations remain untouched on Node 22 + Express + persistent disk PGLite (`ONEFPA_DATA_DIR`). Never introduce native Node C++ addons (`no-native-deps`), never breach `< 60s` sandbox `npm run verify` (`§3.8`), and never create an 8th UI route (`DEC-015`).
+2. **Thin `.NET 9` Edge WebView2 Host & Loopback Security (`DESK1`)**: All C# / `.NET 9` code lives strictly under `/desktop-win/`. The desktop host binds the local Express server strictly to `127.0.0.1` on an ephemeral port, injects a per-launch cryptographically random 256-bit `X-OneFPA-Desktop-Token` header, rejects missing/forged tokens (`401`) and non-loopback requests (`403`), enforces graceful `SIGTERM`/`SIGINT` database flush on exit, and stores optional cloud/connector secrets strictly in Windows DPAPI (`ProtectedData`, `CurrentUser`) — never in plaintext files or browser `localStorage`.
+3. **Native Formula-Rich `.xlsx` & Live Local Excel Add-in (`DESK2`)**: Board Pack and statement `.xlsx` exports emit live Excel formulas (`=SUM(...)`, variance/margin formulas) alongside server-computed cached `result` strings tying cent-for-cent to `/core/statements` (`§5.11`, `A6`). The local HKCU Trusted Catalog Excel Add-in sideloader connects strictly to the verified local `/spreadsheets/excel/{pull,push}` endpoints (`DEC-036`) with zero client-side arithmetic.
+4. **Contract-Locked C# 128-bit `decimal` & OpenXML Accelerator (`DESK3`)**: Any C# OpenXML reader or compute accelerator uses `decimal` (`MidpointRounding.AwayFromZero`, never `double`/`float`), crosses the Node ↔ `.NET` NDJSON boundary strictly as decimal strings (`§5.11` `E11`), falls back automatically to pure TypeScript when `.NET 9` is unavailable, and proves exact cent-for-cent parity against `fixtures/oracles/desktop/desktop_parity_oracle.json` on `windows-latest` CI (`SPEC.md` Section 11).
+
+| Id | Rule | Enforced By |
+|---|---|---|
+| `DESK1` | Offline-first Windows 11 loopback isolation (`127.0.0.1` + 256-bit `X-OneFPA-Desktop-Token`), DPAPI secret vault, persistent PGLite graceful flush, and optional sync hash-chain integrity. | `server/server.test.ts` + `desktop-win/` xUnit CI (`windows-latest`) |
+| `DESK2` | Native formula-rich `.xlsx` exports tie cent-for-cent (formula + cached `result`) to `/core/statements`, and local HKCU Excel Add-in sideloader reuses `/spreadsheets/excel/{pull,push}` with zero client math. | `server/export/boardPack.test.ts` + `server/server.test.ts` + `desktop_parity_oracle.json` |
+| `DESK3` | C# `.NET 9` OpenXML & 128-bit `decimal` (`MidpointRounding.AwayFromZero`) accelerator uses string-only NDJSON IPC, passes `desktop_parity_oracle.json` on `windows-latest` CI, and degrades cleanly to pure TS when `.NET` is absent. | `.github/workflows/ci.yml` (`windows-desktop`) + `server/compute/dotnetBridge.test.ts` |
+
+> End of MASTER_PROMPT v1.5. Changes require owner approval and a version bump (`DEC-025`, `DEC-047`).
+
 

@@ -1,0 +1,24 @@
+{
+  "sourceSystem": "oracle_fusion",
+  "currency": "USD",
+  "ledgerName": "US Primary Ledger",
+  "expectedRowCount": 4,
+  "entries": [
+    {
+      "entryRef": "ORA-GL-2026-001",
+      "entryDate": "2026-02-07",
+      "accountCode": "010-000-1100",
+      "debit": "38900.00",
+      "credit": "38900.00",
+      "description": "Oracle Fusion Cloud GL Posting 1"
+    },
+    {
+      "entryRef": "ORA-GL-2026-002",
+      "entryDate": "2026-02-21",
+      "accountCode": "010-000-1100",
+      "debit": "20000.00",
+      "credit": "20000.00",
+      "description": "Oracle Fusion Cloud GL Posting 2"
+    }
+  ]
+}

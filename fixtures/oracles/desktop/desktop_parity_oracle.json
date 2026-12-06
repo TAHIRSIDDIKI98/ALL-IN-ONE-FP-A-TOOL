@@ -1,0 +1,218 @@
+{
+  "oracleVersion": "1.0.0",
+  "authority": "DEC-047 / ADR-0006 / MASTER_PROMPT v1.5 §14.10",
+  "gates": ["DESK1", "DESK2", "DESK3", "E1", "E3", "E10", "E11"],
+  "decimalRoundingVectors": [
+    {
+      "id": "usd_half_up_pos",
+      "currency": "USD",
+      "scale": 2,
+      "input": "1234.565",
+      "expectedHalfUp": "1234.57"
+    },
+    {
+      "id": "usd_half_up_neg",
+      "currency": "USD",
+      "scale": 2,
+      "input": "-1234.565",
+      "expectedHalfUp": "-1234.57"
+    },
+    {
+      "id": "jpy_zero_scale_pos",
+      "currency": "JPY",
+      "scale": 0,
+      "input": "98765.5",
+      "expectedHalfUp": "98766"
+    },
+    {
+      "id": "jpy_zero_scale_neg",
+      "currency": "JPY",
+      "scale": 0,
+      "input": "-98765.5",
+      "expectedHalfUp": "-98766"
+    },
+    {
+      "id": "kwd_three_scale_pos",
+      "currency": "KWD",
+      "scale": 3,
+      "input": "412.1235",
+      "expectedHalfUp": "412.124"
+    },
+    {
+      "id": "kwd_three_scale_neg",
+      "currency": "KWD",
+      "scale": 3,
+      "input": "-412.1235",
+      "expectedHalfUp": "-412.124"
+    }
+  ],
+  "allocationParityVectors": [
+    {
+      "id": "usd_three_way_equal",
+      "currency": "USD",
+      "scale": 2,
+      "total": "100.00",
+      "weights": ["1", "1", "1"],
+      "expectedAllocated": ["33.34", "33.33", "33.33"],
+      "expectedSum": "100.00"
+    },
+    {
+      "id": "jpy_weighted_split",
+      "currency": "JPY",
+      "scale": 0,
+      "total": "1000",
+      "weights": ["1", "2", "3"],
+      "expectedAllocated": ["167", "333", "500"],
+      "expectedSum": "1000"
+    },
+    {
+      "id": "kwd_negative_contra_split",
+      "currency": "KWD",
+      "scale": 3,
+      "total": "-10.000",
+      "weights": ["1", "1", "1"],
+      "expectedAllocated": ["-3.334", "-3.333", "-3.333"],
+      "expectedSum": "-10.000"
+    }
+  ],
+  "xlsxFormulaExpectations": {
+    "statementSample": {
+      "currency": "USD",
+      "revenue": "250000.00",
+      "cogs": "95000.00",
+      "opex": "82500.00",
+      "expectedGrossProfitFormula": "C2-C3",
+      "expectedGrossProfitCached": "155000.00",
+      "expectedOperatingIncomeFormula": "C4-C5",
+      "expectedOperatingIncomeCached": "72500.00",
+      "expectedGrossMarginFormula": "IF(C2=0,0,C4/C2)",
+      "expectedGrossMarginCached": "0.6200"
+    },
+    "bvaVarianceSample": {
+      "actual": "125000.00",
+      "plan": "100000.00",
+      "expectedVarianceFormula": "C2-D2",
+      "expectedVarianceCached": "25000.00",
+      "expectedVariancePctFormula": "IF(D2=0,0,(C2-D2)/D2)",
+      "expectedVariancePctCached": "0.2500"
+    }
+  },
+  "openXmlGlStreamingCase": {
+    "currency": "USD",
+    "rows": [
+      {
+        "entryRef": "JE-2026-0001",
+        "postingDate": "2026-01-31",
+        "accountCode": "01000",
+        "debit": "150000.00",
+        "credit": "0.00"
+      },
+      {
+        "entryRef": "JE-2026-0001",
+        "postingDate": "2026-01-31",
+        "accountCode": "04000",
+        "debit": "0.00",
+        "credit": "150000.00"
+      },
+      {
+        "entryRef": "JE-2026-0002",
+        "postingDate": "2026-01-31",
+        "accountCode": "05100",
+        "debit": "42500.50",
+        "credit": "0.00"
+      },
+      {
+        "entryRef": "JE-2026-0002",
+        "postingDate": "2026-01-31",
+        "accountCode": "01000",
+        "debit": "0.00",
+        "credit": "42500.50"
+      }
+    ],
+    "expectedRowCount": 4,
+    "expectedTotalDebit": "192500.50",
+    "expectedTotalCredit": "192500.50",
+    "expectedBalanced": true,
+    "preservedLeadingZeroCodes": ["01000", "04000", "05100"]
+  },
+  "loopbackAuthNegativeCases": [
+    {
+      "id": "missing_desktop_token",
+      "host": "127.0.0.1",
+      "tokenProvided": false,
+      "expectedStatus": 401,
+      "expectedCode": "AUTH_UNAUTHENTICATED"
+    },
+    {
+      "id": "wrong_desktop_token",
+      "host": "127.0.0.1",
+      "tokenProvided": true,
+      "tokenValid": false,
+      "expectedStatus": 401,
+      "expectedCode": "AUTH_UNAUTHENTICATED"
+    },
+    {
+      "id": "non_loopback_host_rejected",
+      "host": "192.168.1.50",
+      "tokenProvided": true,
+      "tokenValid": true,
+      "expectedStatus": 403,
+      "expectedCode": "DESKTOP_LOOPBACK_ONLY"
+    },
+    {
+      "id": "valid_loopback_session",
+      "host": "127.0.0.1",
+      "tokenProvided": true,
+      "tokenValid": true,
+      "expectedStatus": 200,
+      "expectedCode": "OK"
+    }
+  ],
+  "syncCheckpointVectors": [
+    {
+      "id": "identical_snapshots",
+      "baseHash": "aaaa1111",
+      "localHash": "aaaa1111",
+      "remoteHash": "aaaa1111",
+      "auditChainValid": true,
+      "expectedState": "in_sync",
+      "expectedAction": "noop"
+    },
+    {
+      "id": "local_ahead_push",
+      "baseHash": "aaaa1111",
+      "localHash": "bbbb2222",
+      "remoteHash": "aaaa1111",
+      "auditChainValid": true,
+      "expectedState": "local_ahead",
+      "expectedAction": "push_ready"
+    },
+    {
+      "id": "remote_ahead_pull",
+      "baseHash": "aaaa1111",
+      "localHash": "aaaa1111",
+      "remoteHash": "cccc3333",
+      "auditChainValid": true,
+      "expectedState": "remote_ahead",
+      "expectedAction": "pull_ready"
+    },
+    {
+      "id": "diverged_manual_review",
+      "baseHash": "aaaa1111",
+      "localHash": "bbbb2222",
+      "remoteHash": "cccc3333",
+      "auditChainValid": true,
+      "expectedState": "conflict",
+      "expectedAction": "manual_review"
+    },
+    {
+      "id": "broken_audit_chain_blocked",
+      "baseHash": "aaaa1111",
+      "localHash": "bbbb2222",
+      "remoteHash": "aaaa1111",
+      "auditChainValid": false,
+      "expectedState": "blocked",
+      "expectedAction": "AUDIT_CHAIN_BROKEN"
+    }
+  ]
+}

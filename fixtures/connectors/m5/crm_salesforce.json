@@ -1,0 +1,9 @@
+{
+  "sourceSystem": "crm_salesforce",
+  "currency": "USD",
+  "expectedRowCount": 4,
+  "opportunities": [
+    { "entryRef": "SF-OPP-1001", "date": "2026-01-15", "statementLineKey": "pl.revenue.subscription", "accountCode": "4000", "debit": "25000.00", "credit": "25000.00" },
+    { "entryRef": "SF-OPP-1002", "date": "2026-01-22", "statementLineKey": "pl.revenue.subscription", "accountCode": "4000", "debit": "17000.00", "credit": "17000.00" }
+  ]
+}

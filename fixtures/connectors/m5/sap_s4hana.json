@@ -1,0 +1,26 @@
+{
+  "sourceSystem": "sap_s4hana",
+  "currency": "EUR",
+  "companyCode": "1000",
+  "expectedRowCount": 4,
+  "entries": [
+    {
+      "entryRef": "SAP-1000-2026-0001",
+      "entryDate": "2026-02-05",
+      "accountCode": "0001101000",
+      "costCenter": "0000100100",
+      "debit": "50420.50",
+      "credit": "50420.50",
+      "description": "SAP S/4HANA Enterprise Operating Expense"
+    },
+    {
+      "entryRef": "SAP-1000-2026-0002",
+      "entryDate": "2026-02-18",
+      "accountCode": "0001101000",
+      "costCenter": "0000100100",
+      "debit": "25000.00",
+      "credit": "25000.00",
+      "description": "SAP S/4HANA Capital Equipment Accrual"
+    }
+  ]
+}

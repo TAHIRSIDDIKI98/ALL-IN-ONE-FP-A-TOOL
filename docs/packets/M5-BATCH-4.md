@@ -37,8 +37,8 @@
 
 ---
 
-## §WI-0087A · Native Mobile Companion ADR-0006 & Shared Offline Queue (`MOB2`, `MOB3`, `VER3`)
-1. **Create `docs/adr/0006-mobile-companion-wrapper.md`** (MUST include exact headings `## Context`, `## Decision`, `## Consequences` so `scripts/constitution-check.mjs` `VER3` passes!):
+## §WI-0087A · Native Mobile Companion ADR-0007 & Shared Offline Queue (`MOB2`, `MOB3`, `VER3`)
+1. **Create `docs/adr/0007-mobile-companion-wrapper.md`** (MUST include exact headings `## Context`, `## Decision`, `## Consequences` so `scripts/constitution-check.mjs` `VER3` passes! Note: `ADR-0006` is reserved for Windows 11 Desktop per `DEC-047`):
    - Specify Capacitor / React Native thin companion shell consuming ONLY `/v1/*` OpenAPI routes (zero separate mobile backend), storing session tokens strictly in iOS Keychain / Android Keystore (`MOB3`), and never embedding static API keys/secrets in client binaries.
 2. **Create `shared/mobile.ts` & `shared/mobile.test.ts`**:
    - Pure `enqueueMobileAction(queue, action)` + `deduplicateMobileQueue(queue)` (idempotent by `idempotencyKey`, preserving FIFO order).

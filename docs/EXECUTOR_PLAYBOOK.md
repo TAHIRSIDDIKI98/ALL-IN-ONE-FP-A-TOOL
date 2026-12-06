@@ -1,18 +1,19 @@
-# OneFP&A — Executor Playbook (Literal Step-by-Step Guide · DEC-043 · DEC-045 · DEC-046)
+# OneFP&A — Executor Playbook (Literal Step-by-Step Guide · DEC-043 · DEC-045 · DEC-046 · DEC-047)
 
 > **Audience**: **Gemini 3.5 Flash-Lite** (`ROLE=EXECUTOR`).  
-> **Golden Rule**: Do NOT invent architecture, schemas, routes, or decisions. Everything up through `WI-0094` is already decided by Gemini 4 Neon in `docs/packets/M5_M6_QUEUE.md`, the exact packet file for your WI (`M5-BATCH-1.md`..`M6-BATCH-3.md`), `SPEC.md §9–§10`, and `fixtures/oracles/**`. Follow every recipe literally!
+> **Golden Rule**: Do NOT invent architecture, schemas, routes, or decisions. Everything up through `WI-0098B` (M5, M6, and Wave 10 Windows 11 Desktop) is already decided by Gemini 4 Neon in `docs/packets/M5_M6_QUEUE.md`, the exact packet file for your WI (`M5-BATCH-1.md`..`M6-BATCH-3.md`, `DESKTOP-BATCH-1.md`..`DESKTOP-BATCH-2.md`), `SPEC.md §9–§11`, and `fixtures/oracles/**`. Follow every recipe literally!
 
 ---
 
 ## 1. THE NONSTOP SESSION LOOP (Repeat Until 3–4 WIs Done OR Context Pressure Hits)
 
-1. **Cold Start (Read ONLY these 5 small files first)**:
+1. **Cold Start (Read ONLY these small files first)**:
    - Read `AGENTS.md` (contract).
    - Read `SESSION_START.md` and copy its exact 64-hex `STATE-HASH` (required in your `docs/SESSION_LOG.md` row!).
-   - Read `docs/EXECUTOR_LOG.md` (§1 Live Queue Table + last 2 entries of §2) to see EVERY completed WI, any `IN_PROGRESS_PARTIAL` WI to finish FIRST, traps hit by prior sessions, and the exact NEXT `NOT_STARTED` WI + packet file.
+   - Read `docs/m5-audit-notes.md` (if any `IN_PROGRESS_PARTIAL` audit fixes exist, execute them FIRST!).
+   - Read `docs/EXECUTOR_LOG.md` (`§1B` + `§1C` Live Queue Tables + last 2 entries of `§2`) to see EVERY completed WI, any `IN_PROGRESS_PARTIAL` WI to finish FIRST, traps hit by prior sessions, and the exact NEXT `NOT_STARTED` WI + packet file.
    - Read `docs/CLAIMS.json` (ensure no unexpired overlapping lease) and the last 5 lines of `docs/SESSION_LOG.md` (to determine your next `S-<nnn>` and `H-<nnn>`).
-   - Reference `docs/packets/M5_M6_QUEUE.md` for the full 31-WI M5/M6 roadmap (`WI-0079A` -> `WI-0094`).
+   - Reference `docs/packets/M5_M6_QUEUE.md` for the full 39-WI roadmap (`WI-0079A` -> `WI-0098B`).
 2. **State Your Entry Header** before editing anything:
    `ACK STATE-HASH=<64-hex> ACCOUNT=<A|B|C> MODEL=Gemini 3.5 Flash Lite ROLE=EXECUTOR`
 3. **Claim Your Next WI** in `docs/CLAIMS.json` (`expires_at` = `claimed_at` + 4 hours). Never overlap an unexpired claim.
@@ -28,7 +29,7 @@
    - If `.git/` exists, commit this single WI (`feat(m5|m6): <short title>\n\nWI-#### ...`). If no `.git/`, log `local-sandbox (no .git)`.
    - Remove the completed WI from `docs/CLAIMS.json`.
 5. **KEEP GOING NONSTOP TO THE NEXT WI IN `docs/EXECUTOR_LOG.md`!**
-   - Do **NOT** stop after 1 WI! Target **3–4+ WIs per session** nonstop through `WI-0094`, stopping early cleanly ONLY when context/credit limits approach.
+   - Do **NOT** stop after 1 WI! Target **3–4+ WIs per session** nonstop through `WI-0098B`, stopping early cleanly ONLY when context/credit limits approach.
 6. **Mandatory Clean Exit & Handover (BEFORE Stopping!)**:
    - Run `rm -f bun.lock && npm run verify` and confirm **`17/17` gates green (`< 60s`)**.
    - Clear `docs/CLAIMS.json` to `{}`.
@@ -45,18 +46,18 @@ If you edit ANY of these files, `session-contract.mjs` (`SC7`) FAILS immediately
 - `SESSION_START.md`
 - `docs/WORK_PLAN.md` and `docs/WORK_PLAN.csv`
 - `docs/SCOPE_REGISTER.md`
-- `fixtures/oracles/**` (Neon ALREADY pre-staged ALL 10 M5/M6 oracles for you!)
+- `fixtures/oracles/**` (Neon ALREADY pre-staged ALL 11 M5/M6/Desktop oracles for you!)
 - `package.json` and `package-lock.json`
 - `.github/workflows/*`
 - `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`
 
-*(You **ARE ALLOWED** to edit: `core/**`, `shared/**`, `server/**`, `src/**`, `db/migrations/*.sql`, `db/schema.snapshot.json`, `fixtures/connectors/**`, `fixtures/packs/**`, `public/**`, `index.html`, `e2e/**`, `TASKBOARD.md`, `docs/EXECUTOR_LOG.md`, `docs/SESSION_LOG.md`, `docs/CLAIMS.json`, `docs/handover/H-*.md`, `docs/adr/0006-*.md`, `docs/openapi/v1.json`, `docs/runbooks/*.md`, `docs/m5-gate-review.md`, `docs/m6-gate-review.md`, `docs/AUDIT_PACKAGE.md`.)*
+*(You **ARE ALLOWED** to edit: `core/**`, `shared/**`, `server/**`, `src/**`, `desktop-win/**`, `db/migrations/*.sql`, `db/schema.snapshot.json`, `fixtures/connectors/**`, `fixtures/packs/**`, `public/**`, `index.html`, `e2e/**`, `TASKBOARD.md`, `docs/EXECUTOR_LOG.md`, `docs/SESSION_LOG.md`, `docs/CLAIMS.json`, `docs/handover/H-*.md`, `docs/adr/0007-*.md`, `docs/openapi/v1.json`, `docs/runbooks/*.md`, `docs/m5-gate-review.md`, `docs/m6-gate-review.md`, `docs/desktop-gate-review.md`, `docs/AUDIT_PACKAGE.md`.)*
 
 ---
 
 ## 3. MANDATORY CODE RECIPES (COPY THESE PATTERNS — ZERO GUESSWORK)
 
-### Recipe A: Adding a New SQL Migration (`0026`..`0037`)
+### Recipe A: Adding a New SQL Migration (`0026`..`0038`)
 1. Every new base table MUST have:
    - `id uuid PRIMARY KEY`
    - `company_id uuid NOT NULL REFERENCES company(id) ON DELETE CASCADE`
@@ -105,14 +106,22 @@ If you edit ANY of these files, `session-contract.mjs` (`SC7`) FAILS immediately
 5. **ZERO banned patterns**: NO `any` (even in tests — use `as unknown as ApiClient`), NO `@ts-ignore`/`@ts-expect-error`/`eslint-disable`, NO `TODO`/`FIXME`/`HACK`/`XXX`, NO `console.*`/`debugger`, NO empty `catch {}`, NO client-side money math (`tabular-nums` on numeric cells).
 6. **Always add typed methods to `src/api/client.ts` + tests in `src/api/client.test.ts`**, AND mount the panel in its exact spine page, AND test `loading`/`empty`/`error`/populated states in `src/spine.test.tsx` or `src/planning.test.tsx`.
 
+### Recipe F: Windows 11 Desktop & C# `.NET 9` Parity Rules (`Wave 10` · `DEC-047` · `ADR-0006`)
+1. **All `.NET 9` / C# code lives strictly under `desktop-win/`** (`OneFPA.Desktop.sln`, `OneFPA.Compute/`, `OneFPA.Compute.Tests/`, `OneFPA.Host/`, `OneFPA.Host.Tests/`, `OneFPA.ExcelBridge/`, `packaging/`). Never add native Node C++ addons (`no-native-deps`).
+2. **128-bit `decimal` Only in C#**: Use `decimal` + `MidpointRounding.AwayFromZero` + `CultureInfo.InvariantCulture`. **ZERO `double` or `float`** in financial calculations.
+3. **String-Only IPC Boundary (`E11`)**: All Node ↔ `.NET` NDJSON messages pass money values as decimal strings (never JSON floats), and `server/compute/dotnetBridge.ts` ALWAYS falls back cleanly to pure TypeScript `/core` when `dotnet` is unavailable (such as in this Linux sandbox).
+4. **Loopback & DPAPI Security (`DESK1`)**: Desktop Express server binds strictly to `127.0.0.1`, requires timing-safe 256-bit `X-OneFPA-Desktop-Token`, and stores optional cloud/connector secrets strictly via Windows DPAPI (`ProtectedData.Protect(..., DataProtectionScope.CurrentUser)`) — zero plaintext secrets on disk or in `localStorage`.
+5. **Local Excel Sideloader (`DESK2`)**: Write strictly to `HKCU\Software\Microsoft\Office\16.0\WEF\TrustedCatalogs` (zero admin/UAC) and reuse verified `WI-0057A` `/spreadsheets/excel/{pull,push}` endpoints with zero client arithmetic.
+
 ---
 
-## 4. ZERO-OMISSION SELF-CHECK (Lessons from Neon M4 Audit — `DEC-046`)
+## 4. ZERO-OMISSION SELF-CHECK (Lessons from Neon M4 & M5 Audits — `DEC-046`)
 
-Before flipping ANY WI to `EXISTS_UNVERIFIED` in `docs/EXECUTOR_LOG.md`, confirm ALL 6 checks:
+Before flipping ANY WI to `EXISTS_UNVERIFIED` in `docs/EXECUTOR_LOG.md`, confirm ALL 7 checks:
 1. Every file you list in `EXECUTOR_LOG.md` actually exists on disk (`ls <file>`) — NEVER log an uncreated file (`M4 F-01`).
 2. Every UI component you create is ACTUALLY imported and rendered inside its packet-specified `src/pages/*.tsx` (`M4 F-02`).
 3. Every admin/config write route rejects `viewer` with `403` and has a passing `403` test in `server/server.test.ts` (`M4 F-03`).
 4. Every client state guard / offline banner is ACTUALLY wired into `src/App.tsx` or its page and tested via `renderToStaticMarkup` (`M4 F-04`).
-5. Every new SQL table is registered in `shared/privacy.ts` + `server/db/migrate.ts` + `db/schema.snapshot.json` (`Recipe E`).
-6. NEVER edit `SPEC.md` (Neon already wrote `§9` & `§10` and synced `/docs/user-guide/`). If `docs-sync` ever flags drift, stop and report under `## BLOCKERS`.
+5. Every new SQL table is registered in `shared/privacy.ts` + `server/db/migrate.ts` + `db/schema.snapshot.json` (`Recipe E`, `M5-F05`).
+6. Every fixture path in tests matches actual disk path (`fixtures/connectors/m5/` vs `fixtures/oracles/connectors/`) and `tsc --noEmit` exits `0` (`M5-F01`–`M5-F03`).
+7. NEVER edit `SPEC.md` (Neon already wrote `§9`–`§11` and synced `/docs/user-guide/`). If `docs-sync` ever flags drift, stop and report under `## BLOCKERS`.

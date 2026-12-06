@@ -1,0 +1,9 @@
+{
+  "sourceSystem": "billing_stripe",
+  "currency": "USD",
+  "expectedRowCount": 4,
+  "invoices": [
+    { "entryRef": "ST-INV-9001", "date": "2026-01-10", "accountCode": "4100", "debit": "8250.50", "credit": "8250.50" },
+    { "entryRef": "ST-INV-9002", "date": "2026-01-25", "accountCode": "4100", "debit": "4500.00", "credit": "4500.00" }
+  ]
+}

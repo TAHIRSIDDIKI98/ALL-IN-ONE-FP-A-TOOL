@@ -24,6 +24,7 @@ const ALLOWED_ROOT_ENTRIES = new Set([
   'THIRD_PARTY_LICENSES.md',
   'core',
   'db',
+  'desktop-win',
   'dist',
   'docs',
   'e2e',

@@ -7,8 +7,11 @@
  * during active slice iteration, BEFORE running full 16-gate `npm run verify`.
  */
 import { spawn } from 'node:child_process';
+import { join } from 'node:path';
 
 const BUDGET_MS = 20_000;
+const IS_WIN = process.platform === 'win32';
+const binPath = (name) => join(process.cwd(), 'node_modules', '.bin', IS_WIN ? `${name}.cmd` : name);
 
 const STATIC_STEPS = [
   { id: 'core-purity', cmd: 'node', args: ['scripts/core-purity.mjs'] },
@@ -29,9 +32,19 @@ const STATIC_STEPS = [
 const startedAt = Date.now();
 const cleanEnv = {
   PATH: process.env.PATH ?? '',
-  HOME: process.env.HOME ?? '/home/user',
+  HOME: process.env.HOME ?? process.env.USERPROFILE ?? '/home/user',
   NODE_ENV: 'test',
   CI: 'true',
+  ...(IS_WIN
+    ? {
+        SystemRoot: process.env.SystemRoot ?? 'C:\\Windows',
+        COMSPEC: process.env.COMSPEC ?? 'C:\\Windows\\System32\\cmd.exe',
+        PATHEXT: process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD',
+        TEMP: process.env.TEMP ?? '',
+        TMP: process.env.TMP ?? '',
+        USERPROFILE: process.env.USERPROFILE ?? '',
+      }
+    : {}),
 };
 
 function runStepAsync(step) {
@@ -40,6 +53,7 @@ function runStepAsync(step) {
     const child = spawn(step.cmd, step.args, {
       cwd: process.cwd(),
       env: cleanEnv,
+      shell: IS_WIN && step.cmd.endsWith('.cmd'),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -76,7 +90,7 @@ function printResult(res) {
 // never contend with tsc --noEmit or TS AST scanners on <4 vCPU hosts.
 const fastVitestRes = await runStepAsync({
   id: 'vitest:fast',
-  cmd: './node_modules/.bin/vitest',
+  cmd: binPath('vitest'),
   args: ['run', 'core', 'shared'],
 });
 
@@ -92,7 +106,7 @@ const staticPromise = (async () => {
 
 const typecheckPromise = runStepAsync({
   id: 'typecheck',
-  cmd: './node_modules/.bin/tsc',
+  cmd: binPath('tsc'),
   args: ['--noEmit'],
 });
 

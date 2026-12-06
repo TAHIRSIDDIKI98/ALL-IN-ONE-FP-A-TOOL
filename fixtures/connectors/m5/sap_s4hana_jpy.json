@@ -1,0 +1,16 @@
+{
+  "sourceSystem": "sap_s4hana",
+  "currency": "JPY",
+  "companyCode": "JP01",
+  "expectedRowCount": 2,
+  "entries": [
+    {
+      "entryRef": "SAP-JP01-2026-001",
+      "entryDate": "2026-02-10",
+      "accountCode": "0001101000",
+      "debit": "450000",
+      "credit": "450000",
+      "description": "SAP S/4HANA Tokyo Zero-Decimal JPY Posting"
+    }
+  ]
+}

@@ -327,4 +327,163 @@ describe('Connectors & Integration Normalization Kernel (§11.1, CON1, CON3, CON
       'RECONCILIATION_IMBALANCE:ref=D365-BAD:debit=500.00:credit=450.00',
     );
   });
+
+  it('WI-0079A: HRIS Workday, CRM Salesforce, Billing Stripe, and Bank Plaid normalize into CON1 entries matching m5_feeds_expected.json and throw CONNECTOR_SCHEMA_DRIFT on ZZZ or imbalance', () => {
+    interface M5FeedsOracle {
+      readonly adapters: Record<
+        'hris_workday' | 'crm_salesforce' | 'billing_stripe' | 'bank_plaid',
+        {
+          readonly targetModule: string;
+          readonly entryCount: number;
+          readonly lineCount: number;
+          readonly totalDebits: string;
+          readonly totalCredits: string;
+          readonly currency: string;
+          readonly reconciliationStatus: string;
+          readonly departments?: readonly string[];
+        }
+      >;
+      readonly negativeCases: {
+        readonly invalidCurrency: string;
+        readonly unbalancedDebit: string;
+        readonly unbalancedCredit: string;
+        readonly expectedErrorCode: string;
+      };
+    }
+
+    const oracle = readFixtureJson<M5FeedsOracle>('m5_feeds_expected.json');
+    const fixtureByM5: Record<'hris_workday' | 'crm_salesforce' | 'billing_stripe' | 'bank_plaid', string> = {
+      hris_workday: 'hris_workday.json',
+      crm_salesforce: 'crm_salesforce.json',
+      billing_stripe: 'billing_stripe.json',
+      bank_plaid: 'bank_plaid.json',
+    };
+
+    for (const adapter of ['hris_workday', 'crm_salesforce', 'billing_stripe', 'bank_plaid'] as const) {
+      const raw = JSON.parse(readFileSync(join(process.cwd(), 'fixtures', 'connectors', 'm5', fixtureByM5[adapter]), 'utf8')) as ConnectorSyncInput;
+      const expected = oracle.adapters[adapter];
+
+      const batch = normalizeConnectorPayload({ payload: raw, baseCurrency: 'USD' });
+      expect(batch.sourceSystem).toBe(adapter);
+      expect(batch.entries.length).toBe(expected.entryCount);
+      expect(batch.lineCount).toBe(expected.lineCount);
+      expect(batch.totalDebits).toBe(expected.totalDebits);
+      expect(batch.totalCredits).toBe(expected.totalCredits);
+      expect(batch.batchHash).toMatch(/^[0-9a-f]{64}$/);
+
+      const rec = reconcileNormalizedBatch({ batch, expectedCurrency: 'USD' });
+      expect(rec.status).toBe(expected.reconciliationStatus);
+      expect(rec.reasons).toEqual([]);
+
+      if (expected.departments) {
+        const depts = batch.entries.flatMap((e) => Object.values(e.lines[0]?.dims ?? {}).filter(Boolean));
+        for (const d of expected.departments) {
+          expect(depts).toContain(d);
+        }
+      }
+    }
+
+    // Negative tests: invalid currency ZZZ throws CONNECTOR_SCHEMA_DRIFT
+    expect(() =>
+      normalizeConnectorPayload({
+        payload: {
+          sourceSystem: 'hris_workday',
+          currency: oracle.negativeCases.invalidCurrency,
+          payrollEntries: [
+            { entryRef: 'WD-1', date: '2026-01-31', department: 'ENG', accountCode: '6000', debit: '100.00', credit: '100.00' },
+          ],
+        },
+        baseCurrency: 'USD',
+      }),
+    ).toThrow(oracle.negativeCases.expectedErrorCode);
+
+    // Unbalanced entry throws CONNECTOR_SCHEMA_DRIFT
+    expect(() =>
+      normalizeConnectorPayload({
+        payload: {
+          sourceSystem: 'billing_stripe',
+          invoices: [
+            { entryRef: 'ST-1', date: '2026-01-10', accountCode: '4100', debit: oracle.negativeCases.unbalancedDebit, credit: oracle.negativeCases.unbalancedCredit },
+          ],
+        },
+        baseCurrency: 'USD',
+      }),
+    ).toThrow(oracle.negativeCases.expectedErrorCode);
+  });
+
+  it('WI-0080A: SAP S/4HANA and Oracle Fusion Enterprise ERPs normalize into CON1 entries matching sap_oracle_expected.json, preserving leading zeros and JPY zero-dec scale', () => {
+    interface SapOracleOracle {
+      readonly adapters: Record<
+        'sap_s4hana' | 'oracle_fusion',
+        {
+          readonly entryCount: number;
+          readonly lineCount: number;
+          readonly totalDebits: string;
+          readonly totalCredits: string;
+          readonly currency: string;
+          readonly reconciliationStatus: string;
+          readonly leadingZeroAccountPreserved?: string;
+          readonly entries: readonly {
+            readonly entry_ref: string;
+            readonly entry_date: string;
+            readonly debit: string;
+            readonly credit: string;
+          }[];
+        }
+      >;
+      readonly jpyZeroDecimalCase: {
+        readonly sourceSystem: 'sap_s4hana';
+        readonly currency: string;
+        readonly totalDebits: string;
+        readonly totalCredits: string;
+        readonly entryRef: string;
+        readonly entryDate: string;
+      };
+    }
+
+    const oracle = readFixtureJson<SapOracleOracle>('sap_oracle_expected.json');
+    const fixtureBySap: Record<'sap_s4hana' | 'oracle_fusion', string> = {
+      sap_s4hana: 'sap_s4hana.json',
+      oracle_fusion: 'oracle_fusion.json',
+    };
+
+    for (const adapter of ['sap_s4hana', 'oracle_fusion'] as const) {
+      const raw = JSON.parse(
+        readFileSync(
+          join(process.cwd(), 'fixtures', 'connectors', 'm5', fixtureBySap[adapter]),
+          'utf8',
+        ),
+      ) as ConnectorSyncInput;
+      const expected = oracle.adapters[adapter];
+
+      const batch = normalizeConnectorPayload({ payload: raw, baseCurrency: 'USD' });
+      expect(batch.sourceSystem).toBe(adapter);
+      expect(batch.entries.length).toBe(expected.entryCount);
+      expect(batch.lineCount).toBe(expected.lineCount);
+      expect(batch.totalDebits).toBe(expected.totalDebits);
+      expect(batch.totalCredits).toBe(expected.totalCredits);
+      expect(batch.batchHash).toMatch(/^[0-9a-f]{64}$/);
+
+      if (expected.leadingZeroAccountPreserved) {
+        const allCodes = batch.entries.flatMap((e) => e.lines.map((l) => l.account_code));
+        expect(allCodes).toContain(expected.leadingZeroAccountPreserved);
+      }
+
+      const rec = reconcileNormalizedBatch({ batch, expectedCurrency: expected.currency });
+      expect(rec.status).toBe(expected.reconciliationStatus);
+      expect(rec.reasons).toEqual([]);
+    }
+
+    // JPY zero-decimal case for SAP S/4HANA
+    const jpyRaw = JSON.parse(
+      readFileSync(
+        join(process.cwd(), 'fixtures', 'connectors', 'm5', 'sap_s4hana_jpy.json'),
+        'utf8',
+      ),
+    ) as ConnectorSyncInput;
+    const jpyBatch = normalizeConnectorPayload({ payload: jpyRaw, baseCurrency: 'JPY' });
+    expect(jpyBatch.totalDebits).toBe(oracle.jpyZeroDecimalCase.totalDebits);
+    expect(jpyBatch.totalCredits).toBe(oracle.jpyZeroDecimalCase.totalCredits);
+    expect(reconcileNormalizedBatch({ batch: jpyBatch, expectedCurrency: 'JPY' }).status).toBe('matched');
+  });
 });

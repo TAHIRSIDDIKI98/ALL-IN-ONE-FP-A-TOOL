@@ -8691,6 +8691,74 @@ describe('M1 Express spine API (/server/app.ts)', () => {
     expect(Number(glCountRes.rows[0]?.cnt ?? '0')).toBe(0);
 
     expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+
+    // WI-0079B M5 HRIS/CRM/Billing/Bank Feeds & Feed Mappings: configures connectors, syncs payloads, manages feed mappings, enforces RBAC, and audits writes
+    const connRes = await fetch(`${baseUrl}/api/companies/${companyId}/connectors`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        sourceSystem: 'hris_workday',
+        name: 'Workday HRIS Feed',
+        externalRef: 'WD-CORP-01',
+        credentialSecret: 'workday-secret-1234',
+      }),
+    });
+    expect(connRes.status).toBe(201);
+    const conn = (await connRes.json()) as { id: string };
+    expect(conn.id).toBeDefined();
+
+    const syncRes = await fetch(`${baseUrl}/api/companies/${companyId}/connectors/${conn.id}/sync`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        mode: 'incremental',
+        payload: {
+          sourceSystem: 'hris_workday',
+          currency: 'USD',
+          expectedRowCount: 4,
+          payrollEntries: [
+            { entryRef: 'WD-PAY-2026-01', date: '2026-01-31', department: 'ENG', accountCode: '6000', debit: '12000.00', credit: '12000.00' },
+            { entryRef: 'WD-PAY-2026-02', date: '2026-01-31', department: 'SALES', accountCode: '6000', debit: '6500.00', credit: '6500.00' },
+          ],
+        },
+      }),
+    });
+    expect(syncRes.status).toBe(201);
+    const syncData = (await syncRes.json()) as any;
+    expect(syncData.run.status).toBe('completed');
+    expect(syncData.run.totalDebits).toBe('18500.00');
+
+    const mapPostRes = await fetch(`${baseUrl}/api/companies/${companyId}/connectors/${conn.id}/feed-mappings`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        feedKind: 'hris_workday',
+        targetModule: 'workforce',
+        sourceField: 'department',
+        targetAccountCode: '6000',
+      }),
+    });
+    expect(mapPostRes.status).toBe(201);
+
+    const mapGetRes = await fetch(`${baseUrl}/api/companies/${companyId}/connectors/${conn.id}/feed-mappings`, {
+      headers: bearer(owner),
+    });
+    expect(mapGetRes.status).toBe(200);
+    const mappings = (await mapGetRes.json()) as any[];
+    expect(mappings.length).toBe(1);
+    expect(mappings[0].sourceField).toBe('department');
+
+    const viewerMapRes = await fetch(`${baseUrl}/api/companies/${companyId}/connectors/${conn.id}/feed-mappings`, {
+      method: 'POST',
+      headers: bearer(viewer),
+      body: JSON.stringify({
+        feedKind: 'hris_workday',
+        targetModule: 'workforce',
+        sourceField: 'department',
+        targetAccountCode: '6000',
+      }),
+    });
+    expect(viewerMapRes.status).toBe(403);
   }, 45_000);
 });
 

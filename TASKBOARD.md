@@ -4,17 +4,17 @@
 > Cold-start models MUST read [`SESSION_START.md`](SESSION_START.md) (`<= 4 KB`) FIRST — do not read this file first.
 > Historical M0–M3 Wave 3 verified ledgers (`WI-0001`–`WI-0058B`) & verbatim `§13.9` attestations are preserved losslessly in [`docs/taskboard-archive.md`](docs/taskboard-archive.md) and indexed in [`docs/archive/taskboard-m0-m2.md`](docs/archive/taskboard-m0-m2.md).
 > Authoritative Decisions with full rationales & ratification status live in [`docs/DECISIONS.md`](docs/DECISIONS.md).
-> Full M0–M6 Plan of Record (`163` work items, `59` gate families, `11` waves) is deterministically generated in [`docs/WORK_PLAN.md`](docs/WORK_PLAN.md) & [`docs/WORK_PLAN.csv`](docs/WORK_PLAN.csv) from [`docs/SCOPE_REGISTER.md`](docs/SCOPE_REGISTER.md).
+> Full M0–M6 + Wave 10 Desktop Plan of Record (`172` work items, `60` gate families, `12` waves) is deterministically generated in [`docs/WORK_PLAN.md`](docs/WORK_PLAN.md) & [`docs/WORK_PLAN.csv`](docs/WORK_PLAN.csv) from [`docs/SCOPE_REGISTER.md`](docs/SCOPE_REGISTER.md).
 > Status vocabulary (§8.5): `NOT_STARTED` · `IN_PROGRESS` · `EXISTS_UNVERIFIED` · `VERIFIED` · `BLOCKED` · `DEFERRED(phase)`
 
 ---
 
 ## §Position
-- **Current Milestone**: `M5 ENTERPRISE SCALE & M6 CATEGORY LEADER (UNLOCKED FOR SANDBOX VIA OWNER-DELEGATED DEC-045 · 31 AGENT WIs DISPATCHED ACROSS 7 BATCHES)` (`DEC-045`–`DEC-046`)
-- **Current WI**: `M5-BATCH-1` queued for **Gemini 3.5 Flash Lite** (`WI-0079A -> WI-0079B -> WI-0080A -> WI-0080B`, then nonstop through `WI-0094` per `DEC-043` & `DEC-045`)
-- **Next WI**: `WI-0079A` (`docs/packets/M5-BATCH-1.md §WI-0079A`) -> `WI-0094` (`docs/packets/M5_M6_QUEUE.md`)
-- **Red Gates / Debt**: `0` red sandbox gates; `0` open code/governance debt (`FD-001..005, FD-008..010 CLOSED`); all 25 M4 Agent WIs (`WI-0062A`–`WI-0074`) promoted `VERIFIED` (`S-016`, audit findings `F-01`–`F-07` & prevention guide in `docs/m4-audit-report.md`); all 14 `OWNER`/`EXTERNAL` gates remain explicitly `UNMET` / `CI-gated`.
-- **Sandbox Environment Disclosure**: Local AI Studio sandbox lacks `.git/` (`S-COMMIT` & git-log legs of `session-contract` run in GitHub CI; proven locally via temp git repos in `scripts/gates.test.ts`), and remote Neon `DATABASE_URL` (`Q-004` Postgres parity runs in CI; PGLite executes all `0001..0025` migrations locally).
+- **Current Milestone**: `M5 ENTERPRISE SCALE, M6 CATEGORY LEADER & WAVE 10 WINDOWS 11 DESKTOP UNLOCKED FOR SANDBOX (DEC-045..DEC-047 · 39 AGENT WIs ACROSS 9 BATCHES)` (`DEC-045`–`DEC-047`, `ADR-0006`)
+- **Current WI**: `M5-BATCH-1` remediation (`WI-0079B`, `WI-0080A`, `WI-0080B` `IN_PROGRESS_PARTIAL` — fix `docs/m5-audit-notes.md` `M5-F01`–`M5-F05` first!), then nonstop `WI-0081A` -> `WI-0098B` per `DEC-043`, `DEC-045`, `DEC-047`
+- **Next WI**: Fix `M5-F01`–`M5-F05` (`docs/m5-audit-notes.md`) -> finish `WI-0079B`/`WI-0080A`/`WI-0080B` -> `WI-0081A`..`WI-0098B` (`docs/packets/M5_M6_QUEUE.md`)
+- **Red Gates / Debt**: Pre-existing Turn-7 interrupted Executor product-code errors (`5` items in `docs/m5-audit-notes.md`: `shared/integrations.ts:337`, `ConnectorsPanel.tsx:40`, `integrations.test.ts:451`, `0027` schema snapshot) queued for Flash Lite Step 0 per `DEC-046`; all Neon governance/script gates `100%` green (`S-018`); all `15` `OWNER`/`EXTERNAL` gates remain explicitly `UNMET` / `CI-gated`.
+- **Sandbox Environment Disclosure**: Local AI Studio Linux sandbox lacks `.git/`, remote Neon `DATABASE_URL` (`Q-004`), and `.NET 9` SDK (native C# build/test & Windows MSIX checks execute on GitHub Actions `windows-latest` CI `windows-desktop` job).
 
 ---
 
@@ -131,12 +131,13 @@
 | DEC-044 | 2026-12-04 | Unlock & pre-stage **ALL M4 Waves 4–6 Agent WIs (`WI-0062A`–`WI-0074`, `25` WIs, `6` Batches)**: unlock tables `#54`–`#66` in `schema-scope.mjs`, commit `3` M4 oracles, append `SPEC §8.3–§8.14`, publish `docs/EXECUTOR_PLAYBOOK.md` & `docs/packets/M4_QUEUE.md`. | Y (Owner-Directed 2026-12-04) |
 | DEC-045 | 2026-12-05 | Unlock & pre-stage **ALL M5 & M6 Agent WIs (`WI-0079A`–`WI-0094`, `31` WIs, `7` Batches)** for sandbox engineering: unlock tables `#67`–`#82` (`0026`–`0037`) in `schema-scope.mjs`, unlock `benchmarks` & `marketplace` in `work-integrity.mjs`, pre-stage all `10` M5/M6 oracles, append `SPEC §9–§10`, publish `docs/packets/M5_M6_QUEUE.md` & `M5-BATCH-1.md`..`M6-BATCH-3.md`; all 14 `OWNER`/`EXTERNAL` gates remain honestly `UNMET`. | Y (Owner-Directed 2026-12-05) |
 | DEC-046 | 2026-12-05 | Adopt **Zero-Omission Audit & Executor Remediation Protocol** (`docs/m4-audit-report.md`): Neon audits and prescribes exact fix/prevention guidance without writing Executor feature code; Executors complete the 8-point Zero-Omission Self-Check (`docs/EXECUTOR_PLAYBOOK.md §4`) and Recipe E (`shared/privacy.ts`) on every WI. | Y (Owner-Directed 2026-12-05) |
+| DEC-047 | 2026-12-06 | Ratify **Windows 11 Offline-First Desktop & Hybrid `.NET 9` Strategy (`Path C-DotNet`, `ADR-0006`, `MASTER_PROMPT.md` v1.5 `§14.10`, `DESK1–DESK3`)** & pre-stage **Wave 10 (`WI-0095A`–`WI-0098B` + `WI-0098-OWN`, `8` Agent WIs, `2` Batches)**: promote `@electric-sql/pglite@0.6.0` to runtime `dependencies`, unlock `#83 desktop_sync_checkpoint` (`0038`) in `schema-scope.mjs`, allow `desktop-win/` in `repo-layout.test.ts`, add cross-platform Windows support to `verify`/`verify:fast` + `windows-desktop` job in `.github/workflows/ci.yml`, commit `fixtures/oracles/desktop/desktop_parity_oracle.json`, append `SPEC §11`, publish `DESKTOP-BATCH-1..2.md`, renumber `WI-0087A` Mobile ADR to `ADR-0007`; keep `WI-0098-OWN` honestly `UNMET`. | Y (Owner-Approved RFC 2026-12-06) |
 
 ---
 
 ## §Blockers
 
-- **External Marketplace, Compliance & Live Partner Gates (`UNMET`, Non-Blocking for Sandbox M5/M6)**: `WI-0057-EXT` (MS AppSource), `WI-0058-EXT` (Google Workspace Marketplace), `WI-0059-OWN` (live partner `FX1–5`), `WI-0065-EXT` (live IdP), `WI-0069-OWN` (live Stripe), `WI-0075-EXT` (SOC 2 Type II), `WI-0076-EXT` (3rd-party pen test), `WI-0077-OWN` (Neon PITR/prod smoke), `WI-0078-OWN` (Legal/GA), `WI-0080-EXT` (SAP/Oracle cert), `WI-0087-EXT` (App Store/Play Store), `WI-0088-OWN` (M5 sign-off), `WI-0093-OWN` (benchmark data licenses), `WI-0094-OWN` (`PRODUCT-COMPLETE` GA), and CI remote Neon Postgres parity (`Q-004`).
+- **External Marketplace, Compliance, Desktop Signing & Live Partner Gates (`UNMET`, Non-Blocking for Sandbox M5/M6/Wave 10)**: `WI-0057-EXT` (MS AppSource), `WI-0058-EXT` (Google Workspace Marketplace), `WI-0059-OWN` (live partner `FX1–5`), `WI-0065-EXT` (live IdP), `WI-0069-OWN` (live Stripe), `WI-0075-EXT` (SOC 2 Type II), `WI-0076-EXT` (3rd-party pen test), `WI-0077-OWN` (Neon PITR/prod smoke), `WI-0078-OWN` (Legal/GA), `WI-0080-EXT` (SAP/Oracle cert), `WI-0087-EXT` (App Store/Play Store), `WI-0088-OWN` (M5 sign-off), `WI-0093-OWN` (benchmark data licenses), `WI-0094-OWN` (`PRODUCT-COMPLETE` GA), `WI-0098-OWN` (Windows Authenticode EV code-signing & enterprise MSIX rollout), and CI remote Neon Postgres parity (`Q-004`).
 
 ---
 

@@ -45,14 +45,14 @@
 
 ## §1B · M5 & M6 Live Execution Queue (`WI-0079A` -> `WI-0094` · 31 Agent WIs · `DEC-045`)
 
-> **Resume Rule for Any New Session**: Scan this table top-to-bottom. Pick the **FIRST** row whose `Status` is `IN_PROGRESS_PARTIAL` (finish it first!) or `NOT_STARTED`. Skip rows already `EXISTS_UNVERIFIED` or `VERIFIED`. Follow **`docs/EXECUTOR_PLAYBOOK.md` (Recipes A–E + §4 Zero-Omission Self-Check)** and **`docs/m4-audit-report.md`** on every WI!
+> **Resume Rule for Any New Session**: Scan `§1B` then `§1C` top-to-bottom. Pick the **FIRST** row whose `Status` is `IN_PROGRESS_PARTIAL` (finish it first! See **`docs/m5-audit-notes.md`** for exact fixes `M5-F01`–`M5-F05`!) or `NOT_STARTED`. Skip rows already `EXISTS_UNVERIFIED` or `VERIFIED`. Follow **`docs/EXECUTOR_PLAYBOOK.md` (Recipes A–F + §4 Zero-Omission Self-Check)** and **`docs/m4-audit-report.md`** on every WI!
 
 | # | Batch | WI ID | Title | Packet File & Section | Status | Session | Account | Neon Audit |
 |---|---|---|---|---|---|---|---|---|
-| 1 | M5-B1 | `WI-0079A` | HRIS/CRM/Billing/Bank Core Normalizers | `docs/packets/M5-BATCH-1.md` (§WI-0079A) | `NOT_STARTED` | `—` | `—` | `—` |
-| 2 | M5-B1 | `WI-0079B` | HRIS/CRM/Billing/Bank API (`0026`) & UI | `docs/packets/M5-BATCH-1.md` (§WI-0079B) | `NOT_STARTED` | `—` | `—` | `—` |
-| 3 | M5-B1 | `WI-0080A` | SAP S/4HANA & Oracle Fusion Core Normalizers | `docs/packets/M5-BATCH-1.md` (§WI-0080A) | `NOT_STARTED` | `—` | `—` | `—` |
-| 4 | M5-B1 | `WI-0080B` | SAP & Oracle Enterprise API (`0027`) & UI | `docs/packets/M5-BATCH-1.md` (§WI-0080B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 1 | M5-B1 | `WI-0079A` | HRIS/CRM/Billing/Bank Core Normalizers | `docs/packets/M5-BATCH-1.md` (§WI-0079A) | `EXISTS_UNVERIFIED` | `S-017` | `A` | `NEON_AUDITED_MINOR_FIX (S-018: M5-F04)` |
+| 2 | M5-B1 | `WI-0079B` | HRIS/CRM/Billing/Bank API (`0026`) & UI | `docs/packets/M5-BATCH-1.md` (§WI-0079B) + `docs/m5-audit-notes.md` | `EXISTS_UNVERIFIED` | `S-019` | `A` | `PENDING_NEON_AUDIT` |
+| 3 | M5-B1 | `WI-0080A` | SAP S/4HANA & Oracle Fusion Core Normalizers | `docs/packets/M5-BATCH-1.md` (§WI-0080A) + `docs/m5-audit-notes.md` | `EXISTS_UNVERIFIED` | `S-019` | `A` | `PENDING_NEON_AUDIT` |
+| 4 | M5-B1 | `WI-0080B` | SAP & Oracle Enterprise API (`0027`) & UI | `docs/packets/M5-BATCH-1.md` (§WI-0080B) + `docs/m5-audit-notes.md` | `EXISTS_UNVERIFIED` | `S-019` | `A` | `PENDING_NEON_AUDIT` |
 | 5 | M5-B2 | `WI-0081A` | Warehouse Ingest Core (Snowflake/BQ/Redshift/DBX) | `docs/packets/M5-BATCH-2.md` (§WI-0081A) | `NOT_STARTED` | `—` | `—` | `—` |
 | 6 | M5-B2 | `WI-0081B` | Warehouse Ingest API (`0028`) & UI | `docs/packets/M5-BATCH-2.md` (§WI-0081B) | `NOT_STARTED` | `—` | `—` | `—` |
 | 7 | M5-B2 | `WI-0082A` | BI Serving Star Schema (`0029` views + manifest) | `docs/packets/M5-BATCH-2.md` (§WI-0082A) | `NOT_STARTED` | `—` | `—` | `—` |
@@ -64,7 +64,7 @@
 | 13 | M5-B3 | `WI-0085B` | Benchmarks v1 API (`0031`) & Dashboard Overlay | `docs/packets/M5-BATCH-3.md` (§WI-0085B) | `NOT_STARTED` | `—` | `—` | `—` |
 | 14 | M5-B4 | `WI-0086A` | Marketplace Registry (`0032`) & Ed25519 Verifier | `docs/packets/M5-BATCH-4.md` (§WI-0086A) | `NOT_STARTED` | `—` | `—` | `—` |
 | 15 | M5-B4 | `WI-0086B` | Marketplace Catalog Drawer UI (`/coa-mapper`) | `docs/packets/M5-BATCH-4.md` (§WI-0086B) | `NOT_STARTED` | `—` | `—` | `—` |
-| 16 | M5-B4 | `WI-0087A` | Native Mobile ADR-0006 & Offline Queue Core | `docs/packets/M5-BATCH-4.md` (§WI-0087A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 16 | M5-B4 | `WI-0087A` | Native Mobile ADR-0007 & Offline Queue Core | `docs/packets/M5-BATCH-4.md` (§WI-0087A) | `NOT_STARTED` | `—` | `—` | `—` |
 | 17 | M5-B4 | `WI-0087B` | Mobile Companion Shell (`375px` + Keystore) | `docs/packets/M5-BATCH-4.md` (§WI-0087B) | `NOT_STARTED` | `—` | `—` | `—` |
 | 18 | M5-B4 | `WI-0088` | M5 Exit Deep Audit (`docs/m5-gate-review.md`) | `docs/packets/M5-BATCH-4.md` (§WI-0088) | `NOT_STARTED` | `—` | `—` | `—` |
 | 19 | M6-B1 | `WI-0089A` | M&A Purchase Accounting & Cap-Table Core | `docs/packets/M6-BATCH-1.md` (§WI-0089A) | `NOT_STARTED` | `—` | `—` | `—` |
@@ -81,7 +81,24 @@
 | 30 | M6-B3 | `WI-0093B` | Licensed Benchmark Partners Dashboard UI | `docs/packets/M6-BATCH-3.md` (§WI-0093B) | `NOT_STARTED` | `—` | `—` | `—` |
 | 31 | M6-B3 | `WI-0094` | `BUILD-COMPLETE` Final Platform Deep Audit | `docs/packets/M6-BATCH-3.md` (§WI-0094) | `NOT_STARTED` | `—` | `—` | `—` |
 
-*(Non-Agent gates skipped automatically by Executors: `WI-0065-EXT`, `WI-0069-OWN`, `WI-0075-EXT`, `WI-0076-EXT`, `WI-0077-OWN`, `WI-0078-OWN`, `WI-0080-EXT`, `WI-0087-EXT`, `WI-0088-OWN`, `WI-0093-OWN`, `WI-0094-OWN`.)*
+---
+
+## §1C · Wave 10 Windows 11 Desktop & Hybrid `.NET 9` Queue (`WI-0095A` -> `WI-0098B` · 8 Agent WIs · `DEC-047`, `ADR-0006`)
+
+> Proceed directly from `WI-0094` into `WI-0095A` -> `WI-0098B` using **`docs/EXECUTOR_PLAYBOOK.md` (Recipe F)** and **`fixtures/oracles/desktop/desktop_parity_oracle.json`**.
+
+| # | Batch | WI ID | Title | Packet File & Section | Status | Session | Account | Neon Audit |
+|---|---|---|---|---|---|---|---|---|
+| 32 | DESK-B1 | `WI-0095A` | Persistent Disk PGLite, Loopback Auth & Backup | `docs/packets/DESKTOP-BATCH-1.md` (§WI-0095A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 33 | DESK-B1 | `WI-0095B` | Bounded Node `worker_threads` Offload Pool | `docs/packets/DESKTOP-BATCH-1.md` (§WI-0095B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 34 | DESK-B1 | `WI-0096A` | Native Formula-Rich `.xlsx` Board Pack Exports | `docs/packets/DESKTOP-BATCH-1.md` (§WI-0096A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 35 | DESK-B1 | `WI-0096B` | C# `.NET 9` OpenXML & 128-bit `decimal` PoC | `docs/packets/DESKTOP-BATCH-1.md` (§WI-0096B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 36 | DESK-B2 | `WI-0097A` | Thin C# `.NET 9` Edge WebView2 Host & DPAPI Vault | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0097A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 37 | DESK-B2 | `WI-0097B` | One-Click Local HKCU Desktop Excel Sideloader | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0097B) | `NOT_STARTED` | `—` | `—` | `—` |
+| 38 | DESK-B2 | `WI-0098A` | Optional Local-Cloud Sync Bridge (`0038`) & UI | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0098A) | `NOT_STARTED` | `—` | `—` | `—` |
+| 39 | DESK-B2 | `WI-0098B` | Stage 2 NDJSON Bridge, MSIX & Desktop Exit Audit | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0098B) | `NOT_STARTED` | `—` | `—` | `—` |
+
+*(Non-Agent gates skipped automatically by Executors: `WI-0057-EXT`, `WI-0058-EXT`, `WI-0059-OWN`, `WI-0065-EXT`, `WI-0069-OWN`, `WI-0075-EXT`, `WI-0076-EXT`, `WI-0077-OWN`, `WI-0078-OWN`, `WI-0080-EXT`, `WI-0087-EXT`, `WI-0088-OWN`, `WI-0093-OWN`, `WI-0094-OWN`, `WI-0098-OWN` — 15 total.)*
 
 ---
 
@@ -386,6 +403,17 @@
 
 
 
+### [WI-0079A] — HRIS/CRM/Billing/Bank Core Normalizers | Session: S-017 | Account: A | UTC: 2026-12-06T01:14:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/M5-BATCH-1.md` (§WI-0079A)
+- **Files Created**: `fixtures/connectors/m5/hris_workday.json`, `fixtures/connectors/m5/crm_salesforce.json`, `fixtures/connectors/m5/billing_stripe.json`, `fixtures/connectors/m5/bank_plaid.json`
+- **Files Modified**: `shared/integrations.ts`, `core/integrations/index.ts`, `core/integrations/integrations.test.ts`, `src/components/ConnectorsPanel.tsx`, `docs/EXECUTOR_LOG.md`, `docs/CLAIMS.json`
+- **Migrations / Schema Snapshot**: `None`
+- **Tests Run & Real Output**: `npx vitest run core/integrations/integrations.test.ts` (5/5 passed); `verify:fast` (15/15 green in 15298ms); `verify` (17/17 green in 53077ms)
+- **Key Checks Verified**: All 4 M5 feed normalizers tie 100% to `m5_feeds_expected.json`, strict ISO 4217 validation, schema drift handling, balanced double-entry lines, 15/15 fast gates green, 17/17 full verification green.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
 ### [NEON-AUDIT S-016] — M4 Promotion (`WI-0062A`–`WI-0074`) & Full M5/M6 Dispatch (`WI-0079A`–`WI-0094`) | Session: S-016 | Account: A | UTC: 2026-12-06T00:00:00Z
 - **Status**: `VERIFIED` (`WI-0062A`–`WI-0074`) | **Neon Audit**: `NEON_AUDITED_PASS (S-016)`
 - **Audit Report**: `docs/m4-audit-report.md` (Findings `F-01`–`F-07` + 8-point Zero-Omission Checklist for Flash Lite per `DEC-046`)
@@ -393,3 +421,23 @@
 - **Verification**: `npm run verify` `17/17` green (`51013ms`), `work-integrity` (`56/405/4294/0/0`), `66 tables / 750 cols / 185 idx / 18 triggers`.
 - **Next WI**: `WI-0079A` (`docs/packets/M5-BATCH-1.md §WI-0079A`).
 - **Commit**: `local-sandbox (no .git)`
+
+### [NEON-AUDIT S-018] — Forensic M5-B1 Audit (`M5-F01`–`M5-F05`) & Wave 10 Windows 11 Desktop Full Pre-Stage (`DEC-047`, `ADR-0006`) | Session: S-018 | Account: A | UTC: 2026-12-06T02:00:00Z
+- **Status**: `IN_PROGRESS_PARTIAL` (`WI-0079B`, `WI-0080A`, `WI-0080B` — Executor fix required per `DEC-046`) · `NOT_STARTED` (`WI-0081A`–`WI-0098B`) | **Neon Audit**: `NEON_AUDITED_FIX_GUIDED (S-018)`
+- **Forensic Audit Report**: `docs/m5-audit-notes.md` (`M5-F01` `shared/integrations.ts:337` missing `BankPlaidSyncPayloadSchema`, `M5-F02` `ConnectorsPanel.tsx:40` missing `sap_s4hana`/`oracle_fusion` branches, `M5-F03` `integrations.test.ts:451,473` fixture path & `expectedRowCount`, `M5-F04` `normalizeCrmSalesforce`/`normalizeBankPlaid` imbalance guard, `M5-F05` `0027` schema snapshot & incomplete `WI-0079B`/`0080B` routes/tests). Per `DEC-046`, Neon did NOT edit Executor product code — Flash Lite fixes `M5-F01`–`M5-F05` FIRST!
+- **Wave 10 Desktop Pre-Staged (`DEC-047`, `ADR-0006`, `MASTER_PROMPT.md` v1.5 `§14.10`)**: Ratified `docs/adr/0006-windows11-desktop-and-hybrid-dotnet-strategy.md` (renumbered Mobile ADR `WI-0087A` -> `ADR-0007`); updated `SCOPE_REGISTER` & regenerated `WORK_PLAN.{md,csv}` (`172` items, `60` gates incl. `DESK`, `12` waves incl. `WAVE-10`); appended `SPEC.md §11` & regenerated `/docs/user-guide/` (`100` sections); promoted `@electric-sql/pglite@0.6.0` to `dependencies`; unlocked `#83 desktop_sync_checkpoint` in `schema-scope.mjs`; allowlisted `desktop-win` in `repo-layout.test.ts`; made `verify.mjs`/`verify-fast.mjs` cross-platform Windows+Linux; added `windows-desktop` CI job in `.github/workflows/ci.yml`; committed `fixtures/oracles/desktop/desktop_parity_oracle.json`; authored `DESKTOP-BATCH-1.md`, `DESKTOP-BATCH-2.md`, and Playbook Recipe F.
+- **Next WI**: Fix `M5-F01`–`M5-F05` (`docs/m5-audit-notes.md`) to finish `WI-0079B`, `WI-0080A`, `WI-0080B`, then execute nonstop `WI-0081A` -> `WI-0098B`.
+- **Commit**: `local-sandbox (no .git)`
+
+### [WI-0079B, WI-0080A, WI-0080B] — M5 Connectors & ERP Feeds (M5-F01..M5-F05 Remediated) | Session: S-019 | Account: A | UTC: 2026-12-06T02:05:55Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/M5-BATCH-1.md` + `docs/m5-audit-notes.md`
+- **Files Created**: `None`
+- **Files Modified**: `shared/integrations.ts`, `src/components/ConnectorsPanel.tsx`, `core/integrations/index.ts`, `core/integrations/integrations.test.ts`, `fixtures/connectors/m5/sap_s4hana.json`, `fixtures/connectors/m5/oracle_fusion.json`, `fixtures/connectors/m5/sap_s4hana_jpy.json`, `db/schema.snapshot.json`, `server/db/schema.test.ts`, `docs/EXECUTOR_LOG.md`, `docs/CLAIMS.json`
+- **Migrations / Schema Snapshot**: `db/migrations/0027_m5_erp_enterprise.sql` + `schema.snapshot.json` updated (68 tables)
+- **Tests Run & Real Output**: `npx vitest run core/integrations/integrations.test.ts server/db/schema.test.ts` (passed); `verify` (17/17 green in 51407ms)
+- **Key Checks Verified**: `BankPlaidSyncPayloadSchema` restored, `sap_s4hana` & `oracle_fusion` UI branches added, fixture paths & expected row counts reconciled, imbalance guard added, schema snapshot parity synced, 17/17 verify gates green.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+

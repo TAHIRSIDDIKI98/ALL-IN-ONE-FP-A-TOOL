@@ -1,8 +1,8 @@
 {
   "generator": "scripts/generate-docs.mjs",
-  "specSha256": "c3dedcd48a998febd5a59ba4ad31fe8ad5f45e89e2d583c3c31fae43e1a51589",
-  "topLevelCount": 10,
-  "subsectionCount": 81,
+  "specSha256": "1a8ca2c68563c094920f3473cb40f86e320a173b4bcd28523e52392ff01830cf",
+  "topLevelCount": 11,
+  "subsectionCount": 89,
   "sections": [
     {
       "title": "1. Repository & Stack Specification (M0 — Gates S1–S8)",
@@ -62,6 +62,12 @@
       "title": "10. M6 Category Leader, M&A, Plugins & Copilot Execution Blueprints (`WI-0089A`–`WI-0094`, `DEC-045`)",
       "slug": "10-m6-category-leader-m-a-plugins-copilot-execution-blueprints-wi-0089a-wi-0094-dec-045",
       "lineNo": 1348,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "title": "11. Windows 11 Offline-First Desktop & Hybrid `.NET 9` Execution Blueprints (`WI-0095A`–`WI-0098B`, `DEC-047`, `ADR-0006`)",
+      "slug": "11-windows-11-offline-first-desktop-hybrid-net-9-execution-blueprints-wi-0095a-wi-0098b-dec-047-adr-0006",
+      "lineNo": 1377,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
@@ -506,7 +512,7 @@
       "title": "§9.9 · Wave 8 Blueprint — Mobile Companion ADR & Responsive `/v1` Shell (`WI-0087A` / `WI-0087B`)",
       "slug": "9-9-wave-8-blueprint-mobile-companion-adr-responsive-v1-shell-wi-0087a-wi-0087b",
       "lineNo": 1337,
-      "sha256": "798ccb5a773918d493e6bad05b8e21b2152ae49bdc34dee2bd1a99786548f465"
+      "sha256": "73a7995f40482e9bb479ebf9ce4dd0330ffd26c78f4f25f231bbb30998fd1627"
     },
     {
       "title": "§9.10 · Wave 8 Checkpoint — Milestone 5 Exit Deep Audit (`WI-0088`)",
@@ -548,11 +554,59 @@
       "title": "§10.6 · Wave 9 Final Checkpoint — `BUILD-COMPLETE` Deep Audit (`WI-0094`)",
       "slug": "10-6-wave-9-final-checkpoint-build-complete-deep-audit-wi-0094",
       "lineNo": 1372,
-      "sha256": "70a0fc53707d99201606d6db705226589ca41888e953758efc519be768d84a26"
+      "sha256": "a082b699c41fb0c4ce37235f63c3b4a34e3580c5de0582ee4dcc4b7a7e585eab"
+    },
+    {
+      "title": "§11.1 · Wave 10 Blueprint — Persistent Disk PGLite, Loopback Auth & Local Backup (`WI-0095A`)",
+      "slug": "11-1-wave-10-blueprint-persistent-disk-pglite-loopback-auth-local-backup-wi-0095a",
+      "lineNo": 1379,
+      "sha256": "7db0bab83daae920087f33d86ff72e14fb5d4fd18839a1c21e827b20de47e7a1"
+    },
+    {
+      "title": "§11.2 · Wave 10 Blueprint — Node `worker_threads` Offload Pool (`WI-0095B`)",
+      "slug": "11-2-wave-10-blueprint-node-worker-threads-offload-pool-wi-0095b",
+      "lineNo": 1389,
+      "sha256": "385091511c485e66b462b26bc6b6fe1dd91016c77598e4bcf9c2b07f58e5708e"
+    },
+    {
+      "title": "§11.3 · Wave 10 Blueprint — Native Formula-Rich `.xlsx` Exports (`WI-0096A`)",
+      "slug": "11-3-wave-10-blueprint-native-formula-rich-xlsx-exports-wi-0096a",
+      "lineNo": 1393,
+      "sha256": "98cc4cbdd7bb393e06455270352107558226f399b1e6e6edfacc2c51b8505d44"
+    },
+    {
+      "title": "§11.4 · Wave 10 Blueprint — C# `.NET 9` OpenXML & 128-bit `decimal` Compute PoC (`WI-0096B`)",
+      "slug": "11-4-wave-10-blueprint-c-net-9-openxml-128-bit-decimal-compute-poc-wi-0096b",
+      "lineNo": 1397,
+      "sha256": "6dd5906ea5f737cfe8abb7450c58fb50c72b54ae4a5d5085d0f48d63e187c4f9"
+    },
+    {
+      "title": "§11.5 · Wave 10 Blueprint — Thin C# `.NET 9` Edge WebView2 Windows 11 Host (`WI-0097A`)",
+      "slug": "11-5-wave-10-blueprint-thin-c-net-9-edge-webview2-windows-11-host-wi-0097a",
+      "lineNo": 1402,
+      "sha256": "a63f2bb011b9974ab71976b92667248221d39445c87b1d080379b881765a2e43"
+    },
+    {
+      "title": "§11.6 · Wave 10 Blueprint — One-Click Local Desktop Excel Add-in Sideloader (`WI-0097B`)",
+      "slug": "11-6-wave-10-blueprint-one-click-local-desktop-excel-add-in-sideloader-wi-0097b",
+      "lineNo": 1409,
+      "sha256": "0488bce69298342bee624a8f376a440c3881b90b0c5c19e8cd0c0902a11b9fc9"
+    },
+    {
+      "title": "§11.7 · Wave 10 Blueprint — Optional Local-First ↔ Cloud PostgreSQL Sync (`WI-0098A`)",
+      "slug": "11-7-wave-10-blueprint-optional-local-first-cloud-postgresql-sync-wi-0098a",
+      "lineNo": 1414,
+      "sha256": "cd555517db3b8d3a7f2495b3dc63880bd85ec0b9d40437217cd08cef0ea3d1fe"
+    },
+    {
+      "title": "§11.8 · Wave 10 Exit — Stage 2 NDJSON Bridge, MSIX Packaging & Desktop Audit (`WI-0098B`)",
+      "slug": "11-8-wave-10-exit-stage-2-ndjson-bridge-msix-packaging-desktop-audit-wi-0098b",
+      "lineNo": 1419,
+      "sha256": "21b169adc16a321cf5ef939351212ffd53033800d6d08685c39d19d0729747d0"
     }
   ],
   "artifacts": {
-    "README.md": "8e4792e8c2a17922241065a94d40518a8fcc64b01667eee17d8b8c8922391f1b",
-    "reference.md": "3bd975f9f682ccecc7530a637da130d6977a7e8ef6bd812df6f40ad2a4b515ee"
+    "README.md": "16ce007d72ca9e884e143f19069c95119b02c9b6948ab66b6ae90fe6c0acf550",
+    "reference.md": "0fd18938fdd47dfffeeb159fdfa46b0b46b928d2e9c45e11d262fe8175a59562"
   }
 }

@@ -11,9 +11,12 @@ import { canActorCreateTask } from '../../../core/workflow/index.js';
 import { AppError } from '../../../shared/errors.js';
 import type {
   ConnectorConfigSummary,
+  ConnectorFeedKind,
+  ConnectorFeedMapping,
   ConnectorRunsResponse,
   ConnectorSourceSystem,
   ConnectorStatus,
+  ConnectorTargetModule,
   ConnectorsOverviewResponse,
   CreateConnectorRequest,
   ReconciliationStatus,
@@ -22,6 +25,7 @@ import type {
   SyncMode,
   SyncRunStatus,
   SyncRunSummary,
+  UpsertFeedMappingRequest,
 } from '../../../shared/integrations.js';
 import type { MembershipRole } from '../../../shared/workflow.js';
 import { appendAuditLog } from '../../audit/index.js';
@@ -650,4 +654,98 @@ function toWireNormalizedEntries(
       dims: { ...line.dims },
     })),
   }));
+}
+
+interface ConnectorFeedMappingDbRow extends Record<string, unknown> {
+  id: string;
+  company_id: string;
+  connector_id: string;
+  feed_kind: ConnectorFeedKind;
+  target_module: ConnectorTargetModule;
+  source_field: string;
+  target_account_code: string;
+  created_at: Date | string;
+}
+
+function mapFeedMappingRow(row: ConnectorFeedMappingDbRow): ConnectorFeedMapping {
+  return {
+    id: row.id,
+    companyId: row.company_id,
+    connectorId: row.connector_id,
+    feedKind: row.feed_kind,
+    targetModule: row.target_module,
+    sourceField: row.source_field,
+    targetAccountCode: row.target_account_code,
+    createdAt: toIso(row.created_at),
+  };
+}
+
+export async function listFeedMappings(
+  db: SqlExecutor,
+  params: { readonly companyId: string; readonly connectorId: string },
+): Promise<readonly ConnectorFeedMapping[]> {
+  await loadCompanyConnector(db, params.companyId, params.connectorId);
+  const res = await db.query<ConnectorFeedMappingDbRow>(
+    `SELECT id, company_id, connector_id, feed_kind, target_module, source_field, target_account_code, created_at
+       FROM connector_feed_mapping
+      WHERE company_id = $1 AND connector_id = $2
+      ORDER BY created_at ASC, id ASC`,
+    [params.companyId, params.connectorId],
+  );
+  return res.rows.map(mapFeedMappingRow);
+}
+
+export async function upsertFeedMapping(
+  tx: SqlExecutor,
+  params: {
+    readonly companyId: string;
+    readonly connectorId: string;
+    readonly actorId: string;
+    readonly request: UpsertFeedMappingRequest;
+    readonly occurredAt: string;
+  },
+): Promise<ConnectorFeedMapping> {
+  await requireCompanyCurrency(tx, params.companyId);
+  await requireConnectorWriterRole(tx, params.companyId, params.actorId);
+  await loadCompanyConnector(tx, params.companyId, params.connectorId);
+
+  const res = await tx.query<ConnectorFeedMappingDbRow>(
+    `INSERT INTO connector_feed_mapping (
+       company_id, connector_id, feed_kind, target_module, source_field, target_account_code, created_at
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz)
+     RETURNING id, company_id, connector_id, feed_kind, target_module, source_field, target_account_code, created_at`,
+    [
+      params.companyId,
+      params.connectorId,
+      params.request.feedKind,
+      params.request.targetModule,
+      params.request.sourceField,
+      params.request.targetAccountCode,
+      params.occurredAt,
+    ],
+  );
+  const row = res.rows[0];
+  if (row === undefined) {
+    throw new AppError('INTERNAL_ERROR', { userMessage: 'Feed mapping could not be saved.' });
+  }
+
+  await appendAuditLog(tx, {
+    companyId: params.companyId,
+    actorId: params.actorId,
+    action: 'connector.feed_mapping.upsert',
+    targetTable: 'connector_feed_mapping',
+    targetId: row.id,
+    oldPayload: null,
+    newPayload: {
+      connectorId: params.connectorId,
+      feedKind: row.feed_kind,
+      targetModule: row.target_module,
+      sourceField: row.source_field,
+      targetAccountCode: row.target_account_code,
+    },
+    occurredAt: params.occurredAt,
+  });
+
+  return mapFeedMappingRow(row);
 }

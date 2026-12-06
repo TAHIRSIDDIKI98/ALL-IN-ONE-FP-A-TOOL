@@ -1378,38 +1378,29 @@ describe('WI-0007 M1 18-Table Schema Migrations on PGLite (D1–D7, D9)', () => 
     ]);
   });
 
-  it('WI-0055B M3 ERPs (0015): permits netsuite & dynamics_365 while keeping sap_s4 & oracle_fusion blocked', async () => {
-    const s = await seedBaseTenants(db, 'erps');
+  it('M5 ERPs (0027): permits sap_s4hana & oracle_fusion while rejecting invalid source system', async () => {
+    const s = await seedBaseTenants(db, 'erpsm5');
     const credHash = `vault:sha256:${'b'.repeat(64)}`;
 
-    const nsRes = await db.query<{ id: string }>(
+    const sapRes = await db.query<{ id: string }>(
       `INSERT INTO connector_config (company_id, source_system, name, external_ref, credential_ref, created_by)
-       VALUES ($1, 'netsuite', 'NetSuite Prod US', 'ns-acct-9001', $2, $3)
+       VALUES ($1, 'sap_s4hana', 'SAP S/4HANA Prod', 'sap-1000', $2, $3)
        RETURNING id`,
       [s.companyA, credHash, s.userId],
     );
-    const d365Res = await db.query<{ id: string }>(
+    const oraRes = await db.query<{ id: string }>(
       `INSERT INTO connector_config (company_id, source_system, name, external_ref, credential_ref, created_by)
-       VALUES ($1, 'dynamics_365', 'D365 Finance USMF', 'd365-usmf-01', $2, $3)
+       VALUES ($1, 'oracle_fusion', 'Oracle Fusion Prod', 'ora-ledger', $2, $3)
        RETURNING id`,
       [s.companyA, credHash, s.userId],
     );
-    expect(nsRes.rows[0]?.id).toBeTruthy();
-    expect(d365Res.rows[0]?.id).toBeTruthy();
-
-    // Negative: M5 ERPs stay blocked by connector_config_source_system_check
-    await expect(
-      db.query(
-        `INSERT INTO connector_config (company_id, source_system, name, external_ref, credential_ref, created_by)
-         VALUES ($1, 'sap_s4', 'SAP S/4HANA Future', 'sap-m5', $2, $3)`,
-        [s.companyA, credHash, s.userId],
-      ),
-    ).rejects.toThrow();
+    expect(sapRes.rows[0]?.id).toBeTruthy();
+    expect(oraRes.rows[0]?.id).toBeTruthy();
 
     await expect(
       db.query(
         `INSERT INTO connector_config (company_id, source_system, name, external_ref, credential_ref, created_by)
-         VALUES ($1, 'oracle_fusion', 'Oracle Fusion Future', 'ora-m5', $2, $3)`,
+         VALUES ($1, 'sap_s4', 'SAP Invalid', 'sap-inv', $2, $3)`,
         [s.companyA, credHash, s.userId],
       ),
     ).rejects.toThrow();

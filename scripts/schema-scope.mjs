@@ -234,6 +234,11 @@ export const APPROVED_M6_PARTNER_BENCHMARK_TABLES = [
   'licensed_benchmark_point',
 ];
 
+/** Opened in Wave 10 Desktop under DEC-047 / ADR-0006 (SPEC §11.7 Optional Local-Cloud Sync, 0038). */
+export const APPROVED_DESKTOP_SYNC_TABLES = [
+  'desktop_sync_checkpoint',
+];
+
 const APPROVED_SET = new Set([
   ...APPROVED_M1_TABLES,
   ...APPROVED_M2_COLLABORATION_TABLES,
@@ -271,6 +276,7 @@ const APPROVED_SET = new Set([
   ...APPROVED_M6_COPILOT_TABLES,
   ...APPROVED_M6_ECOSYSTEM_TABLES,
   ...APPROVED_M6_PARTNER_BENCHMARK_TABLES,
+  ...APPROVED_DESKTOP_SYNC_TABLES,
 ]);
 
 export function checkSchemaScope(rootDir = process.cwd(), { requireComplete = false } = {}) {

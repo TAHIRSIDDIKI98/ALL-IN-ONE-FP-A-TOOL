@@ -49,6 +49,18 @@ function sourceSystemLabel(sourceSystem: ConnectorSourceSystem): string {
       return 'NetSuite';
     case 'dynamics_365':
       return 'Dynamics 365';
+    case 'hris_workday':
+      return 'Workday HRIS';
+    case 'crm_salesforce':
+      return 'Salesforce CRM';
+    case 'billing_stripe':
+      return 'Stripe Billing';
+    case 'bank_plaid':
+      return 'Plaid Bank Feeds';
+    case 'sap_s4hana':
+      return 'SAP S/4HANA';
+    case 'oracle_fusion':
+      return 'Oracle Fusion Cloud ERP';
   }
 }
 
@@ -64,6 +76,24 @@ function placeholderPayloadHint(sourceSystem: ConnectorSourceSystem): string {
   }
   if (sourceSystem === 'dynamics_365') {
     return '{"sourceSystem":"dynamics_365","expectedRowCount":2,"journals":[...]}';
+  }
+  if (sourceSystem === 'hris_workday') {
+    return '{"sourceSystem":"hris_workday","expectedRowCount":2,"payrollEntries":[...]}';
+  }
+  if (sourceSystem === 'crm_salesforce') {
+    return '{"sourceSystem":"crm_salesforce","expectedRowCount":2,"opportunities":[...]}';
+  }
+  if (sourceSystem === 'billing_stripe') {
+    return '{"sourceSystem":"billing_stripe","expectedRowCount":2,"invoices":[...]}';
+  }
+  if (sourceSystem === 'bank_plaid') {
+    return '{"sourceSystem":"bank_plaid","expectedRowCount":2,"transactions":[...]}';
+  }
+  if (sourceSystem === 'sap_s4hana') {
+    return '{"sourceSystem":"sap_s4hana","expectedRowCount":2,"entries":[...]}';
+  }
+  if (sourceSystem === 'oracle_fusion') {
+    return '{"sourceSystem":"oracle_fusion","expectedRowCount":2,"entries":[...]}';
   }
   return '{"sourceSystem":"xero","expectedRowCount":2,"manualJournals":[...]}';
 }
@@ -312,6 +342,12 @@ export function ConnectorsPanel(props: {
                   <option value="xero">Xero</option>
                   <option value="netsuite">NetSuite</option>
                   <option value="dynamics_365">Dynamics 365</option>
+                  <option value="hris_workday">Workday HRIS</option>
+                  <option value="crm_salesforce">Salesforce CRM</option>
+                  <option value="billing_stripe">Stripe Billing</option>
+                  <option value="bank_plaid">Plaid Bank Feeds</option>
+                  <option value="sap_s4hana">SAP S/4HANA</option>
+                  <option value="oracle_fusion">Oracle Fusion Cloud ERP</option>
                 </select>
               </label>
               <label className="block text-xs font-medium text-slate-700">

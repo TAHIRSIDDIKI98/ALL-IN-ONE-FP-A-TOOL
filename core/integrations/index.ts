@@ -23,7 +23,13 @@ export type ConnectorSourceSystem =
   | 'quickbooks_online'
   | 'xero'
   | 'netsuite'
-  | 'dynamics_365';
+  | 'dynamics_365'
+  | 'hris_workday'
+  | 'crm_salesforce'
+  | 'billing_stripe'
+  | 'bank_plaid'
+  | 'sap_s4hana'
+  | 'oracle_fusion';
 
 export interface NormalizedEntryLine {
   readonly account_code: string;
@@ -192,7 +198,13 @@ export type ConnectorSyncInput =
   | QuickBooksSyncInput
   | XeroSyncInput
   | NetSuiteSyncInput
-  | Dynamics365SyncInput;
+  | Dynamics365SyncInput
+  | HrisWorkdaySyncInput
+  | CrmSalesforceSyncInput
+  | BillingStripeSyncInput
+  | BankPlaidSyncInput
+  | SapS4HanaSyncInput
+  | OracleFusionSyncInput;
 
 export interface NormalizedConnectorBatch {
   readonly sourceSystem: ConnectorSourceSystem;
@@ -761,49 +773,72 @@ export function normalizeConnectorPayload(params: {
   const defaultCurrency = params.baseCurrency.trim().toUpperCase();
   resolveCurrencyScale(defaultCurrency);
 
-  const normalized =
-    params.payload.sourceSystem === 'google_sheets'
-      ? normalizeGoogleSheets(params.payload, defaultCurrency)
-      : params.payload.sourceSystem === 'quickbooks_online'
-        ? normalizeQuickBooks(params.payload, defaultCurrency)
-        : params.payload.sourceSystem === 'xero'
-          ? normalizeXero(params.payload, defaultCurrency)
-          : params.payload.sourceSystem === 'netsuite'
-            ? normalizeNetSuite(params.payload, defaultCurrency)
-            : normalizeDynamics365(params.payload, defaultCurrency);
+  try {
+    const normalized =
+      params.payload.sourceSystem === 'google_sheets'
+        ? normalizeGoogleSheets(params.payload, defaultCurrency)
+        : params.payload.sourceSystem === 'quickbooks_online'
+          ? normalizeQuickBooks(params.payload, defaultCurrency)
+          : params.payload.sourceSystem === 'xero'
+            ? normalizeXero(params.payload, defaultCurrency)
+            : params.payload.sourceSystem === 'netsuite'
+              ? normalizeNetSuite(params.payload, defaultCurrency)
+              : params.payload.sourceSystem === 'dynamics_365'
+                ? normalizeDynamics365(params.payload, defaultCurrency)
+                : params.payload.sourceSystem === 'hris_workday'
+                  ? normalizeHrisWorkday(params.payload, defaultCurrency)
+                  : params.payload.sourceSystem === 'crm_salesforce'
+                    ? normalizeCrmSalesforce(params.payload, defaultCurrency)
+                    : params.payload.sourceSystem === 'billing_stripe'
+                      ? normalizeBillingStripe(params.payload, defaultCurrency)
+                      : params.payload.sourceSystem === 'bank_plaid'
+                        ? normalizeBankPlaid(params.payload, defaultCurrency)
+                        : params.payload.sourceSystem === 'sap_s4hana'
+                          ? normalizeSapS4Hana(params.payload, defaultCurrency)
+                          : normalizeOracleFusion(params.payload, defaultCurrency);
 
-  const scale = resolveCurrencyScale(normalized.currency);
-  const allDebitVals: Decimal[] = [];
-  const allCreditVals: Decimal[] = [];
+    const scale = resolveCurrencyScale(normalized.currency);
+    const allDebitVals: Decimal[] = [];
+    const allCreditVals: Decimal[] = [];
 
-  for (const entry of normalized.entries) {
-    for (const line of entry.lines) {
-      allDebitVals.push(money(line.debit));
-      allCreditVals.push(money(line.credit));
+    for (const entry of normalized.entries) {
+      for (const line of entry.lines) {
+        allDebitVals.push(money(line.debit));
+        allCreditVals.push(money(line.credit));
+      }
     }
-  }
 
-  const totalDebitsDec = sum(allDebitVals);
-  const totalCreditsDec = sum(allCreditVals);
-  const batchHash = sha256Hex(
-    canonicalJson({
+    const totalDebitsDec = sum(allDebitVals);
+    const totalCreditsDec = sum(allCreditVals);
+
+    const batchHash = sha256Hex(
+      canonicalJson({
+        sourceSystem: params.payload.sourceSystem,
+        currency: normalized.currency,
+        entries: normalized.entries,
+      }),
+    );
+
+    return {
       sourceSystem: params.payload.sourceSystem,
       currency: normalized.currency,
+      expectedRowCount:
+        params.payload.expectedRowCount === undefined ? null : params.payload.expectedRowCount,
       entries: normalized.entries,
-    }),
-  );
-
-  return {
-    sourceSystem: params.payload.sourceSystem,
-    currency: normalized.currency,
-    expectedRowCount:
-      params.payload.expectedRowCount === undefined ? null : params.payload.expectedRowCount,
-    entries: normalized.entries,
-    lineCount: normalized.lineCount,
-    totalDebits: serialize(totalDebitsDec, scale),
-    totalCredits: serialize(totalCreditsDec, scale),
-    batchHash,
-  };
+      lineCount: normalized.lineCount,
+      totalDebits: serialize(totalDebitsDec, scale),
+      totalCredits: serialize(totalCreditsDec, scale),
+      batchHash,
+    };
+  } catch (err: unknown) {
+    if (err instanceof Error) {
+      if (err.message.startsWith('CONNECTOR_SCHEMA_DRIFT:')) {
+        throw err;
+      }
+      throw new Error(`CONNECTOR_SCHEMA_DRIFT:${err.message}`);
+    }
+    throw new Error(`CONNECTOR_SCHEMA_DRIFT:${String(err)}`);
+  }
 }
 
 /**
@@ -909,4 +944,567 @@ export function normalizedEntriesToImportCsv(
     }
   }
   return lines.join('\n');
+}
+
+export interface HrisWorkdayRowInput {
+  readonly entryRef: string;
+  readonly date: string;
+  readonly department: string;
+  readonly accountCode: string;
+  readonly debit: string;
+  readonly credit: string;
+  readonly description?: string;
+  readonly currency?: string;
+}
+
+export interface HrisWorkdaySyncInput {
+  readonly sourceSystem: 'hris_workday';
+  readonly currency?: string;
+  readonly expectedRowCount?: number;
+  readonly payrollEntries: readonly HrisWorkdayRowInput[];
+}
+
+export interface CrmSalesforceRowInput {
+  readonly entryRef: string;
+  readonly date: string;
+  readonly statementLineKey: string;
+  readonly accountCode: string;
+  readonly debit: string;
+  readonly credit: string;
+  readonly description?: string;
+  readonly currency?: string;
+}
+
+export interface CrmSalesforceSyncInput {
+  readonly sourceSystem: 'crm_salesforce';
+  readonly currency?: string;
+  readonly expectedRowCount?: number;
+  readonly opportunities: readonly CrmSalesforceRowInput[];
+}
+
+export interface BillingStripeRowInput {
+  readonly entryRef: string;
+  readonly date: string;
+  readonly accountCode: string;
+  readonly debit: string;
+  readonly credit: string;
+  readonly description?: string;
+  readonly currency?: string;
+}
+
+export interface BillingStripeSyncInput {
+  readonly sourceSystem: 'billing_stripe';
+  readonly currency?: string;
+  readonly expectedRowCount?: number;
+  readonly invoices: readonly BillingStripeRowInput[];
+}
+
+export interface BankPlaidRowInput {
+  readonly entryRef: string;
+  readonly date: string;
+  readonly accountCode: string;
+  readonly debit: string;
+  readonly credit: string;
+  readonly description?: string;
+  readonly currency?: string;
+}
+
+export interface BankPlaidSyncInput {
+  readonly sourceSystem: 'bank_plaid';
+  readonly currency?: string;
+  readonly expectedRowCount?: number;
+  readonly transactions: readonly BankPlaidRowInput[];
+}
+
+function normalizeHrisWorkday(
+  payload: HrisWorkdaySyncInput,
+  defaultCurrency: string,
+): {
+  readonly currency: string;
+  readonly entries: readonly NormalizedJournalEntry[];
+  readonly lineCount: number;
+} {
+  if (payload.payrollEntries.length === 0) {
+    throw new Error('CONNECTOR_EMPTY_PAYLOAD:hris_workday');
+  }
+  const currency = (payload.currency ?? defaultCurrency).trim().toUpperCase();
+  const scale = resolveCurrencyScale(currency);
+
+  const entries: NormalizedJournalEntry[] = [];
+  let lineCount = 0;
+
+  for (let i = 0; i < payload.payrollEntries.length; i += 1) {
+    const row = payload.payrollEntries[i]!;
+    const rowLabel = `hris_workday.payrollEntry[${i + 1}]`;
+    const entryRef = cleanText(row.entryRef);
+    if (entryRef.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_REF:${rowLabel}`);
+    }
+    const entryDate = requireValidDate(row.date, rowLabel);
+    const period = entryDate.slice(0, 7);
+    const accountCode = normalizeCode(row.accountCode || '6000');
+    if (accountCode.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_ACCOUNT:${rowLabel}`);
+    }
+
+    const { debit, credit } = resolveSymmetricDebitCredit({
+      debitRaw: row.debit,
+      creditRaw: row.credit,
+      lineLabel: rowLabel,
+    });
+    const hasDebit = !debit.isZero();
+    const hasCredit = !credit.isZero();
+    if (hasDebit && hasCredit && compare(debit, credit) !== 0) {
+      throw new Error(`CONNECTOR_SCHEMA_DRIFT:RECONCILIATION_IMBALANCE:debit=${row.debit}:credit=${row.credit}`);
+    }
+    const amt = hasCredit ? credit : debit;
+
+    const zeroStr = serialize(money('0'), scale);
+    const lines: NormalizedEntryLine[] = [
+      {
+        account_code: accountCode,
+        description: cleanText(row.description ?? `Payroll ${row.department}`),
+        debit: serialize(debit, scale),
+        credit: zeroStr,
+        dims: cleanDims({ department: row.department }),
+      },
+      {
+        account_code: '2000',
+        description: cleanText(row.description ?? `Payroll Clearing`),
+        debit: zeroStr,
+        credit: serialize(debit, scale),
+        dims: cleanDims({ department: row.department }),
+      },
+    ];
+    lineCount += 2;
+
+    entries.push(
+      buildEntryWithHash({
+        sourceSystem: 'hris_workday',
+        entryRef,
+        entryDate,
+        period,
+        currency,
+        lines,
+      }),
+    );
+  }
+
+  return { currency, entries, lineCount };
+}
+
+function normalizeCrmSalesforce(
+  payload: CrmSalesforceSyncInput,
+  defaultCurrency: string,
+): {
+  readonly currency: string;
+  readonly entries: readonly NormalizedJournalEntry[];
+  readonly lineCount: number;
+} {
+  if (payload.opportunities.length === 0) {
+    throw new Error('CONNECTOR_EMPTY_PAYLOAD:crm_salesforce');
+  }
+  const currency = (payload.currency ?? defaultCurrency).trim().toUpperCase();
+  const scale = resolveCurrencyScale(currency);
+
+  const entries: NormalizedJournalEntry[] = [];
+  let lineCount = 0;
+
+  for (let i = 0; i < payload.opportunities.length; i += 1) {
+    const opp = payload.opportunities[i]!;
+    const oppLabel = `crm_salesforce.opportunity[${i + 1}]`;
+    const entryRef = cleanText(opp.entryRef);
+    if (entryRef.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_REF:${oppLabel}`);
+    }
+    const entryDate = requireValidDate(opp.date, oppLabel);
+    const period = entryDate.slice(0, 7);
+    const accountCode = normalizeCode(opp.accountCode || '4000');
+    if (accountCode.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_ACCOUNT:${oppLabel}`);
+    }
+
+    const { debit, credit } = resolveSymmetricDebitCredit({
+      debitRaw: opp.debit,
+      creditRaw: opp.credit,
+      lineLabel: oppLabel,
+    });
+    const hasDebit = !debit.isZero();
+    const hasCredit = !credit.isZero();
+    if (hasDebit && hasCredit && compare(debit, credit) !== 0) {
+      throw new Error(`CONNECTOR_SCHEMA_DRIFT:RECONCILIATION_IMBALANCE:debit=${opp.debit}:credit=${opp.credit}`);
+    }
+
+    const amt = credit.isZero() ? debit : credit;
+    const zeroStr = serialize(money('0'), scale);
+    const lines: NormalizedEntryLine[] = [
+      {
+        account_code: '1200',
+        description: cleanText(opp.description ?? `Opportunity AR ${opp.entryRef}`),
+        debit: serialize(amt, scale),
+        credit: zeroStr,
+        dims: cleanDims({ statementLineKey: opp.statementLineKey }),
+      },
+      {
+        account_code: accountCode,
+        description: cleanText(opp.description ?? `Opportunity Revenue ${opp.entryRef}`),
+        debit: zeroStr,
+        credit: serialize(amt, scale),
+        dims: cleanDims({ statementLineKey: opp.statementLineKey }),
+      },
+    ];
+    lineCount += 2;
+
+    entries.push(
+      buildEntryWithHash({
+        sourceSystem: 'crm_salesforce',
+        entryRef,
+        entryDate,
+        period,
+        currency,
+        lines,
+      }),
+    );
+  }
+
+  return { currency, entries, lineCount };
+}
+
+function normalizeBillingStripe(
+  payload: BillingStripeSyncInput,
+  defaultCurrency: string,
+): {
+  readonly currency: string;
+  readonly entries: readonly NormalizedJournalEntry[];
+  readonly lineCount: number;
+} {
+  if (payload.invoices.length === 0) {
+    throw new Error('CONNECTOR_EMPTY_PAYLOAD:billing_stripe');
+  }
+  const currency = (payload.currency ?? defaultCurrency).trim().toUpperCase();
+  const scale = resolveCurrencyScale(currency);
+
+  const entries: NormalizedJournalEntry[] = [];
+  let lineCount = 0;
+
+  for (let i = 0; i < payload.invoices.length; i += 1) {
+    const inv = payload.invoices[i]!;
+    const invLabel = `billing_stripe.invoice[${i + 1}]`;
+    const entryRef = cleanText(inv.entryRef);
+    if (entryRef.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_REF:${invLabel}`);
+    }
+    const entryDate = requireValidDate(inv.date, invLabel);
+    const period = entryDate.slice(0, 7);
+    const accountCode = normalizeCode(inv.accountCode || '4100');
+    if (accountCode.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_ACCOUNT:${invLabel}`);
+    }
+
+    const { debit, credit } = resolveSymmetricDebitCredit({
+      debitRaw: inv.debit,
+      creditRaw: inv.credit,
+      lineLabel: invLabel,
+    });
+    const hasDebit = !debit.isZero();
+    const hasCredit = !credit.isZero();
+    if (hasDebit && hasCredit && compare(debit, credit) !== 0) {
+      throw new Error(`CONNECTOR_SCHEMA_DRIFT:RECONCILIATION_IMBALANCE:debit=${inv.debit}:credit=${inv.credit}`);
+    }
+
+    const amt = credit.isZero() ? debit : credit;
+    const zeroStr = serialize(money('0'), scale);
+    const lines: NormalizedEntryLine[] = [
+      {
+        account_code: '1100',
+        description: cleanText(inv.description ?? `Stripe Cash ${inv.entryRef}`),
+        debit: serialize(amt, scale),
+        credit: zeroStr,
+        dims: cleanDims({ channel: 'stripe' }),
+      },
+      {
+        account_code: accountCode,
+        description: cleanText(inv.description ?? `Stripe Invoice ${inv.entryRef}`),
+        debit: zeroStr,
+        credit: serialize(amt, scale),
+        dims: cleanDims({ channel: 'stripe' }),
+      },
+    ];
+    lineCount += 2;
+
+    entries.push(
+      buildEntryWithHash({
+        sourceSystem: 'billing_stripe',
+        entryRef,
+        entryDate,
+        period,
+        currency,
+        lines,
+      }),
+    );
+  }
+
+  return { currency, entries, lineCount };
+}
+
+function normalizeBankPlaid(
+  payload: BankPlaidSyncInput,
+  defaultCurrency: string,
+): {
+  readonly currency: string;
+  readonly entries: readonly NormalizedJournalEntry[];
+  readonly lineCount: number;
+} {
+  if (payload.transactions.length === 0) {
+    throw new Error('CONNECTOR_EMPTY_PAYLOAD:bank_plaid');
+  }
+  const currency = (payload.currency ?? defaultCurrency).trim().toUpperCase();
+  const scale = resolveCurrencyScale(currency);
+
+  const entries: NormalizedJournalEntry[] = [];
+  let lineCount = 0;
+
+  for (let i = 0; i < payload.transactions.length; i += 1) {
+    const txn = payload.transactions[i]!;
+    const txnLabel = `bank_plaid.transaction[${i + 1}]`;
+    const entryRef = cleanText(txn.entryRef);
+    if (entryRef.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_REF:${txnLabel}`);
+    }
+    const entryDate = requireValidDate(txn.date, txnLabel);
+    const period = entryDate.slice(0, 7);
+    const accountCode = normalizeCode(txn.accountCode || '1100');
+    if (accountCode.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_ACCOUNT:${txnLabel}`);
+    }
+
+    const { debit, credit } = resolveSymmetricDebitCredit({
+      debitRaw: txn.debit,
+      creditRaw: txn.credit,
+      lineLabel: txnLabel,
+    });
+    const hasDebit = !debit.isZero();
+    const hasCredit = !credit.isZero();
+    if (hasDebit && hasCredit && compare(debit, credit) !== 0) {
+      throw new Error(`CONNECTOR_SCHEMA_DRIFT:RECONCILIATION_IMBALANCE:debit=${txn.debit}:credit=${txn.credit}`);
+    }
+
+    const amt = credit.isZero() ? debit : credit;
+    const zeroStr = serialize(money('0'), scale);
+    const lines: NormalizedEntryLine[] = [
+      {
+        account_code: accountCode,
+        description: cleanText(txn.description ?? `Bank Txn ${txn.entryRef}`),
+        debit: serialize(amt, scale),
+        credit: zeroStr,
+        dims: cleanDims({ channel: 'plaid' }),
+      },
+      {
+        account_code: '2000',
+        description: cleanText(txn.description ?? `Bank Clearing ${txn.entryRef}`),
+        debit: zeroStr,
+        credit: serialize(amt, scale),
+        dims: cleanDims({ channel: 'plaid' }),
+      },
+    ];
+    lineCount += 2;
+
+    entries.push(
+      buildEntryWithHash({
+        sourceSystem: 'bank_plaid',
+        entryRef,
+        entryDate,
+        period,
+        currency,
+        lines,
+      }),
+    );
+  }
+
+  return { currency, entries, lineCount };
+}
+
+export interface SapS4HanaRowInput {
+  readonly entryRef: string;
+  readonly entryDate: string;
+  readonly accountCode: string;
+  readonly costCenter?: string;
+  readonly debit?: string;
+  readonly credit?: string;
+  readonly description?: string;
+}
+
+export interface SapS4HanaSyncInput {
+  readonly sourceSystem: 'sap_s4hana';
+  readonly currency?: string;
+  readonly companyCode?: string;
+  readonly expectedRowCount?: number;
+  readonly entries: readonly SapS4HanaRowInput[];
+}
+
+export interface OracleFusionRowInput {
+  readonly entryRef: string;
+  readonly entryDate: string;
+  readonly accountCode: string;
+  readonly debit?: string;
+  readonly credit?: string;
+  readonly description?: string;
+}
+
+export interface OracleFusionSyncInput {
+  readonly sourceSystem: 'oracle_fusion';
+  readonly currency?: string;
+  readonly ledgerName?: string;
+  readonly expectedRowCount?: number;
+  readonly entries: readonly OracleFusionRowInput[];
+}
+
+function normalizeSapS4Hana(
+  payload: SapS4HanaSyncInput,
+  defaultCurrency: string,
+): {
+  readonly currency: string;
+  readonly entries: readonly NormalizedJournalEntry[];
+  readonly lineCount: number;
+} {
+  if (payload.entries.length === 0) {
+    throw new Error('CONNECTOR_EMPTY_PAYLOAD:sap_s4hana');
+  }
+  const currency = (payload.currency ?? defaultCurrency).trim().toUpperCase();
+  const scale = resolveCurrencyScale(currency);
+
+  const entries: NormalizedJournalEntry[] = [];
+  let lineCount = 0;
+
+  for (let i = 0; i < payload.entries.length; i += 1) {
+    const row = payload.entries[i]!;
+    const rowLabel = `sap_s4hana.entry[${i + 1}]`;
+    const entryRef = cleanText(row.entryRef);
+    if (entryRef.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_REF:${rowLabel}`);
+    }
+    const entryDate = requireValidDate(row.entryDate, rowLabel);
+    const period = entryDate.slice(0, 7);
+    const accountCode = normalizeCode(row.accountCode);
+    if (accountCode.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_ACCOUNT:${rowLabel}`);
+    }
+
+    const { debit, credit } = resolveSymmetricDebitCredit({
+      debitRaw: row.debit,
+      creditRaw: row.credit,
+      lineLabel: rowLabel,
+    });
+    const hasDebit = !debit.isZero();
+    const hasCredit = !credit.isZero();
+    if (hasDebit && hasCredit && compare(debit, credit) !== 0) {
+      throw new Error(`CONNECTOR_SCHEMA_DRIFT:RECONCILIATION_IMBALANCE:debit=${row.debit}:credit=${row.credit}`);
+    }
+    const zeroStr = serialize(money('0'), scale);
+    const lines: NormalizedEntryLine[] = [
+      {
+        account_code: accountCode,
+        description: cleanText(row.description ?? `SAP Entry ${entryRef}`),
+        debit: serialize(debit, scale),
+        credit: zeroStr,
+        dims: cleanDims(row.costCenter ? { costCenter: row.costCenter } : {}),
+      },
+      {
+        account_code: '2000',
+        description: cleanText(row.description ?? `SAP Clearing ${entryRef}`),
+        debit: zeroStr,
+        credit: serialize(credit, scale),
+        dims: cleanDims(row.costCenter ? { costCenter: row.costCenter } : {}),
+      },
+    ];
+    lineCount += 2;
+
+    entries.push(
+      buildEntryWithHash({
+        sourceSystem: 'sap_s4hana',
+        entryRef,
+        entryDate,
+        period,
+        currency,
+        lines,
+      }),
+    );
+  }
+
+  return { currency, entries, lineCount };
+}
+
+function normalizeOracleFusion(
+  payload: OracleFusionSyncInput,
+  defaultCurrency: string,
+): {
+  readonly currency: string;
+  readonly entries: readonly NormalizedJournalEntry[];
+  readonly lineCount: number;
+} {
+  if (payload.entries.length === 0) {
+    throw new Error('CONNECTOR_EMPTY_PAYLOAD:oracle_fusion');
+  }
+  const currency = (payload.currency ?? defaultCurrency).trim().toUpperCase();
+  const scale = resolveCurrencyScale(currency);
+
+  const entries: NormalizedJournalEntry[] = [];
+  let lineCount = 0;
+
+  for (let i = 0; i < payload.entries.length; i += 1) {
+    const row = payload.entries[i]!;
+    const rowLabel = `oracle_fusion.entry[${i + 1}]`;
+    const entryRef = cleanText(row.entryRef);
+    if (entryRef.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_REF:${rowLabel}`);
+    }
+    const entryDate = requireValidDate(row.entryDate, rowLabel);
+    const period = entryDate.slice(0, 7);
+    const accountCode = normalizeCode(row.accountCode);
+    if (accountCode.length === 0) {
+      throw new Error(`CONNECTOR_MISSING_ACCOUNT:${rowLabel}`);
+    }
+
+    const { debit, credit } = resolveSymmetricDebitCredit({
+      debitRaw: row.debit,
+      creditRaw: row.credit,
+      lineLabel: rowLabel,
+    });
+    const hasDebit = !debit.isZero();
+    const hasCredit = !credit.isZero();
+    if (hasDebit && hasCredit && compare(debit, credit) !== 0) {
+      throw new Error(`CONNECTOR_SCHEMA_DRIFT:RECONCILIATION_IMBALANCE:debit=${row.debit}:credit=${row.credit}`);
+    }
+    const zeroStr = serialize(money('0'), scale);
+    const lines: NormalizedEntryLine[] = [
+      {
+        account_code: accountCode,
+        description: cleanText(row.description ?? `Oracle Entry ${entryRef}`),
+        debit: serialize(debit, scale),
+        credit: zeroStr,
+        dims: {},
+      },
+      {
+        account_code: '2000',
+        description: cleanText(row.description ?? `Oracle Clearing ${entryRef}`),
+        debit: zeroStr,
+        credit: serialize(credit, scale),
+        dims: {},
+      },
+    ];
+    lineCount += 2;
+
+    entries.push(
+      buildEntryWithHash({
+        sourceSystem: 'oracle_fusion',
+        entryRef,
+        entryDate,
+        period,
+        currency,
+        lines,
+      }),
+    );
+  }
+
+  return { currency, entries, lineCount };
 }

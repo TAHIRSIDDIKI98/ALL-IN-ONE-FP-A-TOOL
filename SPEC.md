@@ -1335,8 +1335,8 @@ Gemini Neon populates all 8 parts below for every future feature slice (`WI-####
    - Expose owner-gated marketplace install routes (`403` for `viewer`, `audit_log`) and mount `src/components/MarketplaceDrawer.tsx` inside `src/pages/CoaMapperPage.tsx` (`/coa-mapper`).
 
 ### §9.9 · Wave 8 Blueprint — Mobile Companion ADR & Responsive `/v1` Shell (`WI-0087A` / `WI-0087B`)
-1. **ADR-0006 & Shared Offline Queue (`WI-0087A`)**:
-   - Commit `docs/adr/0006-mobile-companion-wrapper.md` (`VER3`) and `shared/mobile.ts` + `shared/mobile.test.ts` (idempotent offline queue over `/v1/*` and token-storage checks `MOB2–MOB3`).
+1. **ADR-0007 & Shared Offline Queue (`WI-0087A`)**:
+   - Commit `docs/adr/0007-mobile-companion-wrapper.md` (`VER3`; renumbered from `ADR-0006` per `DEC-047`) and `shared/mobile.ts` + `shared/mobile.test.ts` (idempotent offline queue over `/v1/*` and token-storage checks `MOB2–MOB3`).
 2. **375px Mobile Approvals & Runway Companion (`WI-0087B`)**:
    - Mount `src/components/MobileCompanionBar.tsx` inside `src/pages/StatementsPage.tsx` (`/statements`, `DEC-015`). (`WI-0087-EXT` App Store / Play Store reviews remain honestly `UNMET`).
 
@@ -1371,3 +1371,53 @@ Gemini Neon populates all 8 parts below for every future feature slice (`WI-####
 
 ### §10.6 · Wave 9 Final Checkpoint — `BUILD-COMPLETE` Deep Audit (`WI-0094`)
 - Compile `docs/m6-gate-review.md` and update `docs/AUDIT_PACKAGE.md` with real pasted `npm run verify` (`17/17 < 60s`), schema parity (`82` base tables + `5` BI views), and full `AGENT` matrix (`WI-0001`–`WI-0094`), keeping `WI-0094-OWN` & all `OWNER`/`EXTERNAL` gates honestly **`UNMET`**.
+
+---
+
+## 11. Windows 11 Offline-First Desktop & Hybrid `.NET 9` Execution Blueprints (`WI-0095A`–`WI-0098B`, `DEC-047`, `ADR-0006`)
+
+### §11.1 · Wave 10 Blueprint — Persistent Disk PGLite, Loopback Auth & Local Backup (`WI-0095A`)
+1. **Persistent Local Storage (`server/db/client.ts`)**:
+   - Support `ONEFPA_DATA_DIR` (when set and `DATABASE_URL` is absent) by initializing `new PGlite(dataDir)` with automatic directory creation (`mkdirSync(dataDir, { recursive: true })`), ensuring workspace tables and chained `audit_log` rows persist cleanly across process close and reopen.
+2. **Desktop Loopback Auth (`server/auth/session.ts`, `server/app.ts`, `server/index.ts`)**:
+   - When `ONEFPA_DESKTOP_MODE=1` and `ONEFPA_DESKTOP_TOKEN` (64-hex / 256-bit) are set, bind HTTP strictly to `127.0.0.1` (`PORT=0` ephemeral supported; log exact `ONEFPA_READY_URL=http://127.0.0.1:<port>` to stdout for the `.NET 9` host).
+   - Verify `X-OneFPA-Desktop-Token` via `crypto.timingSafeEqual`; reject missing/wrong token with `401 AUTH_UNAUTHENTICATED` and non-loopback `Host`/`remoteAddress` with `403 DESKTOP_LOOPBACK_ONLY` (`DESK1`).
+   - Install `SIGTERM`/`SIGINT` handlers calling `server.close()` + `await db.close()` so PGLite WAL/files flush cleanly before exit.
+3. **Local Workspace Backup/Restore**:
+   - Expose `POST /api/companies/:companyId/desktop/backup` and `POST /api/companies/:companyId/desktop/restore` (owner-only, `audit_log`, SHA-256 snapshot digest verification) returning/accepting canonical JSON envelopes without touching remote cloud credentials.
+
+### §11.2 · Wave 10 Blueprint — Node `worker_threads` Offload Pool (`WI-0095B`)
+- Create `server/workers/pool.ts` and `server/workers/computeWorker.ts` implementing a bounded `worker_threads` pool (default `maxWorkers = Math.min(4, Math.max(1, os.cpus().length - 1))`, clean `terminate()` on shutdown, automatic synchronous fallback when running inside restricted test sandboxes).
+- Support offloading Monte Carlo runs (`WI-0060A`), 10M scale rollups, and chunked CSV GL parsing without altering any `/core` math or blocking Express HTTP event-loop requests (`mc_oracle.json` byte-identical).
+
+### §11.3 · Wave 10 Blueprint — Native Formula-Rich `.xlsx` Exports (`WI-0096A`)
+- Upgrade `server/export/boardPack.ts` so `.xlsx` exports emit **live Excel formulas** (`{ formula: 'SUM(C2:C4)', result: ... }`, `{ formula: 'C5-D5', result: ... }`, `{ formula: 'IF(D5=0,0,(C5-D5)/D5)', result: ... }`) on subtotal, variance, and margin cells while keeping `result` equal to the exact server-computed `/core/statements` decimal string (`DESK2`, `A6`, `E10`).
+- Preserve exact backward compatibility with existing Board Pack tie-out assertions and prove formula + cached-result parity against `fixtures/oracles/desktop/desktop_parity_oracle.json` in `server/export/boardPack.test.ts`.
+
+### §11.4 · Wave 10 Blueprint — C# `.NET 9` OpenXML & 128-bit `decimal` Compute PoC (`WI-0096B`)
+- Create `desktop-win/OneFPA.Desktop.sln`, `desktop-win/OneFPA.Compute/OneFPA.Compute.csproj` (`net9.0`, `DocumentFormat.OpenXml`), and `desktop-win/OneFPA.Compute.Tests/OneFPA.Compute.Tests.csproj` (`xunit`).
+- Implement `OpenXmlGlReader.cs` (streaming `OpenXmlReader` over large `.xlsx` GL sheets with zero full-DOM memory bloat) and `DecimalEngine.cs` (strict C# 128-bit `decimal` with `MidpointRounding.AwayFromZero`, zero `double`/`float`, string-only JSON I/O `E11`).
+- Implement `ParityOracleTests.cs` reading `fixtures/oracles/desktop/desktop_parity_oracle.json` and proving 100% cent-for-cent USD/JPY/KWD parity and streaming `.xlsx` GL tie-out on GitHub Actions `windows-latest` CI (`DESK3`).
+
+### §11.5 · Wave 10 Blueprint — Thin C# `.NET 9` Edge WebView2 Windows 11 Host (`WI-0097A`)
+- Create `desktop-win/OneFPA.Host/OneFPA.Host.csproj` (`net9.0-windows`, `Microsoft.Web.WebView2`) and `desktop-win/OneFPA.Host.Tests/`:
+  - `SingleInstanceGuard.cs`: named Windows `Mutex` per workspace data directory.
+  - `DpapiSecretVault.cs`: encrypts/decrypts optional cloud PostgreSQL DSN & connector secrets strictly via Windows DPAPI (`ProtectedData.Protect(..., DataProtectionScope.CurrentUser)`) — zero plaintext secrets on disk (`DESK1`, `SEC4`).
+  - `NodeSidecarSupervisor.cs`: spawns bundled Node 22 + Express with `ONEFPA_DESKTOP_MODE=1`, `ONEFPA_DATA_DIR`, ephemeral port `0`, and per-launch 256-bit `ONEFPA_DESKTOP_TOKEN` (`RandomNumberGenerator.GetBytes(32)`), parses `ONEFPA_READY_URL`, and executes graceful `SIGTERM` + wait before kill on window exit.
+  - `MainWindow.cs`: loads loopback URL in Edge WebView2 and attaches `X-OneFPA-Desktop-Token` header strictly on matching `127.0.0.1` origin requests.
+
+### §11.6 · Wave 10 Blueprint — One-Click Local Desktop Excel Add-in Sideloader (`WI-0097B`)
+- Extend `shared/spreadsheets.ts` with `buildDesktopLoopbackExcelManifest(loopbackOrigin)` emitting valid Office Add-in XML pointing strictly to `http://127.0.0.1:<port>` and verified `WI-0057A` `/spreadsheets/excel/{pull,push}` endpoints (zero new calc engine, zero client math, `DESK2`).
+- Create `desktop-win/OneFPA.ExcelBridge/ExcelSideloader.cs` & `scripts/sideload-excel-addin.ps1` writing strictly to `HKCU\Software\Microsoft\Office\16.0\WEF\TrustedCatalogs` (zero administrator/UAC privilege required).
+- Add a one-click `"Connect Local Desktop Excel"` action & sideload manifest download inside `src/components/SpreadsheetAddinPanel.tsx` (preserving `DEC-015` 7-route spine, zero `.rounded-full`, and real `onClick` handlers).
+
+### §11.7 · Wave 10 Blueprint — Optional Local-First ↔ Cloud PostgreSQL Sync (`WI-0098A`)
+- Add `db/migrations/0038_desktop_sync.sql` (`#83 desktop_sync_checkpoint`: `id`, `company_id`, `remote_label`, `direction`, `last_audit_hash`, `local_snapshot_sha256`, `remote_snapshot_sha256`, `conflict_policy`, `status`, `synced_at`, `created_at` — `timestamptz` only, composite tenant FK, registered in `server/db/migrate.ts`, `shared/privacy.ts` Recipe E, and `db/schema.snapshot.json`).
+- Create `shared/desktopSync.ts` and pure `core/ops/desktopSync.ts` implementing deterministic snapshot hashing, three-way conflict detection (`manual_review` default — never silent last-write-wins!), and hash-chain continuity verification tied to `desktop_parity_oracle.json`.
+- Expose `GET/POST /api/companies/:companyId/desktop/sync/status`, `.../sync/push`, `.../sync/pull` (owner/editor writes, `viewer` -> `403`, chained `audit_log`), and mount `src/components/DesktopSyncPanel.tsx` inside `src/pages/SetupWizardPage.tsx` (`/setup`, `DEC-015`).
+
+### §11.8 · Wave 10 Exit — Stage 2 NDJSON Bridge, MSIX Packaging & Desktop Audit (`WI-0098B`)
+- Create `server/compute/dotnetBridge.ts` & `server/compute/dotnetBridge.test.ts`: spawns `OneFPA.Compute` via stdin/stdout NDJSON exchanging **decimal strings only** (`E11`, `DESK3`), verifies response schema via Zod, and falls back transparently to pure TypeScript when `ONEFPA_DOTNET_BIN` is unset or unavailable.
+- Create Windows 11 MSIX & portable packaging manifests under `desktop-win/packaging/` (`Package.appxmanifest`, `build-windows-bundle.ps1`).
+- Compile `docs/desktop-gate-review.md` summarizing real pasted `npm run verify` (`17/17 < 60s`), `83` base tables + `5` BI views, `windows-latest` CI readiness, and keeping **`WI-0098-OWN` (Authenticode EV code-signing & physical Windows 11 QA)** + all prior `OWNER`/`EXTERNAL` gates honestly **`UNMET`**.
+

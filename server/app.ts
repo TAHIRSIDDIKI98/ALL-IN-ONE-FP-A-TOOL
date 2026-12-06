@@ -279,17 +279,21 @@ import {
 import { applyIndustryPackToCompany, listIndustryPacks } from './db/repositories/packs.js';
 import {
   ConnectorConfigSummarySchema,
+  ConnectorFeedMappingSchema,
   ConnectorRunsResponseSchema,
   ConnectorsOverviewResponseSchema,
   CreateConnectorRequestSchema,
   SyncConnectorRequestSchema,
   SyncConnectorResponseSchema,
+  UpsertFeedMappingRequestSchema,
 } from '../shared/integrations.js';
 import {
   createConnectorConfig,
   listConnectorRuns,
   listConnectorsOverview,
+  listFeedMappings,
   syncConnector,
+  upsertFeedMapping,
 } from './db/repositories/connectors.js';
 import { StatementLineLineageGraphSchema } from '../shared/lineage.js';
 import { evaluateAndAuditPreCommitDq, getStatementLineLineageGraph } from './db/repositories/lineage.js';
@@ -1965,6 +1969,45 @@ export function createSpineApp(context: SpineContext) {
           }),
         );
         res.status(201).json(SyncConnectorResponseSchema.parse(result));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/connectors/:connectorId/feed-mappings',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const connectorId = readEntityUuidParam(req.params['connectorId'], 'connectorId');
+        const mappings = await listFeedMappings(db, { companyId, connectorId });
+        res.status(200).json(z.array(ConnectorFeedMappingSchema).parse(mappings));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/connectors/:connectorId/feed-mappings',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const connectorId = readEntityUuidParam(req.params['connectorId'], 'connectorId');
+        const body = parseBody(UpsertFeedMappingRequestSchema, req.body);
+        const created = await db.transaction((tx) =>
+          upsertFeedMapping(tx, {
+            companyId,
+            connectorId,
+            actorId: userId,
+            request: body,
+            occurredAt: new Date().toISOString(),
+          }),
+        );
+        res.status(201).json(ConnectorFeedMappingSchema.parse(created));
       } catch (error) {
         next(error);
       }
