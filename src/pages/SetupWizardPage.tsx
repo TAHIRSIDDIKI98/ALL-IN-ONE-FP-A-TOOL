@@ -4,6 +4,8 @@ import { ApiClientError, createApiClient } from '../api/client.js';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateFrame.js';
 import { DimensionRbacPanel } from '../components/DimensionRbacPanel.js';
 import { SsoConfigPanel } from '../components/SsoConfigPanel.js';
+import { PrivacyDsrPanel } from '../components/PrivacyDsrPanel.js';
+import { BillingPanel } from '../components/BillingPanel.js';
 import { useWorkspaceStore } from '../state/workspaceStore.js';
 import type { SpinePageProps } from './SignInPage.js';
 
@@ -286,6 +288,17 @@ export default function SetupWizardPage({ onNavigate, forcedState }: SpinePagePr
             currentUserId={company.id}
           />
           <SsoConfigPanel
+            companyId={company.id}
+            client={createApiClient({ getToken: () => authToken })}
+            isOwner={true}
+          />
+          <PrivacyDsrPanel
+            companyId={company.id}
+            companyName={company.name}
+            client={createApiClient({ getToken: () => authToken })}
+            isOwner={true}
+          />
+          <BillingPanel
             companyId={company.id}
             client={createApiClient({ getToken: () => authToken })}
             isOwner={true}

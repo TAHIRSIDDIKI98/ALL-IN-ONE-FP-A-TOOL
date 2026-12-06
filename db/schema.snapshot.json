@@ -1,13 +1,14 @@
 {
-  "schemaVersion": "0020_m4_dim_rbac",
-  "migration": "db/migrations/0020_m4_dim_rbac.sql",
-  "tableCount": 56,
+  "schemaVersion": "0023_m4_dsr",
+  "migration": "db/migrations/0023_m4_dsr.sql",
+  "tableCount": 60,
   "tables": [
     "account",
     "ai_egress_audit",
     "ai_policy_config",
     "alert_rule",
     "app_user",
+    "approval_matrix_rule",
     "approval_task",
     "audit_log",
     "capex_asset",
@@ -21,11 +22,13 @@
     "company",
     "connector_config",
     "consolidation_run",
+    "control_attestation",
     "credit_facility",
     "data_retention_policy",
     "department",
     "dimension_access_policy",
     "dimension_allocation_rule",
+    "dsr_request",
     "entity",
     "entity_ownership",
     "exception_finding",
@@ -55,6 +58,7 @@
     "sales_quota",
     "scenario",
     "simulation_run",
+    "sso_provider_config",
     "statement_line",
     "sync_run",
     "treasury_forecast_line",
@@ -64,6 +68,16 @@
     {
       "table": "alert_rule",
       "column": "threshold_value",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "column": "min_amount",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "column": "max_amount",
       "type": "NUMERIC(28,6)"
     },
     {
@@ -717,6 +731,62 @@
     },
     {
       "table": "app_user",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "approval_matrix_rule",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "approval_matrix_rule",
+      "column": "action_kind",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "approval_matrix_rule",
+      "column": "min_amount",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "approval_matrix_rule",
+      "column": "max_amount",
+      "type": "numeric(28,6)",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "approval_matrix_rule",
+      "column": "required_role",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "approval_matrix_rule",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "approval_matrix_rule",
       "column": "created_at",
       "type": "timestamp with time zone",
       "nullable": false,
@@ -1843,6 +1913,69 @@
       "default": "now()"
     },
     {
+      "table": "control_attestation",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "control_attestation",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "control_attestation",
+      "column": "fiscal_period_code",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "control_attestation",
+      "column": "control_key",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "control_attestation",
+      "column": "statement_text",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "control_attestation",
+      "column": "attested_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "control_attestation",
+      "column": "attested_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "control_attestation",
+      "column": "sha256_digest",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "control_attestation",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "credit_facility",
       "column": "id",
       "type": "uuid",
@@ -2135,6 +2268,76 @@
       "type": "timestamp with time zone",
       "nullable": false,
       "default": "clock_timestamp()"
+    },
+    {
+      "table": "dsr_request",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dsr_request",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dsr_request",
+      "column": "request_kind",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dsr_request",
+      "column": "subject_email_hash",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dsr_request",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": "'submitted'::text"
+    },
+    {
+      "table": "dsr_request",
+      "column": "requested_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dsr_request",
+      "column": "due_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "dsr_request",
+      "column": "completed_at",
+      "type": "timestamp with time zone",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "dsr_request",
+      "column": "result_summary_json",
+      "type": "jsonb",
+      "nullable": false,
+      "default": "'{}'::jsonb"
+    },
+    {
+      "table": "dsr_request",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
     },
     {
       "table": "entity",
@@ -4615,6 +4818,90 @@
       "default": null
     },
     {
+      "table": "sso_provider_config",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "sso_provider_config",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "sso_provider_config",
+      "column": "protocol",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "sso_provider_config",
+      "column": "issuer_url",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "sso_provider_config",
+      "column": "allowed_domains",
+      "type": "jsonb",
+      "nullable": false,
+      "default": "'[]'::jsonb"
+    },
+    {
+      "table": "sso_provider_config",
+      "column": "certificate_fingerprint",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "sso_provider_config",
+      "column": "client_id",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "sso_provider_config",
+      "column": "secret_hash",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "sso_provider_config",
+      "column": "enforced",
+      "type": "boolean",
+      "nullable": false,
+      "default": "false"
+    },
+    {
+      "table": "sso_provider_config",
+      "column": "updated_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "sso_provider_config",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "sso_provider_config",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "statement_line",
       "column": "key",
       "type": "text",
@@ -5641,6 +5928,113 @@
         "firebase_uid"
       ],
       "references": "app_user.firebase_uid"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_action_kind_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "approval_matrix_rule.action_kind"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_action_kind_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "approval_matrix_rule.action_kind"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "approval_matrix_rule.company_id"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "approval_matrix_rule.created_at"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_created_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "approval_matrix_rule.created_by"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "approval_matrix_rule.id"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_min_amount_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "approval_matrix_rule.min_amount"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_min_amount_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "approval_matrix_rule.min_amount"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_required_role_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "approval_matrix_rule.required_role"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_required_role_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "approval_matrix_rule.required_role"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "created_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "approval_matrix_rule.id"
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "approval_matrix_rule.id"
     },
     {
       "table": "approval_task",
@@ -7655,6 +8049,106 @@
       "references": "consolidation_run.id"
     },
     {
+      "table": "control_attestation",
+      "name": "control_attestation_attested_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "control_attestation.attested_at"
+    },
+    {
+      "table": "control_attestation",
+      "name": "control_attestation_attested_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "control_attestation.attested_by"
+    },
+    {
+      "table": "control_attestation",
+      "name": "control_attestation_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "control_attestation.company_id"
+    },
+    {
+      "table": "control_attestation",
+      "name": "control_attestation_control_key_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "control_attestation.control_key"
+    },
+    {
+      "table": "control_attestation",
+      "name": "control_attestation_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "control_attestation.created_at"
+    },
+    {
+      "table": "control_attestation",
+      "name": "control_attestation_fiscal_period_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "control_attestation.fiscal_period_code"
+    },
+    {
+      "table": "control_attestation",
+      "name": "control_attestation_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "control_attestation.id"
+    },
+    {
+      "table": "control_attestation",
+      "name": "control_attestation_sha256_digest_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "control_attestation.sha256_digest"
+    },
+    {
+      "table": "control_attestation",
+      "name": "control_attestation_statement_text_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "control_attestation.statement_text"
+    },
+    {
+      "table": "control_attestation",
+      "name": "control_attestation_attested_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "attested_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "control_attestation",
+      "name": "control_attestation_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "control_attestation",
+      "name": "control_attestation_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "control_attestation.id"
+    },
+    {
+      "table": "control_attestation",
+      "name": "control_attestation_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "control_attestation.id"
+    },
+    {
       "table": "credit_facility",
       "name": "credit_facility_check",
       "type": "CHECK",
@@ -8292,6 +8786,120 @@
         "id"
       ],
       "references": "dimension_allocation_rule.id"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dsr_request.company_id"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dsr_request.created_at"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_due_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dsr_request.due_at"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dsr_request.id"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_request_kind_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dsr_request.request_kind"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_request_kind_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dsr_request.request_kind"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_requested_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dsr_request.requested_by"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_result_summary_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dsr_request.result_summary_json"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dsr_request.status"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dsr_request.status"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_subject_email_hash_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "dsr_request.subject_email_hash"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_requested_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "requested_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "dsr_request.id"
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "dsr_request.id"
     },
     {
       "table": "entity",
@@ -13024,6 +13632,143 @@
       "references": "simulation_run.company_id"
     },
     {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_allowed_domains_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sso_provider_config.allowed_domains"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_certificate_fingerprint_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sso_provider_config.certificate_fingerprint"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_client_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sso_provider_config.client_id"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sso_provider_config.company_id"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sso_provider_config.created_at"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_enforced_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sso_provider_config.enforced"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sso_provider_config.id"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_issuer_url_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sso_provider_config.issuer_url"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_protocol_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sso_provider_config.protocol"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_protocol_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sso_provider_config.protocol"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_secret_hash_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sso_provider_config.secret_hash"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sso_provider_config.updated_at"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_updated_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "sso_provider_config.updated_by"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_updated_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "updated_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "sso_provider_config.id"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "sso_provider_config.id"
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_company_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id"
+      ],
+      "references": "sso_provider_config.company_id"
+    },
+    {
       "table": "statement_line",
       "name": "statement_line_created_at_not_null",
       "type": "CHECK",
@@ -13920,6 +14665,23 @@
       ]
     },
     {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "approval_matrix_rule",
+      "name": "approval_matrix_rule_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
       "table": "approval_task",
       "name": "approval_task_company_id_id_key",
       "unique": true,
@@ -14306,6 +15068,23 @@
       ]
     },
     {
+      "table": "control_attestation",
+      "name": "control_attestation_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "control_attestation",
+      "name": "control_attestation_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
       "table": "credit_facility",
       "name": "credit_facility_company_id_facility_name_key",
       "unique": true,
@@ -14463,6 +15242,31 @@
         "company_id",
         "dimension_type",
         "rule_key"
+      ]
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "dsr_request",
+      "name": "dsr_request_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "dsr_request",
+      "name": "idx_dsr_request_company",
+      "unique": false,
+      "columns": [
+        "company_id"
       ]
     },
     {
@@ -15432,6 +16236,31 @@
     {
       "table": "simulation_run",
       "name": "simulation_run_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_company_id_key",
+      "unique": true,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "sso_provider_config",
+      "name": "sso_provider_config_pkey",
       "unique": true,
       "columns": [
         "id"

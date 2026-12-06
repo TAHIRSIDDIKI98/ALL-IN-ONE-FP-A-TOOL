@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { generateFiscalYears, type CalendarGenerateOptions } from '../core/calendar/index.js';
 import { evaluateMessyGlCsv } from '../core/import/index.js';
-import { serialize } from '../core/money/index.js';
+import { money, serialize } from '../core/money/index.js';
 import { AppError } from '../shared/errors.js';
 import { UtcInstantSchema } from '../shared/temporal.js';
 import {
@@ -51,8 +52,18 @@ import { commitCoaMappings, getCoaMappingReport } from './db/repositories/coaMap
 import { getBudget, importBudget } from './db/repositories/budget.js';
 import { getBvaReport } from './db/repositories/bva.js';
 import { getSsoConfig, upsertSsoConfig } from './db/repositories/sso.js';
+import { listSoxRules, createSoxRule, listControlAttestations, createControlAttestation } from './db/repositories/sox.js';
+import { appendAuditLog } from './audit/index.js';
 import { UpsertSsoConfigRequestSchema, VerifySsoAssertionRequestSchema } from '../shared/sso.js';
+import { ApprovalMatrixRuleSchema, CreateApprovalMatrixRuleSchema, ControlAttestationSchema, CreateControlAttestationSchema } from '../shared/sox.js';
 import { validateSsoConfigInput, verifySyntheticSsoAssertion } from '../core/auth/sso.js';
+import { evaluateSoxApproval } from '../core/compliance/sox.js';
+import { evaluateFinOpsBudget } from '../core/ops/observability.js';
+import { getSubscriptionState, upsertSubscriptionState, assertCompanyEntitled } from './db/repositories/billing.js';
+import { UpsertSubscriptionRequestSchema, SubscriptionStateSchema } from '../shared/billing.js';
+import { verifyStripeWebhookSignature } from './billing/stripe.js';
+import { listDsrRequests, createDsrRequest, executeDsrRequest } from './db/repositories/dsr.js';
+import { DsrRequestSchema, CreateDsrRequestSchema } from '../shared/privacy.js';
 import { BvaReportSchema } from '../shared/bva.js';
 import {
   CoaMappingCommitRequestSchema,
@@ -491,6 +502,14 @@ export function createSpineApp(context: SpineContext) {
   const { db, verifier, sandboxSecret } = context;
   const app = express();
   app.disable('x-powered-by');
+
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const headerVal = req.headers['x-request-id'];
+    const requestId = typeof headerVal === 'string' && headerVal.trim() ? headerVal.trim() : randomUUID();
+    req.headers['x-request-id'] = requestId;
+    res.setHeader('X-Request-Id', requestId);
+    next();
+  });
 
   const requireAuth = createSessionMiddleware(verifier);
   // The import route is the only endpoint that may receive a large body, so it owns its parser and
@@ -3576,7 +3595,7 @@ export function createSpineApp(context: SpineContext) {
   // Get SSO configuration for company
   app.get(
     '/api/companies/:companyId/sso',
-    createSessionMiddleware(tokenVerifier),
+    requireAuth,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const companyId = readEntityUuidParam(req.params['companyId'], 'companyId');
@@ -3603,7 +3622,8 @@ export function createSpineApp(context: SpineContext) {
   // Upsert SSO configuration (owner only)
   app.put(
     '/api/companies/:companyId/sso',
-    createSessionMiddleware(tokenVerifier),
+    requireAuth,
+    standardJson,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const companyId = readEntityUuidParam(req.params['companyId'], 'companyId');
@@ -3617,7 +3637,7 @@ export function createSpineApp(context: SpineContext) {
           throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can configure Enterprise SSO.' });
         }
 
-        const parsed = UpsertSsoConfigRequestSchema.parse(req.body);
+        const parsed = parseBody(UpsertSsoConfigRequestSchema, req.body);
         const validation = validateSsoConfigInput(parsed);
         if (!validation.valid) {
           throw new AppError('VALIDATION_FAILED', { userMessage: validation.error ?? 'Invalid SSO configuration.' });
@@ -3629,9 +3649,11 @@ export function createSpineApp(context: SpineContext) {
             companyId,
             actorId: userId,
             action: 'sso.config_upsert',
-            entityType: 'sso_provider_config',
-            entityId: resConfig.id,
-            metadata: { protocol: parsed.protocol, issuerUrl: parsed.issuerUrl, enforced: parsed.enforced },
+            targetTable: 'sso_provider_config',
+            targetId: resConfig.id,
+            oldPayload: null,
+            newPayload: resConfig,
+            occurredAt: new Date().toISOString(),
           });
           return resConfig;
         });
@@ -3646,10 +3668,11 @@ export function createSpineApp(context: SpineContext) {
   // Verify SSO assertion
   app.post(
     '/api/auth/sso/verify',
-    createSessionMiddleware(tokenVerifier),
+    requireAuth,
+    standardJson,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        const parsed = VerifySsoAssertionRequestSchema.parse(req.body);
+        const parsed = parseBody(VerifySsoAssertionRequestSchema, req.body);
         const { userId } = await requireCompanyActor(req);
 
         const config = await getSsoConfig(db, parsed.companyId);
@@ -3659,9 +3682,8 @@ export function createSpineApp(context: SpineContext) {
 
         const verification = verifySyntheticSsoAssertion(config, parsed.assertion);
         if (!verification.success) {
-          const httpStatus = verification.errorCode === 'SSO_SIGNATURE_INVALID' ? 401 : 403;
-          throw new AppError(verification.errorCode ?? 'UNAUTHORIZED', {
-            httpStatus,
+          const errorCode = verification.errorCode === 'SSO_SIGNATURE_INVALID' ? 'TOKEN_INVALID' : 'TENANT_FORBIDDEN';
+          throw new AppError(errorCode, {
             userMessage: verification.message ?? 'SSO authentication failed.',
           });
         }
@@ -3671,13 +3693,383 @@ export function createSpineApp(context: SpineContext) {
             companyId: parsed.companyId,
             actorId: userId,
             action: 'sso.login_verified',
-            entityType: 'sso_provider_config',
-            entityId: config.id,
-            metadata: { email: parsed.assertion.email, issuer: parsed.assertion.issuer },
+            targetTable: 'sso_provider_config',
+            targetId: config.id,
+            oldPayload: null,
+            newPayload: { email: parsed.assertion.email, issuer: parsed.assertion.issuer },
+            occurredAt: new Date().toISOString(),
           });
         });
 
         res.status(200).json({ success: true, verifiedEmail: parsed.assertion.email });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // SOX Rules & Attestations
+  app.get(
+    '/api/companies/:companyId/sox/rules',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const rules = await listSoxRules(db, companyId);
+        res.status(200).json(z.array(ApprovalMatrixRuleSchema).parse(rules));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/sox/rules',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can manage SOX approval matrix rules.' });
+        }
+        const body = parseBody(CreateApprovalMatrixRuleSchema, req.body);
+        const rule = await db.transaction(async (tx) => {
+          return createSoxRule(tx, companyId, userId, body, new Date().toISOString());
+        });
+        res.status(201).json(ApprovalMatrixRuleSchema.parse(rule));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/sox/attestations',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const attestations = await listControlAttestations(db, companyId);
+        res.status(200).json(z.array(ControlAttestationSchema).parse(attestations));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/sox/attestations',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner' && role !== 'approver') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners and approvers may attest SOX controls.' });
+        }
+        const body = parseBody(CreateControlAttestationSchema, req.body);
+        const attestation = await db.transaction(async (tx) => {
+          return createControlAttestation(tx, companyId, userId, body, new Date().toISOString());
+        });
+        res.status(201).json(ControlAttestationSchema.parse(attestation));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/sox/evaluate',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const body = z.object({
+          actionKind: z.string(),
+          amount: z.string(),
+          preparerId: z.string(),
+          approverId: z.string(),
+          approverRole: z.enum(['viewer', 'editor', 'approver', 'owner']),
+        }).parse(req.body);
+
+        const rules = await listSoxRules(db, companyId);
+        const evaluation = evaluateSoxApproval({
+          preparerId: body.preparerId,
+          approverId: body.approverId,
+          approverRole: body.approverRole,
+          actionKind: body.actionKind,
+          amount: body.amount,
+          rules,
+        });
+
+        if (!evaluation.allowed) {
+          throw new AppError('TENANT_FORBIDDEN', {
+            userMessage: `SOX approval denied: ${evaluation.code}`,
+            details: { code: evaluation.code ?? 'SOX_SOD_VIOLATION', requiredRole: evaluation.requiredRole ?? 'approver' },
+          });
+        }
+
+        res.status(200).json({ allowed: true, requiredRole: evaluation.requiredRole });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // DSR & Privacy Routes (WI-0067B)
+  app.get(
+    '/api/companies/:companyId/dsr',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can manage Data Subject Rights (DSR) requests.' });
+        }
+        const requests = await listDsrRequests(db, companyId);
+        res.status(200).json(z.array(DsrRequestSchema).parse(requests));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/dsr',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can create Data Subject Rights (DSR) requests.' });
+        }
+        const body = parseBody(CreateDsrRequestSchema, req.body);
+        const request = await db.transaction(async (tx) => {
+          return createDsrRequest(tx, companyId, userId, body, new Date().toISOString());
+        });
+        res.status(201).json(DsrRequestSchema.parse(request));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/dsr/:id/execute',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can execute Data Subject Rights (DSR) requests.' });
+        }
+        const rawId = req.params['id'];
+        const requestId = typeof rawId === 'string' ? rawId : Array.isArray(rawId) ? rawId[0] : undefined;
+        if (!requestId) throw new AppError('VALIDATION_FAILED', { userMessage: 'Missing DSR request ID.' });
+
+        const executed = await db.transaction(async (tx) => {
+          return executeDsrRequest(tx, companyId, userId, requestId, new Date().toISOString());
+        });
+        res.status(200).json(DsrRequestSchema.parse(executed));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // FinOps & Observability Route (WI-0068A)
+  app.get(
+    '/api/companies/:companyId/ops/finops',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const aiCalls = await countAiEgressLastHour(db, companyId);
+        const spendUsd = money(aiCalls.toString()).mul('0.02').toFixed(2);
+        const budgetUsd = '1000.00';
+        const evaluation = evaluateFinOpsBudget({
+          monthlySpendUsd: spendUsd,
+          monthlyBudgetUsd: budgetUsd,
+        });
+
+        res.status(200).json({
+          companyId,
+          aiCallsLastHour: aiCalls,
+          estimatedMonthlySpendUsd: spendUsd,
+          monthlyBudgetUsd: budgetUsd,
+          evaluation,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Billing & Entitlements Routes (WI-0069A, WI-0069B)
+  app.get(
+    '/api/companies/:companyId/billing',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const sub = await getSubscriptionState(db, companyId);
+        const aiCalls = await countAiEgressLastHour(db, companyId);
+        res.status(200).json({
+          subscription: sub ? SubscriptionStateSchema.parse(sub) : null,
+          usage: {
+            aiCallsLastHour: aiCalls,
+          },
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.put(
+    '/api/companies/:companyId/billing/subscription',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can manage subscriptions.' });
+        }
+        const body = parseBody(UpsertSubscriptionRequestSchema, req.body);
+        const updated = await db.transaction(async (tx) => {
+          return upsertSubscriptionState(tx, companyId, userId, body, new Date().toISOString());
+        });
+        res.status(200).json(SubscriptionStateSchema.parse(updated));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/billing/check',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const feature = typeof req.body?.feature === 'string' ? req.body.feature : 'core_spine';
+        await assertCompanyEntitled(db, companyId, feature);
+        res.status(200).json({ allowed: true, feature });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/billing/webhooks/stripe',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const signatureHeader = req.headers['stripe-signature'] as string | undefined;
+        const secret = process.env['STRIPE_WEBHOOK_SECRET'] ?? 'whsec_test_secret';
+        const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {});
+
+        const verification = verifyStripeWebhookSignature({
+          rawBody,
+          signatureHeader,
+          secret,
+        });
+
+        if (!verification.ok) {
+          throw new AppError('TOKEN_INVALID', { userMessage: 'Invalid Stripe webhook signature.' });
+        }
+
+        const event = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+        const eventType = event?.type;
+        const dataObj = event?.data?.object;
+
+        if (eventType === 'customer.subscription.updated' || eventType === 'customer.subscription.deleted') {
+          const customerId = dataObj?.customer;
+          const subscriptionId = dataObj?.id;
+          const status = dataObj?.status === 'active' ? 'active' : dataObj?.status === 'past_due' ? 'past_due' : dataObj?.status === 'canceled' ? 'canceled' : 'active';
+          const cancelAtPeriodEnd = Boolean(dataObj?.cancel_at_period_end);
+
+          if (customerId) {
+            const companyRes = await db.query<{ company_id: string }>(
+              `SELECT company_id FROM subscription_state WHERE stripe_customer_id = $1`,
+              [customerId],
+            );
+            const companyId = companyRes.rows[0]?.company_id;
+            if (companyId) {
+              await db.transaction(async (tx) => {
+                await upsertSubscriptionState(tx, companyId, 'system-stripe-webhook', {
+                  tier: 'growth',
+                  status,
+                  stripeCustomerId: customerId,
+                  stripeSubscriptionId: subscriptionId,
+                  cancelAtPeriodEnd,
+                }, new Date().toISOString());
+              });
+            }
+          }
+        }
+
+        res.status(200).json({ received: true });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/billing/portal',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        const memRes = await db.query<{ role: string }>(
+          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+          [companyId, userId],
+        );
+        const role = memRes.rows[0]?.role || 'viewer';
+        if (role !== 'owner') {
+          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can access the billing portal.' });
+        }
+        res.status(200).json({
+          url: `/setup?companyId=${companyId}&portal=sandbox`,
+          returnUrl: `/setup`,
+          mode: 'sandbox_portal',
+        });
       } catch (error) {
         next(error);
       }

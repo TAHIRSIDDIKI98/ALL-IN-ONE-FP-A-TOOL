@@ -60,6 +60,21 @@ import {
   type VerifySsoAssertionRequest,
 } from '../../shared/sso.js';
 import {
+  ApprovalMatrixRuleSchema,
+  ControlAttestationSchema,
+  type ApprovalMatrixRule,
+  type ControlAttestation,
+  type CreateApprovalMatrixRuleRequest,
+  type CreateControlAttestationRequest,
+} from '../../shared/sox.js';
+import {
+  DsrRequestSchema,
+  CreateDsrRequestSchema,
+  type DsrRequest,
+  type CreateDsrRequest,
+} from '../../shared/privacy.js';
+import type { SubscriptionState, UpsertSubscriptionRequest } from '../../shared/billing.js';
+import {
   CapexAssetSchema,
   CapexAssetScheduleSummarySchema,
   CapexCommitResponseSchema,
@@ -532,6 +547,16 @@ export interface ApiClient {
   listDimensionPolicies(companyId: string): Promise<readonly DimensionAccessPolicy[]>;
   createDimensionPolicy(companyId: string, request: CreateDimensionPolicyRequest): Promise<DimensionAccessPolicy>;
   deleteDimensionPolicy(companyId: string, policyId: string): Promise<{ success: boolean }>;
+  getSsoConfig(companyId: string): Promise<SsoProviderRecord | null>;
+  upsertSsoConfig(companyId: string, request: UpsertSsoConfigRequest): Promise<SsoProviderRecord>;
+  verifySsoAssertion(request: VerifySsoAssertionRequest): Promise<{ readonly success: boolean; readonly verifiedEmail: string }>;
+  listSoxRules(companyId: string): Promise<readonly ApprovalMatrixRule[]>;
+  createSoxRule(companyId: string, request: CreateApprovalMatrixRuleRequest): Promise<ApprovalMatrixRule>;
+  listControlAttestations(companyId: string): Promise<readonly ControlAttestation[]>;
+  createControlAttestation(companyId: string, request: CreateControlAttestationRequest): Promise<ControlAttestation>;
+  listDsrRequests(companyId: string): Promise<readonly DsrRequest[]>;
+  createDsrRequest(companyId: string, request: CreateDsrRequest): Promise<DsrRequest>;
+  executeDsrRequest(companyId: string, requestId: string): Promise<DsrRequest>;
   importBudget(
     companyId: string,
     request: {
@@ -879,6 +904,9 @@ export interface ApiClient {
     companyId: string,
     request: RestoreFiscalYearRequest,
   ): Promise<ArchivingMutationResponse>;
+  getBillingOverview(companyId: string): Promise<{ readonly subscription: SubscriptionState | null; readonly usage: { readonly aiCallsLastHour: number } }>;
+  updateBillingSubscription(companyId: string, request: UpsertSubscriptionRequest): Promise<SubscriptionState>;
+  createBillingPortalSession(companyId: string): Promise<{ readonly url: string; readonly returnUrl: string; readonly mode: string }>;
 }
 
 export type {
@@ -1890,6 +1918,22 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
           body,
         ),
       ),
+    getBillingOverview: (companyId) =>
+      request<{ readonly subscription: SubscriptionState | null; readonly usage: { readonly aiCallsLastHour: number } }>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/billing`,
+      ),
+    updateBillingSubscription: (companyId, body) =>
+      request<SubscriptionState>(
+        'PUT',
+        `/api/companies/${encodeURIComponent(companyId)}/billing/subscription`,
+        body,
+      ),
+    createBillingPortalSession: (companyId) =>
+      request<{ readonly url: string; readonly returnUrl: string; readonly mode: string }>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/billing/portal`,
+      ),
     listReportSchedules: async (companyId) =>
       z.array(ReportScheduleRecordSchema).parse(
         await request<unknown>(
@@ -2016,6 +2060,34 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         'POST',
         '/api/auth/sso/verify',
         body,
+      ),
+    listSoxRules: async (companyId) =>
+      z.array(ApprovalMatrixRuleSchema).parse(
+        await request<unknown>('GET', `/api/companies/${encodeURIComponent(companyId)}/sox/rules`),
+      ),
+    createSoxRule: async (companyId, body) =>
+      ApprovalMatrixRuleSchema.parse(
+        await request<unknown>('POST', `/api/companies/${encodeURIComponent(companyId)}/sox/rules`, body),
+      ),
+    listControlAttestations: async (companyId) =>
+      z.array(ControlAttestationSchema).parse(
+        await request<unknown>('GET', `/api/companies/${encodeURIComponent(companyId)}/sox/attestations`),
+      ),
+    createControlAttestation: async (companyId, body) =>
+      ControlAttestationSchema.parse(
+        await request<unknown>('POST', `/api/companies/${encodeURIComponent(companyId)}/sox/attestations`, body),
+      ),
+    listDsrRequests: async (companyId) =>
+      z.array(DsrRequestSchema).parse(
+        await request<unknown>('GET', `/api/companies/${encodeURIComponent(companyId)}/dsr`),
+      ),
+    createDsrRequest: async (companyId, body) =>
+      DsrRequestSchema.parse(
+        await request<unknown>('POST', `/api/companies/${encodeURIComponent(companyId)}/dsr`, body),
+      ),
+    executeDsrRequest: async (companyId, requestId) =>
+      DsrRequestSchema.parse(
+        await request<unknown>('POST', `/api/companies/${encodeURIComponent(companyId)}/dsr/${encodeURIComponent(requestId)}/execute`),
       ),
   };
 }

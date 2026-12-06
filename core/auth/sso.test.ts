@@ -1,5 +1,4 @@
-import { describe, it } from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, it, expect } from 'vitest';
 import { validateSsoConfigInput, verifySyntheticSsoAssertion, type SsoProviderRecord } from './sso.js';
 
 describe('Enterprise SSO Core Logic (§8.6)', () => {
@@ -11,7 +10,7 @@ describe('Enterprise SSO Core Logic (§8.6)', () => {
       certificateFingerprint: 'AA:BB:CC:DD',
       clientId: 'urn:example:client',
     });
-    assert.strictEqual(valid.valid, true);
+    expect(valid.valid).toBe(true);
 
     const invalidUrl = validateSsoConfigInput({
       protocol: 'saml',
@@ -20,7 +19,7 @@ describe('Enterprise SSO Core Logic (§8.6)', () => {
       certificateFingerprint: 'AA:BB',
       clientId: 'id',
     });
-    assert.strictEqual(invalidUrl.valid, false);
+    expect(invalidUrl.valid).toBe(false);
 
     const noDomains = validateSsoConfigInput({
       protocol: 'saml',
@@ -29,7 +28,7 @@ describe('Enterprise SSO Core Logic (§8.6)', () => {
       certificateFingerprint: 'AA:BB',
       clientId: 'id',
     });
-    assert.strictEqual(noDomains.valid, false);
+    expect(noDomains.valid).toBe(false);
   });
 
   it('verifies synthetic assertions correctly and enforces rules', () => {
@@ -52,7 +51,7 @@ describe('Enterprise SSO Core Logic (§8.6)', () => {
       signatureValid: true,
       notExpired: true,
     });
-    assert.strictEqual(successRes.success, true);
+    expect(successRes.success).toBe(true);
 
     const wrongDomain = verifySyntheticSsoAssertion(config, {
       issuer: 'https://auth.company.com',
@@ -60,8 +59,8 @@ describe('Enterprise SSO Core Logic (§8.6)', () => {
       signatureValid: true,
       notExpired: true,
     });
-    assert.strictEqual(wrongDomain.success, false);
-    assert.strictEqual(wrongDomain.errorCode, 'SSO_DOMAIN_NOT_ALLOWED');
+    expect(wrongDomain.success).toBe(false);
+    expect(wrongDomain.errorCode).toBe('SSO_DOMAIN_NOT_ALLOWED');
 
     const invalidSig = verifySyntheticSsoAssertion(config, {
       issuer: 'https://auth.company.com',
@@ -69,8 +68,8 @@ describe('Enterprise SSO Core Logic (§8.6)', () => {
       signatureValid: false,
       notExpired: true,
     });
-    assert.strictEqual(invalidSig.success, false);
-    assert.strictEqual(invalidSig.errorCode, 'SSO_SIGNATURE_INVALID');
+    expect(invalidSig.success).toBe(false);
+    expect(invalidSig.errorCode).toBe('SSO_SIGNATURE_INVALID');
 
     const expired = verifySyntheticSsoAssertion(config, {
       issuer: 'https://auth.company.com',
@@ -78,7 +77,7 @@ describe('Enterprise SSO Core Logic (§8.6)', () => {
       signatureValid: true,
       notExpired: false,
     });
-    assert.strictEqual(expired.success, false);
-    assert.strictEqual(expired.errorCode, 'SSO_ASSERTION_EXPIRED');
+    expect(expired.success).toBe(false);
+    expect(expired.errorCode).toBe('SSO_ASSERTION_EXPIRED');
   });
 });

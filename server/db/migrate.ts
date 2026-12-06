@@ -32,6 +32,9 @@ const MIGRATION_SENTINEL_CHECKS: Readonly<Record<string, string>> = {
   '0019_m4_distributions.sql': "SELECT to_regclass('public.report_schedule') AS reg",
   '0020_m4_dim_rbac.sql': "SELECT to_regclass('public.dimension_access_policy') AS reg",
   '0021_m4_sso.sql': "SELECT to_regclass('public.sso_provider_config') AS reg",
+  '0022_m4_sox.sql': "SELECT to_regclass('public.approval_matrix_rule') AS reg",
+  '0023_m4_dsr.sql': "SELECT to_regclass('public.dsr_request') AS reg",
+  '0024_m4_billing.sql': "SELECT to_regclass('public.subscription_state') AS reg",
 };
 
 export function listMigrationFiles(migrationsDir: string): string[] {

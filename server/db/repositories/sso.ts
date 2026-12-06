@@ -14,6 +14,7 @@ export interface SsoRecordRow {
   readonly enforced: boolean;
   readonly updated_by: string;
   readonly updated_at: string;
+  [key: string]: unknown;
 }
 
 function rowToRecord(row: SsoRecordRow): SsoProviderRecord {

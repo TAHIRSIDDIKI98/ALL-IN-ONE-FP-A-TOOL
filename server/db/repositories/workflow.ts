@@ -613,6 +613,13 @@ export async function transitionApprovalTaskRecord(
     });
   }
 
+  if (outcome.nextStatus === 'approved' && (current.created_by === actorId || current.submitted_by === actorId)) {
+    throw new AppError('TENANT_FORBIDDEN', {
+      userMessage: 'SOX Segregation of Duties violation: preparers cannot approve their own submitted tasks.',
+      details: { code: 'SOX_SOD_VIOLATION' },
+    });
+  }
+
   const nextVersion = current.version + 1;
   if (outcome.nextStatus === 'submitted') {
     await tx.query(

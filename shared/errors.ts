@@ -30,6 +30,8 @@ export const ERROR_CODES = [
   'AUDIT_CHAIN_BREAK',
   'LLM_EGRESS_BLOCKED',
   'AI_UNCITED_NUMERAL',
+  'SUBSCRIPTION_INACTIVE',
+  'ENTITLEMENT_REQUIRED',
   'INTERNAL_ERROR',
 ] as const;
 
@@ -201,6 +203,18 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorSpec> = {
     retryable: true,
     defaultUserMessage: 'AI draft contained an uncited number and was rejected.',
     hint: 'Deterministic engine-backed narrative has been substituted.',
+  },
+  SUBSCRIPTION_INACTIVE: {
+    httpStatus: 403,
+    retryable: false,
+    defaultUserMessage: 'Subscription is inactive or past due; workspace restricted to core features.',
+    hint: 'Renew your subscription or update payment details.',
+  },
+  ENTITLEMENT_REQUIRED: {
+    httpStatus: 403,
+    retryable: false,
+    defaultUserMessage: 'This feature requires a higher subscription tier.',
+    hint: 'Upgrade your company subscription tier to access this feature.',
   },
   INTERNAL_ERROR: {
     httpStatus: 500,

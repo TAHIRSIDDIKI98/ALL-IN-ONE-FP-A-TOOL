@@ -266,3 +266,87 @@ export function createSessionMiddleware(verifier: TokenVerifier): RequestHandler
       });
   };
 }
+
+export interface KeyRingEntry {
+  readonly kid: string;
+  readonly secret: string;
+  readonly active: boolean;
+}
+
+export interface RotatingTokenVerifier extends TokenVerifier {
+  issueToken(identity: VerifiedIdentity, ttlMs: number, nowMs?: number): string;
+}
+
+export function createRotatingTokenVerifier(keys: ReadonlyArray<KeyRingEntry>): RotatingTokenVerifier {
+  const keyMap = new Map<string, KeyRingEntry>(keys.map((k) => [k.kid, k]));
+  const activeKey = keys.find((k) => k.active);
+  if (!activeKey) {
+    throw new Error('ROTATING_VERIFIER_NO_ACTIVE_KEY');
+  }
+
+  return {
+    kind: 'sandbox-hmac',
+    issueToken(identity: VerifiedIdentity, ttlMs: number, nowMs?: number): string {
+      const now = nowMs ?? Date.now();
+      const payload = {
+        uid: identity.firebaseUid,
+        email: identity.email,
+        name: identity.displayName,
+        exp: Math.floor((now + ttlMs) / 1000),
+        kid: activeKey.kid,
+      };
+      const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+      const signature = signSandboxPayload(activeKey.secret, SANDBOX_TOKEN_PREFIX, payloadB64);
+      return `${SANDBOX_TOKEN_PREFIX}.${payloadB64}.${signature}`;
+    },
+    async verify(idToken: string): Promise<VerifiedIdentity> {
+      if (idToken.length === 0 || idToken.length > MAX_TOKEN_LENGTH) {
+        throw new AppError('TOKEN_INVALID');
+      }
+      const parts = idToken.split('.');
+      if (parts.length !== 3 || parts[0] !== SANDBOX_TOKEN_PREFIX) {
+        throw new AppError('TOKEN_INVALID', { userMessage: 'The session token is malformed.' });
+      }
+      const [, payloadB64 = '', signature = ''] = parts;
+
+      let kid: string | undefined;
+      try {
+        const decoded = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as { readonly kid?: unknown };
+        if (typeof decoded.kid === 'string') {
+          kid = decoded.kid;
+        }
+      } catch {
+        throw new AppError('TOKEN_INVALID');
+      }
+
+      const keyEntry = kid ? keyMap.get(kid) : undefined;
+      if (!keyEntry) {
+        throw new AppError('TOKEN_INVALID', { userMessage: 'Token key ID (kid) not found or retired.' });
+      }
+
+      const expected = signSandboxPayload(keyEntry.secret, SANDBOX_TOKEN_PREFIX, payloadB64);
+      const expectedBuf = Buffer.from(expected, 'hex');
+      const actualBuf = Buffer.from(signature, 'hex');
+      if (expectedBuf.length !== actualBuf.length || !timingSafeEqual(expectedBuf, actualBuf)) {
+        throw new AppError('TOKEN_INVALID', { userMessage: 'The session token signature is invalid.' });
+      }
+
+      const payload = decodeSandboxPayload(payloadB64);
+      if (payload === null) {
+        throw new AppError('TOKEN_INVALID', { userMessage: 'The session token payload is invalid.' });
+      }
+      if (payload.exp * 1000 <= Date.now()) {
+        throw new AppError('TOKEN_INVALID', {
+          userMessage: 'The session token has expired.',
+          details: { reason: 'EXPIRED' },
+        });
+      }
+
+      return {
+        firebaseUid: payload.uid,
+        email: payload.email,
+        displayName: payload.name.length > 0 ? payload.name : payload.email,
+      };
+    },
+  };
+}

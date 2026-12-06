@@ -21,4 +21,8 @@ export * from './archiving/index.js';
 export * from './ops/distributions.js';
 export * from './auth/dimPolicy.js';
 export * from './auth/sso.js';
+export * from './compliance/sox.js';
+export * from './compliance/dsr.js';
+export * from './ops/observability.js';
+export * from './ops/billing.js';
 

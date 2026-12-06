@@ -1913,5 +1913,34 @@ describe('WI-0007 M1 18-Table Schema Migrations on PGLite (D1–D7, D9)', () => 
     expect(polRes.rows).toHaveLength(1);
     expect(polRes.rows[0]!.dimension_code).toBe('Engineering');
   });
+
+  it('0023 M4 DSR Privacy schema: enforces dsr_request constraints, request_kind, and status checks', async () => {
+    const s = await seedBaseTenants(db, 'm4-dsr');
+    expect(Object.keys(schemaSnapshot.tables).length).toBeGreaterThanOrEqual(60);
+
+    // Negative: invalid request_kind rejected
+    await expect(
+      db.query(
+        `INSERT INTO dsr_request (id, company_id, request_kind, subject_email_hash, status, requested_by, due_at, result_summary_json)
+         VALUES (gen_random_uuid(), $1, 'invalid_kind', 'abc123hash', 'submitted', $2, now() + interval '30 days', '{}'::jsonb)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Positive: valid dsr_request inserts cleanly
+    const dsrId = crypto.randomUUID();
+    await db.query(
+      `INSERT INTO dsr_request (id, company_id, request_kind, subject_email_hash, status, requested_by, due_at, result_summary_json)
+       VALUES ($1, $2, 'erase', 'abc123hash', 'submitted', $3, now() + interval '30 days', '{}'::jsonb)`,
+      [dsrId, s.companyA, s.userId],
+    );
+
+    const dsrRes = await db.query<{ request_kind: string }>(
+      `SELECT request_kind FROM dsr_request WHERE company_id = $1 AND id = $2`,
+      [s.companyA, dsrId],
+    );
+    expect(dsrRes.rows).toHaveLength(1);
+    expect(dsrRes.rows[0]!.request_kind).toBe('erase');
+  });
 });
 

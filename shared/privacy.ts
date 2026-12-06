@@ -1,0 +1,123 @@
+import { z } from 'zod';
+
+export const DataClassificationSchema = z.enum(['pii', 'financial', 'system', 'secret']);
+export type DataClassification = z.infer<typeof DataClassificationSchema>;
+
+export const COLUMN_CLASSIFICATION_OVERRIDES: Record<string, DataClassification> = {
+  'app_user.email': 'pii',
+  'app_user.display_name': 'pii',
+  'app_user.password_hash': 'secret',
+  'comment.author_id': 'pii',
+  'dsr_request.subject_email_hash': 'pii',
+  'sso_provider_config.client_secret': 'secret',
+  'connector_config.client_secret': 'secret',
+  'company.id': 'system',
+};
+
+export const TABLE_DEFAULT_CLASSIFICATION: Record<string, DataClassification> = {
+  account: 'financial',
+  ai_egress_audit: 'system',
+  ai_policy_config: 'system',
+  alert_rule: 'system',
+  app_user: 'pii',
+  approval_matrix_rule: 'system',
+  approval_task: 'system',
+  audit_log: 'system',
+  capex_asset: 'financial',
+  capex_schedule_event: 'financial',
+  close_cycle: 'system',
+  close_task: 'system',
+  close_task_template: 'system',
+  coa_mapping: 'financial',
+  comment: 'system',
+  commission_tier: 'financial',
+  company: 'system',
+  connector_config: 'system',
+  consolidation_run: 'financial',
+  control_attestation: 'system',
+  credit_facility: 'financial',
+  data_retention_policy: 'system',
+  department: 'system',
+  dimension_access_policy: 'system',
+  dimension_allocation_rule: 'system',
+  dsr_request: 'pii',
+  entity: 'system',
+  entity_ownership: 'system',
+  exception_finding: 'system',
+  exception_finding_event: 'system',
+  fiscal_calendar: 'system',
+  fiscal_period: 'system',
+  fiscal_year_archive: 'financial',
+  fx_rate: 'financial',
+  gl_entry: 'financial',
+  gl_line: 'financial',
+  import_batch: 'system',
+  import_row_raw: 'system',
+  intercompany_rule: 'system',
+  job: 'system',
+  lineage_edge: 'system',
+  lineage_node: 'system',
+  long_range_plan: 'financial',
+  membership: 'system',
+  narrative_commentary: 'financial',
+  notification: 'system',
+  period_lock_event: 'system',
+  plan_line: 'financial',
+  plan_version: 'financial',
+  profitability_rule: 'financial',
+  rectification_journal: 'financial',
+  report_schedule: 'system',
+  purchase_order: 'financial',
+  rule_condition: 'system',
+  saas_cohort_summary: 'financial',
+  saas_customer_event: 'financial',
+  sso_provider_config: 'secret',
+  subscription: 'financial',
+  subscription_state: 'financial',
+  treasury_transaction: 'financial',
+  usage_meter_event: 'system',
+  vendor_invoice: 'financial',
+};
+
+export function classifySchemaColumn(tableName: string, columnName: string): DataClassification {
+  const overrideKey = `${tableName}.${columnName}`;
+  if (COLUMN_CLASSIFICATION_OVERRIDES[overrideKey]) {
+    return COLUMN_CLASSIFICATION_OVERRIDES[overrideKey]!;
+  }
+  if (/email|name|phone|address|user|author|subject|ip/i.test(columnName)) {
+    return 'pii';
+  }
+  if (/secret|hash|token|credential|key/i.test(columnName)) {
+    return 'secret';
+  }
+  if (/amount|balance|rate|price|revenue|cost|budget|credit|ledger|gl/i.test(columnName)) {
+    return 'financial';
+  }
+  return TABLE_DEFAULT_CLASSIFICATION[tableName] ?? 'system';
+}
+
+export const DsrKindSchema = z.enum(['access', 'rectify', 'port', 'erase']);
+export type DsrKind = z.infer<typeof DsrKindSchema>;
+
+export const DsrStatusSchema = z.enum(['submitted', 'in_review', 'completed', 'rejected']);
+export type DsrStatus = z.infer<typeof DsrStatusSchema>;
+
+export const DsrRequestSchema = z.object({
+  id: z.string().uuid(),
+  companyId: z.string().uuid(),
+  requestKind: DsrKindSchema,
+  subjectEmailHash: z.string().min(1),
+  status: DsrStatusSchema,
+  requestedBy: z.string().uuid(),
+  dueAt: z.string(),
+  completedAt: z.string().nullable(),
+  resultSummaryJson: z.record(z.unknown()),
+  createdAt: z.string(),
+});
+export type DsrRequest = z.infer<typeof DsrRequestSchema>;
+
+export const CreateDsrRequestSchema = z.object({
+  requestKind: DsrKindSchema,
+  subjectEmail: z.string().email(),
+});
+export type CreateDsrRequest = z.infer<typeof CreateDsrRequestSchema>;

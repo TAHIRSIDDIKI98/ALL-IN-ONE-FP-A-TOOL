@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '../../shared/errors.js';
 import {
   createSandboxTokenVerifier,
+  createRotatingTokenVerifier,
   createSessionMiddleware,
   issueSandboxToken,
   requireSession,
@@ -141,6 +142,27 @@ describe('WI-0013 session verification boundary (SEC1, §3.5)', () => {
     });
     expect(configured.sandboxSecret).toBe(SECRET);
     expect(configured.note).toBe('sandbox-hmac-configured-secret');
+  });
+
+  it('WI-0068B key rotation rehearsal', async () => {
+    const key1 = { kid: 'kid-1', secret: 'secret-key-one-long-enough-001', active: true };
+    const verifier1 = createRotatingTokenVerifier([key1]);
+    const token1 = verifier1.issueToken(IDENTITY, 60_000);
+    await expect(verifier1.verify(token1)).resolves.toEqual(IDENTITY);
+
+    // Overlap phase: add kid-2 as active, key1 as inactive (overlap window)
+    const key1Overlap = { ...key1, active: false };
+    const key2 = { kid: 'kid-2', secret: 'secret-key-two-long-enough-002', active: true };
+    const verifierOverlap = createRotatingTokenVerifier([key1Overlap, key2]);
+
+    const token2 = verifierOverlap.issueToken(IDENTITY, 60_000);
+    await expect(verifierOverlap.verify(token1)).resolves.toEqual(IDENTITY);
+    await expect(verifierOverlap.verify(token2)).resolves.toEqual(IDENTITY);
+
+    // Retirement phase: retire kid-1 entirely
+    const verifierRetired = createRotatingTokenVerifier([key2]);
+    await expect(verifierRetired.verify(token2)).resolves.toEqual(IDENTITY);
+    await expectTokenInvalid(token1, verifierRetired);
   });
 });
 
