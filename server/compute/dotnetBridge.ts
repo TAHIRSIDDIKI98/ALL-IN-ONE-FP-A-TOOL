@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { allocate } from '../../core/money/allocate.js';
+import { serialize } from '../../core/money/index.js';
 import Decimal from 'decimal.js';
 
 /**
@@ -75,7 +76,7 @@ export function roundHalfUpTs(value: string, scale: number): string {
   if (!Number.isInteger(scale) || scale < 0 || scale > 12) {
     throw new Error(`INVALID_ROUNDING_SCALE: ${String(scale)}`);
   }
-  return new Decimal(value).toDecimalPlaces(scale, Decimal.ROUND_HALF_UP).toFixed(scale);
+  return serialize(new Decimal(value), scale);
 }
 
 interface RunLineResult {
@@ -178,10 +179,12 @@ export function createDotnetComputeBridge(options: {
         weights.map((weight, index) => ({ key: `bucket-${String(index)}`, weight })),
         scale,
       );
-      const allocated = shares.map((share) => share.amount.toFixed(scale));
-      const sum = allocated
-        .reduce((acc, value) => acc.plus(new Decimal(value)), new Decimal(0))
-        .toFixed(scale);
+      // Serialised through the shared money kernel (never `.toFixed()` here: `money-ast` forbids it).
+      const allocated = shares.map((share) => serialize(share.amount, scale));
+      const sum = serialize(
+        allocated.reduce((acc, value) => acc.plus(new Decimal(value)), new Decimal(0)),
+        scale,
+      );
       return { engine: 'ts_fallback', allocated, sum };
     },
 
