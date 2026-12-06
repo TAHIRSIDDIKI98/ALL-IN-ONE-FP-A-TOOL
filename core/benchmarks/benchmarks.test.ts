@@ -1,7 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { computeBenchmarkCohort } from './index.js';
+import { computeBenchmarkCohort, computePartnerFeedDigest, validatePartnerBenchmarkFeed } from './index.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+
+const partnerOracle = JSON.parse(
+  fs.readFileSync(
+    path.resolve(process.cwd(), 'fixtures/oracles/benchmarks/partner_benchmarks_oracle.json'),
+    'utf8',
+  ),
+);
 
 describe('Public Benchmarks v1 k-Anonymity Engine', () => {
   const oraclePath = path.resolve(process.cwd(), 'fixtures/oracles/benchmarks/benchmarks_v1_oracle.json');
@@ -36,5 +43,73 @@ describe('Public Benchmarks v1 k-Anonymity Engine', () => {
     expect(res.status).toBe('suppressed');
     expect(res.errorCode).toBe('INSUFFICIENT_COHORT_SIZE');
     expect(res.p25).toBeNull();
+  });
+});
+
+describe('WI-0093A licensed partner benchmark feed validation', () => {
+  const oracle = partnerOracle as {
+    feed: {
+      partnerName: string;
+      licenseId: string;
+      vintage: string;
+      vertical: string;
+      points: readonly { metricKey: string; p25: string; p50: string; p75: string; cohortSize: number }[];
+    };
+    negativeCases: { missingAttributionCode: string; checksumMismatchCode: string };
+  };
+
+  it('accepts the licensed feed when attribution and checksum both match', () => {
+    const digest = computePartnerFeedDigest(oracle.feed.points);
+    expect(digest).toMatch(/^[0-9a-f]{64}$/);
+
+    const result = validatePartnerBenchmarkFeed({
+      partnerName: oracle.feed.partnerName,
+      licenseId: oracle.feed.licenseId,
+      vintage: oracle.feed.vintage,
+      points: oracle.feed.points,
+      expectedSha256: digest,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.computedSha256).toBe(digest);
+
+    // The digest is order-independent over the canonically sorted lines.
+    const reordered = [...oracle.feed.points].reverse();
+    expect(computePartnerFeedDigest(reordered)).toBe(digest);
+  });
+
+  it('requires partner attribution before any digest work', () => {
+    const result = validatePartnerBenchmarkFeed({
+      partnerName: '   ',
+      licenseId: oracle.feed.licenseId,
+      vintage: oracle.feed.vintage,
+      points: oracle.feed.points,
+      expectedSha256: computePartnerFeedDigest(oracle.feed.points),
+    });
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.errorCode).toBe(oracle.negativeCases.missingAttributionCode);
+
+    const missingLicense = validatePartnerBenchmarkFeed({
+      partnerName: oracle.feed.partnerName,
+      licenseId: '',
+      vintage: oracle.feed.vintage,
+      points: oracle.feed.points,
+      expectedSha256: computePartnerFeedDigest(oracle.feed.points),
+    });
+    expect(!missingLicense.ok && missingLicense.errorCode).toBe('BENCHMARK_ATTRIBUTION_REQUIRED');
+  });
+
+  it('rejects a tampered percentile with BENCHMARK_CHECKSUM_MISMATCH', () => {
+    const tampered = oracle.feed.points.map((point, index) =>
+      index === 0 ? { ...point, p50: '99.99' } : point,
+    );
+    const result = validatePartnerBenchmarkFeed({
+      partnerName: oracle.feed.partnerName,
+      licenseId: oracle.feed.licenseId,
+      vintage: oracle.feed.vintage,
+      points: tampered,
+      expectedSha256: computePartnerFeedDigest(oracle.feed.points),
+    });
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.errorCode).toBe(oracle.negativeCases.checksumMismatchCode);
   });
 });

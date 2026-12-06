@@ -8,6 +8,7 @@ import {
   type NarrativeStatus,
   type NlqResponse,
 } from '../api/client.js';
+import type { CopilotSessionRecord } from '../../shared/ai.js';
 import {
   InlineEmptyState,
   InlineErrorState,
@@ -26,6 +27,8 @@ export interface AiIntelligencePanelProps {
   readonly initialRedactionCount?: number | null;
   readonly initialNlq?: NlqResponse | null;
   readonly initialFormula?: FormulaEvalResponse | null;
+  readonly initialCopilotSessions?: readonly CopilotSessionRecord[] | null;
+  readonly canApplyCopilot?: boolean;
   readonly onSelectCitation?: (citationKey: string) => void;
   readonly onOpenImport?: () => void;
 }
@@ -64,6 +67,8 @@ export function AiIntelligencePanel({
   initialRedactionCount = null,
   initialNlq = null,
   initialFormula = null,
+  initialCopilotSessions = null,
+  canApplyCopilot = true,
   onSelectCitation,
   onOpenImport,
 }: AiIntelligencePanelProps): ReactElement {
@@ -105,6 +110,14 @@ export function AiIntelligencePanel({
   const [formulaExpr, setFormulaExpr] = useState('(pl.revenue - pl.cogs) / pl.revenue * 100');
   const [formulaScale, setFormulaScale] = useState<0 | 2 | 3>(2);
   const [formulaResult, setFormulaResult] = useState<FormulaEvalResponse | null>(initialFormula);
+  const [copilotSessions, setCopilotSessions] = useState<readonly CopilotSessionRecord[]>(
+    initialCopilotSessions ?? [],
+  );
+  const [copilotState, setCopilotState] = useState<'loading' | 'ready' | 'error'>(
+    initialCopilotSessions !== null ? 'ready' : 'loading',
+  );
+  const [copilotBusy, setCopilotBusy] = useState(false);
+  const [copilotNotice, setCopilotNotice] = useState<string | null>(null);
 
   const loadPolicy = useCallback(async () => {
     setLoadState('loading');
@@ -130,6 +143,51 @@ export function AiIntelligencePanel({
     if (forcedState !== undefined || initialPolicy !== undefined) return;
     void loadPolicy();
   }, [forcedState, initialPolicy, loadPolicy]);
+
+  const loadCopilotSessions = useCallback(async (): Promise<void> => {
+    try {
+      const rows = await createApiClient({ getToken: () => authToken }).listCopilotSessions(companyId);
+      setCopilotSessions(rows);
+      setCopilotState('ready');
+    } catch {
+      setCopilotState('error');
+    }
+  }, [authToken, companyId]);
+
+  useEffect(() => {
+    // Pre-seeded sessions (tests/deep links) are authoritative; otherwise read the real route.
+    if (initialCopilotSessions !== null) return;
+    void loadCopilotSessions();
+  }, [initialCopilotSessions, loadCopilotSessions]);
+
+  const handleProposeCopilot = (): void => {
+    setCopilotBusy(true);
+    setCopilotNotice(null);
+    void executeAction(async () => {
+      const res = await createApiClient({ getToken: () => authToken }).proposeCopilotStress(companyId, {
+        statementLineKey,
+        periodCode,
+        baseAmount: '100000.00',
+        stressPct: '-10.00',
+        requestedSteps: 3,
+      });
+      setCopilotSessions((current) => [res.session, ...current]);
+      setCopilotNotice('Proposal drafted. Nothing was applied — review the trace, then apply explicitly.');
+    }).finally(() => setCopilotBusy(false));
+  };
+
+  const handleApplyCopilot = (sessionId: string): void => {
+    setCopilotBusy(true);
+    setCopilotNotice(null);
+    void executeAction(async () => {
+      const updated = await createApiClient({ getToken: () => authToken }).applyCopilotSession(
+        companyId,
+        sessionId,
+      );
+      setCopilotSessions((current) => current.map((row) => (row.id === updated.id ? updated : row)));
+      setCopilotNotice(`Proposal ${updated.id.slice(0, 8)} applied by explicit owner action.`);
+    }).finally(() => setCopilotBusy(false));
+  };
 
   const executeAction = async (fn: () => Promise<void>): Promise<void> => {
     setSubmitting(true);
@@ -240,7 +298,13 @@ export function AiIntelligencePanel({
     );
   }
 
-  if (policy === null && commentary === null && nlqResult === null && formulaResult === null) {
+  if (
+    policy === null &&
+    commentary === null &&
+    nlqResult === null &&
+    formulaResult === null &&
+    copilotSessions.length === 0
+  ) {
     return (
       <InlineEmptyState
         disclosure="No AI policy or commentary artifacts have been initialized for this company workspace yet."
@@ -555,6 +619,96 @@ export function AiIntelligencePanel({
                 </div>
               )}
             </div>
+          )}
+        </section>
+
+        <section className="rounded border border-slate-200 bg-white p-4 space-y-3">
+          <h2 className="text-sm font-semibold text-slate-900">Cited Multi-Step Investigation</h2>
+          <p className="text-xs text-slate-600">
+            AI-drafted — verify before use. A proposal is inert until an owner or editor presses Apply;
+            the trace below is the engine&apos;s own bounded step list with one citation per step.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={copilotBusy}
+              onClick={handleProposeCopilot}
+              className="rounded bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              Draft stress proposal
+            </button>
+            <span className="text-xs text-slate-500">
+              Server-capped at 5 steps · proposing never writes actuals or plans
+            </span>
+          </div>
+          {copilotNotice !== null && (
+            <p role="status" className="rounded border border-slate-200 bg-slate-50 p-2 text-xs text-slate-700">
+              {copilotNotice}
+            </p>
+          )}
+          {copilotState === 'error' && (
+            <p role="alert" className="rounded border border-red-300 bg-red-50 p-2 text-xs text-red-900">
+              Copilot sessions could not be read. No proposal is shown.
+            </p>
+          )}
+          {copilotState === 'ready' && copilotSessions.length === 0 && (
+            <p className="text-xs text-slate-600">
+              No copilot proposal exists for {periodCode} yet. Draft one to see the cited trace, or leave
+              the section empty rather than inventing a scenario.
+            </p>
+          )}
+          {copilotSessions.length > 0 && (
+            <table className="min-w-full divide-y divide-slate-200 text-xs tabular-nums">
+              <caption className="text-left text-xs text-slate-500">
+                Review-Before-Apply scenario diff, newest first.
+              </caption>
+              <thead>
+                <tr className="text-left text-slate-500">
+                  <th scope="col" className="py-1 pr-3">Proposal</th>
+                  <th scope="col" className="py-1 pr-3">Base</th>
+                  <th scope="col" className="py-1 pr-3">Delta</th>
+                  <th scope="col" className="py-1 pr-3">Proposed</th>
+                  <th scope="col" className="py-1 pr-3">Status</th>
+                  <th scope="col" className="py-1">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {copilotSessions.map((session) => (
+                  <tr key={session.id} className="border-t border-slate-100 align-top">
+                    <td className="py-1.5 pr-3">
+                      <span className="font-mono">{session.proposal.statementLineKey}</span>
+                      <span className="text-slate-500"> · {session.proposal.periodCode}</span>
+                      <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-slate-600">
+                        {session.proposal.steps.map((step) => (
+                          <li key={`${session.id}-${step.index}`}>
+                            {step.narrative}{' '}
+                            <span className="font-mono text-[11px] text-indigo-900">{step.citation}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </td>
+                    <td className="py-1.5 pr-3 font-mono">{session.proposal.baseAmount}</td>
+                    <td className="py-1.5 pr-3 font-mono">{session.proposal.deltaAmount}</td>
+                    <td className="py-1.5 pr-3 font-mono">{session.proposal.proposedAmount}</td>
+                    <td className="py-1.5 pr-3">{session.status === 'applied' ? 'Applied' : 'Proposed'}</td>
+                    <td className="py-1.5">
+                      {session.status === 'proposed' ? (
+                        <button
+                          type="button"
+                          disabled={copilotBusy || !canApplyCopilot}
+                          onClick={() => handleApplyCopilot(session.id)}
+                          className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        >
+                          Apply Proposal
+                        </button>
+                      ) : (
+                        <span className="text-slate-500">Applied explicitly</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </section>
 

@@ -10,7 +10,16 @@ import {
   resolveTokenVerifier,
   type SessionRequest,
   type VerifiedIdentity,
+  verifyDesktopLoopbackRequest,
+  DESKTOP_LOCAL_IDENTITY,
 } from './session.js';
+
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+const desktopOracle = JSON.parse(
+  fs.readFileSync(path.resolve(process.cwd(), 'fixtures/oracles/desktop/desktop_parity_oracle.json'), 'utf8'),
+);
 
 const SECRET = 'sandbox-secret-that-is-long-enough-0001';
 const OTHER_SECRET = 'another-sandbox-secret-long-enough-002';
@@ -220,5 +229,78 @@ describe('WI-0013 session middleware (401 paths + identity attachment)', () => {
 
   it('throws SESSION_REQUIRED from requireSession when no identity is attached', () => {
     expect(() => requireSession({ header: () => undefined } as unknown as Request)).toThrow(AppError);
+  });
+});
+
+describe('WI-0095A desktop loopback auth (DESK1, SEC1–SEC2)', () => {
+  const oracle = desktopOracle as {
+    loopbackAuthNegativeCases: readonly {
+      id: string;
+      host: string;
+      tokenProvided: boolean;
+      tokenValid?: boolean;
+      expectedStatus: number;
+      expectedCode: string;
+    }[];
+  };
+  const TOKEN = 'a'.repeat(64);
+
+  it('ties every oracle loopback case to its exact status and code', () => {
+    for (const oracleCase of oracle.loopbackAuthNegativeCases) {
+      const provided = oracleCase.tokenProvided
+        ? oracleCase.tokenValid === false
+          ? 'b'.repeat(64)
+          : TOKEN
+        : null;
+      const result = verifyDesktopLoopbackRequest({
+        desktopMode: true,
+        expectedToken: TOKEN,
+        providedToken: provided,
+        hostHeader: oracleCase.host,
+        remoteAddress: oracleCase.host === '192.168.1.50' ? '192.168.1.50' : '127.0.0.1',
+      });
+      expect(result, oracleCase.id).not.toBeNull();
+      const actual = result as Exclude<typeof result, null>;
+      if (actual.ok) {
+        expect(oracleCase.expectedStatus, oracleCase.id).toBe(200);
+        expect(oracleCase.expectedCode, oracleCase.id).toBe('OK');
+        expect(actual.identity).toEqual(DESKTOP_LOCAL_IDENTITY);
+      } else {
+        expect(actual.status, oracleCase.id).toBe(oracleCase.expectedStatus);
+        expect(actual.code, oracleCase.id).toBe(oracleCase.expectedCode);
+      }
+    }
+  });
+
+  it('is inert outside desktop mode and rejects a same-length forged token', () => {
+    expect(
+      verifyDesktopLoopbackRequest({
+        desktopMode: false,
+        expectedToken: TOKEN,
+        providedToken: TOKEN,
+        hostHeader: '127.0.0.1',
+        remoteAddress: '127.0.0.1',
+      }),
+    ).toBeNull();
+
+    const forged = verifyDesktopLoopbackRequest({
+      desktopMode: true,
+      expectedToken: TOKEN,
+      providedToken: 'a'.repeat(63) + 'b',
+      hostHeader: 'localhost:41234',
+      remoteAddress: '::1',
+    });
+    expect(forged).not.toBeNull();
+    expect((forged as { ok: false; status: number }).status).toBe(401);
+
+    // An absent remote address (proxied test harness) is still gated by host + token.
+    const noAddr = verifyDesktopLoopbackRequest({
+      desktopMode: true,
+      expectedToken: TOKEN,
+      providedToken: TOKEN,
+      hostHeader: '[::1]:3000',
+      remoteAddress: null,
+    });
+    expect((noAddr as { ok: true }).ok).toBe(true);
   });
 });

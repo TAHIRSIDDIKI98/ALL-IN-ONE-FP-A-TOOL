@@ -1,9 +1,10 @@
 {
-  "schemaVersion": "0032_m5_marketplace_foundation",
-  "migration": "db/migrations/0032_m5_marketplace_foundation.sql",
-  "tableCount": 74,
+  "schemaVersion": "0037_m6_partner_benchmarks",
+  "migration": "db/migrations/0037_m6_partner_benchmarks.sql",
+  "tableCount": 82,
   "tables": [
     "account",
+    "ai_copilot_session",
     "ai_egress_audit",
     "ai_policy_config",
     "alert_rule",
@@ -34,6 +35,7 @@
     "dsr_request",
     "entity",
     "entity_ownership",
+    "equity_round_instrument",
     "erp_company_code_map",
     "exception_finding",
     "exception_finding_event",
@@ -48,18 +50,24 @@
     "import_row_raw",
     "intercompany_rule",
     "job",
+    "licensed_benchmark_feed",
+    "licensed_benchmark_point",
     "lineage_edge",
     "lineage_node",
     "long_range_plan",
+    "ma_transaction",
     "marketplace_install",
     "marketplace_listing",
+    "marketplace_usage_payout",
     "membership",
     "narrative_commentary",
     "notification",
     "period_lock_event",
     "plan_line",
     "plan_version",
+    "plugin_execution_run",
     "public_benchmark_series",
+    "publisher_account",
     "rectification_journal",
     "report_schedule",
     "residency_policy_event",
@@ -195,6 +203,26 @@
       "type": "NUMERIC(28,6)"
     },
     {
+      "table": "equity_round_instrument",
+      "column": "pre_money_valuation",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "equity_round_instrument",
+      "column": "new_money_invested",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "equity_round_instrument",
+      "column": "post_round_total_shares",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "equity_round_instrument",
+      "column": "founder_ownership_pct",
+      "type": "NUMERIC(28,6)"
+    },
+    {
       "table": "exception_finding",
       "column": "amount",
       "type": "NUMERIC(28,6)"
@@ -257,6 +285,61 @@
     {
       "table": "gl_line",
       "column": "credit",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "column": "p25",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "column": "p50",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "column": "p75",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "ma_transaction",
+      "column": "purchase_price",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "ma_transaction",
+      "column": "cash_consideration",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "ma_transaction",
+      "column": "stock_consideration",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "ma_transaction",
+      "column": "goodwill",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "ma_transaction",
+      "column": "pro_forma_eps",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "column": "gross_amount",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "column": "publisher_amount",
+      "type": "NUMERIC(28,6)"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "column": "platform_amount",
       "type": "NUMERIC(28,6)"
     },
     {
@@ -531,6 +614,83 @@
     },
     {
       "table": "account",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "ai_copilot_session",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "ai_copilot_session",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ai_copilot_session",
+      "column": "prompt_summary",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ai_copilot_session",
+      "column": "step_count",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ai_copilot_session",
+      "column": "steps_json",
+      "type": "jsonb",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ai_copilot_session",
+      "column": "proposal_diff_json",
+      "type": "jsonb",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ai_copilot_session",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": "'proposed'::text"
+    },
+    {
+      "table": "ai_copilot_session",
+      "column": "applied_by",
+      "type": "uuid",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "ai_copilot_session",
+      "column": "applied_at",
+      "type": "timestamp with time zone",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "ai_copilot_session",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ai_copilot_session",
       "column": "created_at",
       "type": "timestamp with time zone",
       "nullable": false,
@@ -2812,6 +2972,76 @@
       "default": "now()"
     },
     {
+      "table": "equity_round_instrument",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "equity_round_instrument",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "equity_round_instrument",
+      "column": "round_name",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "equity_round_instrument",
+      "column": "pre_money_valuation",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "equity_round_instrument",
+      "column": "new_money_invested",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "equity_round_instrument",
+      "column": "post_round_total_shares",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "equity_round_instrument",
+      "column": "founder_ownership_pct",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "equity_round_instrument",
+      "column": "payload_json",
+      "type": "jsonb",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "equity_round_instrument",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "equity_round_instrument",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "erp_company_code_map",
       "column": "id",
       "type": "uuid",
@@ -4100,6 +4330,139 @@
       "default": null
     },
     {
+      "table": "licensed_benchmark_feed",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "column": "partner_name",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "column": "license_id",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "column": "vintage",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "column": "vertical",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "column": "payload_sha256",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": "'active'::text"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "column": "feed_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "column": "metric_key",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "column": "p25",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "column": "p50",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "column": "p75",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "column": "cohort_size",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "lineage_edge",
       "column": "id",
       "type": "uuid",
@@ -4317,6 +4680,90 @@
       "default": "clock_timestamp()"
     },
     {
+      "table": "ma_transaction",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "ma_transaction",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ma_transaction",
+      "column": "deal_name",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ma_transaction",
+      "column": "purchase_price",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ma_transaction",
+      "column": "cash_consideration",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ma_transaction",
+      "column": "stock_consideration",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ma_transaction",
+      "column": "goodwill",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ma_transaction",
+      "column": "pro_forma_eps",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ma_transaction",
+      "column": "accretion_status",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ma_transaction",
+      "column": "payload_json",
+      "type": "jsonb",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ma_transaction",
+      "column": "created_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ma_transaction",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "marketplace_install",
       "column": "id",
       "type": "uuid",
@@ -4437,6 +4884,69 @@
     },
     {
       "table": "marketplace_listing",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "column": "publisher_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "column": "period_code",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "column": "gross_amount",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "column": "publisher_amount",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "column": "platform_amount",
+      "type": "numeric(28,6)",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "column": "payout_status",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "marketplace_usage_payout",
       "column": "created_at",
       "type": "timestamp with time zone",
       "nullable": false,
@@ -4856,6 +5366,76 @@
       "default": "now()"
     },
     {
+      "table": "plugin_execution_run",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "plugin_execution_run",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "plugin_execution_run",
+      "column": "listing_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "plugin_execution_run",
+      "column": "fuel_limit",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "plugin_execution_run",
+      "column": "fuel_used",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "plugin_execution_run",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "plugin_execution_run",
+      "column": "output_json",
+      "type": "jsonb",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "plugin_execution_run",
+      "column": "error_code",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "plugin_execution_run",
+      "column": "executed_by",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "plugin_execution_run",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
       "table": "public_benchmark_series",
       "column": "id",
       "type": "uuid",
@@ -4934,6 +5514,62 @@
     },
     {
       "table": "public_benchmark_series",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "publisher_account",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "publisher_account",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "publisher_account",
+      "column": "publisher_key",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "publisher_account",
+      "column": "display_name",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "publisher_account",
+      "column": "kyc_status",
+      "type": "text",
+      "nullable": false,
+      "default": "'pending'::text"
+    },
+    {
+      "table": "publisher_account",
+      "column": "status",
+      "type": "text",
+      "nullable": false,
+      "default": "'active'::text"
+    },
+    {
+      "table": "publisher_account",
+      "column": "revoked_at",
+      "type": "timestamp with time zone",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "publisher_account",
       "column": "created_at",
       "type": "timestamp with time zone",
       "nullable": false,
@@ -6607,6 +7243,129 @@
         "id"
       ],
       "references": "account.id"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_copilot_session.company_id"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_copilot_session.created_at"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_created_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_copilot_session.created_by"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_copilot_session.id"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_prompt_summary_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_copilot_session.prompt_summary"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_proposal_diff_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_copilot_session.proposal_diff_json"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_copilot_session.status"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_copilot_session.status"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_step_count_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_copilot_session.step_count"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_step_count_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_copilot_session.step_count"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_steps_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_copilot_session.steps_json"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_applied_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "applied_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "created_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "ai_copilot_session.id"
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "ai_copilot_session.id"
     },
     {
       "table": "ai_egress_audit",
@@ -10610,6 +11369,120 @@
       "references": "entity_ownership.company_id"
     },
     {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "equity_round_instrument.company_id"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "equity_round_instrument.created_at"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_created_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "equity_round_instrument.created_by"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_founder_ownership_pct_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "equity_round_instrument.founder_ownership_pct"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_founder_ownership_pct_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "equity_round_instrument.founder_ownership_pct"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "equity_round_instrument.id"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_new_money_invested_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "equity_round_instrument.new_money_invested"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_payload_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "equity_round_instrument.payload_json"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_post_round_total_shares_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "equity_round_instrument.post_round_total_shares"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_pre_money_valuation_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "equity_round_instrument.pre_money_valuation"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_round_name_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "equity_round_instrument.round_name"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "created_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "equity_round_instrument.id"
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "equity_round_instrument.id"
+    },
+    {
       "table": "erp_company_code_map",
       "name": "erp_company_code_map_company_id_not_null",
       "type": "CHECK",
@@ -12826,6 +13699,228 @@
       "references": "job.company_id"
     },
     {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_feed.company_id"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_feed.created_at"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_created_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_feed.created_by"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_feed.id"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_license_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_feed.license_id"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_partner_name_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_feed.partner_name"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_payload_sha256_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_feed.payload_sha256"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_feed.status"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_feed.status"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_vertical_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_feed.vertical"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_vintage_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_feed.vintage"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "created_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "licensed_benchmark_feed.id"
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "licensed_benchmark_feed.id"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_cohort_size_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_point.cohort_size"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_cohort_size_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_point.cohort_size"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_point.company_id"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_point.created_at"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_feed_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_point.feed_id"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_point.id"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_metric_key_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_point.metric_key"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_p25_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_point.p25"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_p50_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_point.p50"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_p75_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "licensed_benchmark_point.p75"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_company_id_feed_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "feed_id"
+      ],
+      "references": "licensed_benchmark_feed.id"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "licensed_benchmark_point.id"
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "licensed_benchmark_point.id"
+    },
+    {
       "table": "lineage_edge",
       "name": "lineage_edge_check",
       "type": "CHECK",
@@ -13219,6 +14314,134 @@
       "references": "long_range_plan.company_id"
     },
     {
+      "table": "ma_transaction",
+      "name": "ma_transaction_accretion_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ma_transaction.accretion_status"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_accretion_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ma_transaction.accretion_status"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_cash_consideration_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ma_transaction.cash_consideration"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ma_transaction.company_id"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ma_transaction.created_at"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_created_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ma_transaction.created_by"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_deal_name_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ma_transaction.deal_name"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_goodwill_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ma_transaction.goodwill"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ma_transaction.id"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_payload_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ma_transaction.payload_json"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_pro_forma_eps_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ma_transaction.pro_forma_eps"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_purchase_price_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ma_transaction.purchase_price"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_stock_consideration_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ma_transaction.stock_consideration"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_created_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "created_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "ma_transaction.id"
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "ma_transaction.id"
+    },
+    {
       "table": "marketplace_install",
       "name": "marketplace_install_company_id_not_null",
       "type": "CHECK",
@@ -13443,6 +14666,114 @@
         "version"
       ],
       "references": "marketplace_listing.company_id"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_usage_payout.company_id"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_usage_payout.created_at"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_gross_amount_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_usage_payout.gross_amount"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_usage_payout.id"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_payout_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_usage_payout.payout_status"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_payout_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_usage_payout.payout_status"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_period_code_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_usage_payout.period_code"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_platform_amount_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_usage_payout.platform_amount"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_publisher_amount_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_usage_payout.publisher_amount"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_publisher_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "marketplace_usage_payout.publisher_id"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_company_id_publisher_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "publisher_id"
+      ],
+      "references": "publisher_account.id"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "marketplace_usage_payout.id"
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "marketplace_usage_payout.id"
     },
     {
       "table": "membership",
@@ -14313,6 +15644,137 @@
       "references": "plan_version.company_id"
     },
     {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "plugin_execution_run.company_id"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "plugin_execution_run.created_at"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_executed_by_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "plugin_execution_run.executed_by"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_fuel_limit_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "plugin_execution_run.fuel_limit"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_fuel_limit_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "plugin_execution_run.fuel_limit"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_fuel_used_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "plugin_execution_run.fuel_used"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_fuel_used_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "plugin_execution_run.fuel_used"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "plugin_execution_run.id"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_listing_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "plugin_execution_run.listing_id"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_output_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "plugin_execution_run.output_json"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "plugin_execution_run.status"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "plugin_execution_run.status"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_company_id_listing_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id",
+        "listing_id"
+      ],
+      "references": "marketplace_listing.id"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_executed_by_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "executed_by"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "plugin_execution_run.id"
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "plugin_execution_run.id"
+    },
+    {
       "table": "public_benchmark_series",
       "name": "public_benchmark_series_cohort_size_check",
       "type": "CHECK",
@@ -14409,6 +15871,107 @@
         "id"
       ],
       "references": "public_benchmark_series.id"
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "publisher_account.company_id"
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "publisher_account.created_at"
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_display_name_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "publisher_account.display_name"
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "publisher_account.id"
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_kyc_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "publisher_account.kyc_status"
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_kyc_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "publisher_account.kyc_status"
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_publisher_key_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "publisher_account.publisher_key"
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_status_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "publisher_account.status"
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_status_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "publisher_account.status"
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "publisher_account.id"
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "publisher_account.id"
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_company_id_publisher_key_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "publisher_key"
+      ],
+      "references": "publisher_account.company_id"
     },
     {
       "table": "rectification_journal",
@@ -17116,6 +18679,32 @@
       ]
     },
     {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "ai_copilot_session_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "ai_copilot_session",
+      "name": "idx_ai_copilot_session_company",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "created_at"
+      ]
+    },
+    {
       "table": "ai_egress_audit",
       "name": "ai_egress_audit_company_id_id_key",
       "unique": true,
@@ -17986,6 +19575,40 @@
       ]
     },
     {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "equity_round_instrument_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "idx_equity_round_instrument_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "equity_round_instrument",
+      "name": "idx_equity_round_instrument_company_created",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "created_at"
+      ]
+    },
+    {
       "table": "erp_company_code_map",
       "name": "erp_company_code_map_company_id_id_key",
       "unique": true,
@@ -18472,6 +20095,58 @@
       ]
     },
     {
+      "table": "licensed_benchmark_feed",
+      "name": "idx_licensed_benchmark_feed_company",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "vintage"
+      ]
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "licensed_benchmark_feed",
+      "name": "licensed_benchmark_feed_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "idx_licensed_benchmark_point_feed",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "feed_id"
+      ]
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "licensed_benchmark_point",
+      "name": "licensed_benchmark_point_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
       "table": "lineage_edge",
       "name": "idx_lineage_edge_company_from",
       "unique": false,
@@ -18601,6 +20276,40 @@
       ]
     },
     {
+      "table": "ma_transaction",
+      "name": "idx_ma_transaction_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "ma_transaction",
+      "name": "idx_ma_transaction_company_created",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "created_at"
+      ]
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "ma_transaction",
+      "name": "ma_transaction_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
       "table": "marketplace_install",
       "name": "idx_marketplace_install_company",
       "unique": false,
@@ -18655,6 +20364,32 @@
     {
       "table": "marketplace_listing",
       "name": "marketplace_listing_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "idx_marketplace_usage_payout_company",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "period_code"
+      ]
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "marketplace_usage_payout",
+      "name": "marketplace_usage_payout_pkey",
       "unique": true,
       "columns": [
         "id"
@@ -18838,6 +20573,40 @@
       ]
     },
     {
+      "table": "plugin_execution_run",
+      "name": "idx_plugin_execution_run_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "idx_plugin_execution_run_listing",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "listing_id"
+      ]
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "plugin_execution_run",
+      "name": "plugin_execution_run_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
       "table": "public_benchmark_series",
       "name": "idx_public_benchmark_series_company",
       "unique": false,
@@ -18857,6 +20626,40 @@
     {
       "table": "public_benchmark_series",
       "name": "public_benchmark_series_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "publisher_account",
+      "name": "idx_publisher_account_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_company_id_publisher_key_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "publisher_key"
+      ]
+    },
+    {
+      "table": "publisher_account",
+      "name": "publisher_account_pkey",
       "unique": true,
       "columns": [
         "id"

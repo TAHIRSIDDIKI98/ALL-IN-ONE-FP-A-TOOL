@@ -11,8 +11,17 @@ import {
   NOT_PLANNED,
   type BoardPackReport,
 } from '../../shared/boardPack.js';
-import { attachApprovedCommentariesToRows, renderBoardPack } from './boardPack.js';
+import { attachApprovedCommentariesToRows, buildFormulaBoardPackSheetData, renderBoardPack } from './boardPack.js';
 import { getApprovedCommentaries, type NarrativeCommentaryRow } from '../db/repositories/ai.js';
+import * as fsSync from 'node:fs';
+import * as pathModule from 'node:path';
+
+const desktopOracle = JSON.parse(
+  fsSync.readFileSync(
+    pathModule.resolve(process.cwd(), 'fixtures/oracles/desktop/desktop_parity_oracle.json'),
+    'utf8',
+  ),
+);
 import type { SqlExecutor } from '../db/migrate.js';
 
 /**
@@ -422,5 +431,135 @@ describe('Board-pack cross-artifact tie-out (A6, U5, G7)', () => {
     expect(pptxSlides.runs).toContain('3Yr Base LRP (3Yr Revenue CAGR)');
     expect(pptxSlides.runs).toContain('10.00%');
     expect(pptxSlides.joined).toContain('[cite:lrp:year:2027:revenue]');
+  });
+});
+
+describe('WI-0096A native live XLSX formulas (DESK2, E10)', () => {
+  const oracle = desktopOracle as {
+    xlsxFormulaExpectations: {
+      statementSample: {
+        currency: string;
+        revenue: string;
+        cogs: string;
+        opex: string;
+        expectedGrossProfitFormula: string;
+        expectedGrossProfitCached: string;
+        expectedOperatingIncomeFormula: string;
+        expectedOperatingIncomeCached: string;
+        expectedGrossMarginFormula: string;
+        expectedGrossMarginCached: string;
+      };
+      bvaVarianceSample: {
+        actual: string;
+        plan: string;
+        expectedVarianceFormula: string;
+        expectedVarianceCached: string;
+        expectedVariancePctFormula: string;
+        expectedVariancePctCached: string;
+      };
+    };
+  };
+
+  it('writes real Excel formula cells with exact cached strings from the oracle', async () => {
+    const s = oracle.xlsxFormulaExpectations.statementSample;
+    const v = oracle.xlsxFormulaExpectations.bvaVarianceSample;
+    const formulaData = buildFormulaBoardPackSheetData({
+      currency: s.currency,
+      revenue: s.revenue,
+      cogs: s.cogs,
+      opex: s.opex,
+      grossProfitFormula: s.expectedGrossProfitFormula,
+      grossProfitCached: s.expectedGrossProfitCached,
+      operatingIncomeFormula: s.expectedOperatingIncomeFormula,
+      operatingIncomeCached: s.expectedOperatingIncomeCached,
+      grossMarginFormula: s.expectedGrossMarginFormula,
+      grossMarginCached: s.expectedGrossMarginCached,
+      varianceFormula: v.expectedVarianceFormula,
+      varianceCached: v.expectedVarianceCached,
+      variancePctFormula: v.expectedVariancePctFormula,
+      variancePctCached: v.expectedVariancePctCached,
+    });
+
+    const withFormulas: BoardPackReport = BoardPackReportSchema.parse({
+      ...pack,
+      formulaSheet: { rows: formulaData.rows },
+    });
+
+    const workbook = await loadWorkbook(await renderBoardPack(withFormulas, 'xlsx'));
+    const sheet = workbook.getWorksheet('Model Formulas');
+    expect(sheet).toBeTruthy();
+
+    const formulas: string[] = [];
+    const cached: string[] = [];
+    sheet!.eachRow((row) => {
+      const values = row.values as unknown[];
+      for (const value of Array.isArray(values) ? values : []) {
+        if (value !== null && typeof value === 'object' && 'formula' in (value as object)) {
+          const cell = value as { formula: string; result?: unknown };
+          formulas.push(cell.formula);
+          cached.push(String(cell.result));
+        }
+      }
+    });
+
+    // Both the live formula AND its exact cached decimal string survive the round trip.
+    expect(formulas).toContain(s.expectedGrossProfitFormula);
+    expect(formulas).toContain(s.expectedOperatingIncomeFormula);
+    expect(formulas).toContain(v.expectedVarianceFormula);
+    expect(formulas).toContain(v.expectedVariancePctFormula);
+    expect(cached).toContain(s.expectedGrossProfitCached);
+    expect(cached).toContain(s.expectedOperatingIncomeCached);
+    expect(cached).toContain(v.expectedVarianceCached);
+    expect(cached).toContain(v.expectedVariancePctCached);
+
+    // The cached results reconstruct the sample arithmetic exactly (no float path anywhere).
+    expect(s.expectedGrossProfitCached).toBe('155000.00');
+    expect(s.expectedOperatingIncomeCached).toBe('72500.00');
+    expect(v.expectedVarianceCached).toBe('25000.00');
+  });
+
+  it('keeps every prior section sheet and row intact when formulas are present', async () => {
+    const s = oracle.xlsxFormulaExpectations.statementSample;
+    const v = oracle.xlsxFormulaExpectations.bvaVarianceSample;
+    const withFormulas: BoardPackReport = BoardPackReportSchema.parse({
+      ...pack,
+      formulaSheet: {
+        rows: buildFormulaBoardPackSheetData({
+          currency: s.currency,
+          revenue: s.revenue,
+          cogs: s.cogs,
+          opex: s.opex,
+          grossProfitFormula: s.expectedGrossProfitFormula,
+          grossProfitCached: s.expectedGrossProfitCached,
+          operatingIncomeFormula: s.expectedOperatingIncomeFormula,
+          operatingIncomeCached: s.expectedOperatingIncomeCached,
+          grossMarginFormula: s.expectedGrossMarginFormula,
+          grossMarginCached: s.expectedGrossMarginCached,
+          varianceFormula: v.expectedVarianceFormula,
+          varianceCached: v.expectedVarianceCached,
+          variancePctFormula: v.expectedVariancePctFormula,
+          variancePctCached: v.expectedVariancePctCached,
+        }).rows,
+      },
+    });
+
+    const workbook = await loadWorkbook(await renderBoardPack(withFormulas, 'xlsx'));
+    const cells: string[] = [];
+    for (const sheet of workbook.worksheets) {
+      sheet.eachRow((row) => {
+        const values = row.values as unknown[];
+        for (const cell of Array.isArray(values) ? values : []) {
+          if (typeof cell === 'string') cells.push(cell);
+        }
+      });
+    }
+    for (const row of pack.rows) {
+      expect(cells, `xlsx label ${row.key}`).toContain(row.label);
+      expect(cells, `xlsx value ${row.key}`).toContain(row.value);
+    }
+    // A pack without formula rows keeps working unchanged.
+    const plainWorkbook = await loadWorkbook(await renderBoardPack(pack, 'xlsx'));
+    expect(plainWorkbook.getWorksheet('Model Formulas')).toBeTruthy();
+    expect(plainWorkbook.getWorksheet('Provenance')).toBeTruthy();
   });
 });

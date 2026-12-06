@@ -11,6 +11,7 @@ import {
   NOT_PLANNED,
   type BoardPackExportFormat,
   type BoardPackReport,
+  type BoardPackFormulaRow,
   type BoardPackRow,
   type BoardPackSection,
 } from '../../shared/boardPack.js';
@@ -353,6 +354,75 @@ function activeSectionsForPack(pack: BoardPackReport): readonly BoardPackSection
     : BASE_SECTION_ORDER;
 }
 
+/**
+ * Native live-formula sheet data for the desktop Excel surface (`WI-0096A`, `DESK2`, `E10`, `A6`).
+ *
+ * Each cell carries BOTH the real Excel formula string and the exact cached string result, so a
+ * recipient who opens the workbook sees the live formula *and* the ledger-issued number without ever
+ * recalculating in a float. The cached values are supplied by the caller from engine-issued decimal
+ * strings — this module performs no monetary arithmetic of its own.
+ */
+export interface FormulaBoardPackSheetData {
+  readonly sample: {
+    readonly currency: string;
+    readonly revenue: string;
+    readonly cogs: string;
+    readonly opex: string;
+    readonly grossProfitFormula: string;
+    readonly grossProfitCached: string;
+    readonly operatingIncomeFormula: string;
+    readonly operatingIncomeCached: string;
+    readonly grossMarginFormula: string;
+    readonly grossMarginCached: string;
+    readonly varianceFormula: string;
+    readonly varianceCached: string;
+    readonly variancePctFormula: string;
+    readonly variancePctCached: string;
+  };
+  readonly rows: readonly BoardPackFormulaRow[];
+}
+
+export function buildFormulaBoardPackSheetData(sample: {
+  readonly currency: string;
+  readonly revenue: string;
+  readonly cogs: string;
+  readonly opex: string;
+  readonly grossProfitFormula: string;
+  readonly grossProfitCached: string;
+  readonly operatingIncomeFormula: string;
+  readonly operatingIncomeCached: string;
+  readonly grossMarginFormula: string;
+  readonly grossMarginCached: string;
+  readonly varianceFormula: string;
+  readonly varianceCached: string;
+  readonly variancePctFormula: string;
+  readonly variancePctCached: string;
+}): FormulaBoardPackSheetData {
+  return {
+    sample,
+    rows: [
+      {
+        label: 'Gross Profit',
+        plan: sample.revenue,
+        actual: sample.cogs,
+        formula: sample.grossProfitFormula,
+        cached: sample.grossProfitCached,
+        varianceFormula: sample.varianceFormula,
+        varianceCached: sample.varianceCached,
+      },
+      {
+        label: 'Operating Income',
+        plan: sample.grossProfitCached,
+        actual: sample.opex,
+        formula: sample.operatingIncomeFormula,
+        cached: sample.operatingIncomeCached,
+        varianceFormula: sample.variancePctFormula,
+        varianceCached: sample.variancePctCached,
+      },
+    ],
+  };
+}
+
 async function renderXlsx(pack: BoardPackReport): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'OneFP&A';
@@ -365,6 +435,21 @@ async function renderXlsx(pack: BoardPackReport): Promise<Buffer> {
     for (const row of pack.rows.filter((candidate) => candidate.section === section)) {
       sheet.addRow([row.section, row.key, row.label, row.value, row.detail ?? '']);
     }
+  }
+
+  // Desktop native formulas (`WI-0096A`): live Excel formula strings with exact cached strings.
+  const formulas = workbook.addWorksheet('Model Formulas');
+  formulas.addRow(['Line', 'Plan', 'Actual', 'Formula', 'Value', 'Variance Formula', 'Variance']);
+  for (const row of pack.formulaSheet?.rows ?? []) {
+    formulas.addRow([
+      row.label,
+      row.plan,
+      row.actual,
+      row.formula,
+      { formula: row.formula, result: row.cached },
+      row.varianceFormula,
+      { formula: row.varianceFormula, result: row.varianceCached },
+    ]);
   }
 
   const provenance = workbook.addWorksheet('Provenance');

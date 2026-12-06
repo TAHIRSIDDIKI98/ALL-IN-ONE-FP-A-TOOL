@@ -3858,4 +3858,472 @@ describe('WI-0019 browser API client (relative URLs, typed errors, string money)
   });
 });
 
+describe('M5-A07 M5 client methods (BI, residency, benchmarks, marketplace, ERP codes, mobile)', () => {
+  const client = () =>
+    createApiClient({ getToken: () => 'sandbox.jwt.token', fetchImpl: currentFetch.fetchImpl });
 
+  let currentFetch: ReturnType<typeof fakeFetch>;
+
+  const COMPANY_ID = '11111111-1111-4111-8111-111111111111';
+  const ENTITY_ID = '33333333-3333-4333-8333-333333333333';
+
+  it('lists and upserts ERP company-code mappings with the exact route and body', async () => {
+    currentFetch = fakeFetch((request) => {
+      if (request.method === 'POST') {
+        return {
+          status: 201,
+          body: {
+            id: '44444444-4444-4444-8444-444444444444',
+            companyId: COMPANY_ID,
+            provider: 'sap_s4hana',
+            externalCompanyCode: '1000',
+            entityId: ENTITY_ID,
+            createdAt: '2026-12-06T00:00:00Z',
+          },
+        };
+      }
+      return { status: 200, body: [] };
+    });
+
+    expect(await client().listErpCompanyCodeMaps(COMPANY_ID)).toEqual([]);
+    const created = await client().upsertErpCompanyCodeMap(COMPANY_ID, {
+      provider: 'sap_s4hana',
+      externalCompanyCode: '1000',
+      entityId: ENTITY_ID,
+    });
+    expect(created.provider).toBe('sap_s4hana');
+    expect(created.entityId).toBe(ENTITY_ID);
+
+    expect(currentFetch.calls[0]!.url).toBe(`/api/companies/${COMPANY_ID}/connectors/erp-company-codes`);
+    expect(currentFetch.calls[0]!.method).toBe('GET');
+    expect(currentFetch.calls[1]!.method).toBe('POST');
+    expect(JSON.parse(currentFetch.calls[1]!.body ?? '{}')).toEqual({
+      provider: 'sap_s4hana',
+      externalCompanyCode: '1000',
+      entityId: ENTITY_ID,
+    });
+
+    await client().listErpCompanyCodeMaps(COMPANY_ID, 'oracle_fusion');
+    expect(currentFetch.calls[2]!.url).toBe(
+      `/api/companies/${COMPANY_ID}/connectors/erp-company-codes?provider=oracle_fusion`,
+    );
+  });
+
+  it('reads residency, benchmarks and marketplace routes without client-side money math', async () => {
+    currentFetch = fakeFetch((request) => {
+      if (request.url.endsWith('/residency')) {
+        return { status: 200, body: { dataRegion: 'eu', events: [] } };
+      }
+      if (request.url.includes('/benchmarks/publish')) {
+        return {
+          status: 200,
+          body: {
+            result: {
+              metricKey: 'gross_margin_pct',
+              vertical: 'saas',
+              status: 'published',
+              cohortSize: 6,
+              errorCode: null,
+              p25: '62.00',
+              p50: '65.00',
+              p75: '68.00',
+              mean: '65.00',
+            },
+            record: {
+              id: '55555555-5555-4555-8555-555555555555',
+              companyId: COMPANY_ID,
+              vertical: 'saas',
+              metricKey: 'gross_margin_pct',
+              cohortSize: 6,
+              p25: '62.00',
+              p50: '65.00',
+              p75: '68.00',
+              meanValue: '65.00',
+              status: 'published',
+              vintage: '2026-12',
+              createdAt: '2026-12-06T00:00:00Z',
+            },
+          },
+        };
+      }
+      if (request.url.endsWith('/benchmarks')) {
+        return { status: 200, body: { series: [] } };
+      }
+      if (request.url.includes('/marketplace/listings')) {
+        return { status: 200, body: { listings: [] } };
+      }
+      return { status: 200, body: { installs: [] } };
+    });
+
+    expect(await client().getDataResidency(COMPANY_ID)).toEqual({ dataRegion: 'eu', events: [] });
+    expect(await client().listBenchmarks(COMPANY_ID)).toEqual({ series: [] });
+    const published = await client().publishBenchmarkCohort(COMPANY_ID, {
+      metricKey: 'gross_margin_pct',
+      vertical: 'saas',
+      samples: ['60.00', '62.00', '64.00', '66.00', '68.00', '70.00'],
+      minCohortSize: 5,
+    });
+    // Percentiles stay canonical decimal strings end-to-end (E11) — never JSON numbers.
+    expect(published.result.p50).toBe('65.00');
+    expect(typeof published.result.p50).toBe('string');
+    expect(await client().listMarketplaceListings(COMPANY_ID)).toEqual({ listings: [] });
+    expect(await client().listMarketplaceInstalls(COMPANY_ID)).toEqual({ installs: [] });
+
+    for (const call of currentFetch.calls) {
+      expect(call.url.startsWith('/api/companies/')).toBe(true);
+      expect(call.headers['authorization']).toBe('Bearer sandbox.jwt.token');
+    }
+  });
+});
+
+describe('WI-0089C / WI-0090B M&A and plugin runtime client methods', () => {
+  const COMPANY_ID = '11111111-1111-4111-8111-111111111111';
+  const LISTING_ID = '22222222-2222-4222-8222-222222222222';
+
+  it('lists M&A deals and cap-table rounds from the exact tenant routes', async () => {
+    const currentFetch = fakeFetch((request) => {
+      if (request.url.endsWith('/ma/transactions')) {
+        return {
+          status: 200,
+          body: [
+            {
+              id: '33333333-3333-4333-8333-333333333333',
+              companyId: COMPANY_ID,
+              dealName: 'Project Titan',
+              purchasePrice: '1000000.00',
+              cashConsideration: '600000.00',
+              stockConsideration: '400000.00',
+              goodwill: '450000.00',
+              proFormaEps: '3.30',
+              accretionStatus: 'accretive',
+              createdAt: '2026-12-06T00:00:00Z',
+            },
+          ],
+        };
+      }
+      return {
+        status: 200,
+        body: [
+          {
+            id: '44444444-4444-4444-8444-444444444444',
+            companyId: COMPANY_ID,
+            roundName: 'Series B',
+            preMoneyValuation: '10000000.00',
+            newMoneyInvested: '5000000.00',
+            postRoundTotalShares: '2000000',
+            founderOwnershipPct: '50.00',
+            createdAt: '2026-12-06T00:00:00Z',
+          },
+        ],
+      };
+    });
+    const client = createApiClient({ getToken: () => 'sandbox.jwt.token', fetchImpl: currentFetch.fetchImpl });
+
+    const transactions = await client.listMaTransactions(COMPANY_ID);
+    expect(transactions[0]!.goodwill).toBe('450000.00');
+    expect(typeof transactions[0]!.proFormaEps).toBe('string');
+    const rounds = await client.listEquityRounds(COMPANY_ID);
+    expect(rounds[0]!.founderOwnershipPct).toBe('50.00');
+
+    expect(currentFetch.calls[0]!.url).toBe(`/api/companies/${COMPANY_ID}/ma/transactions`);
+    expect(currentFetch.calls[1]!.url).toBe(`/api/companies/${COMPANY_ID}/ma/rounds`);
+    for (const call of currentFetch.calls) {
+      expect(call.method).toBe('GET');
+      expect(call.headers['authorization']).toBe('Bearer sandbox.jwt.token');
+    }
+  });
+
+  it('posts a deal and a round with the request body untouched, returning the engine result', async () => {
+    const currentFetch = fakeFetch((request) => {
+      if (request.url.endsWith('/ma/transactions')) {
+        return {
+          status: 201,
+          body: {
+            record: {
+              id: '33333333-3333-4333-8333-333333333333',
+              companyId: COMPANY_ID,
+              dealName: 'Project Titan',
+              purchasePrice: '1000000.00',
+              cashConsideration: '600000.00',
+              stockConsideration: '400000.00',
+              goodwill: '450000.00',
+              proFormaEps: '3.30',
+              accretionStatus: 'accretive',
+              createdAt: '2026-12-06T00:00:00Z',
+            },
+            result: { goodwill: '450000.00', proFormaEps: '3.30', accretionStatus: 'accretive' },
+          },
+        };
+      }
+      return {
+        status: 201,
+        body: {
+          record: {
+            id: '44444444-4444-4444-8444-444444444444',
+            companyId: COMPANY_ID,
+            roundName: 'Series B',
+            preMoneyValuation: '10000000.00',
+            newMoneyInvested: '5000000.00',
+            postRoundTotalShares: '2000000',
+            founderOwnershipPct: '50.00',
+            createdAt: '2026-12-06T00:00:00Z',
+          },
+          result: { founderOwnershipPct: '50.00', postRoundTotalShares: '2000000' },
+        },
+      };
+    });
+    const client = createApiClient({ getToken: () => 'sandbox.jwt.token', fetchImpl: currentFetch.fetchImpl });
+
+    const deal = { dealName: 'Project Titan', input: { purchasePrice: '1000000.00' } } as never;
+    const created = await client.createMaTransaction(COMPANY_ID, deal);
+    expect(created.record.accretionStatus).toBe('accretive');
+    expect(created.result.proFormaEps).toBe('3.30');
+
+    const round = { roundName: 'Series B', input: { preMoneyShares: '1000000' } } as never;
+    const createdRound = await client.createEquityRound(COMPANY_ID, round);
+    expect(createdRound.result.founderOwnershipPct).toBe('50.00');
+
+    expect(currentFetch.calls[0]!.method).toBe('POST');
+    expect(currentFetch.calls[0]!.url).toBe(`/api/companies/${COMPANY_ID}/ma/transactions`);
+    expect(JSON.parse(currentFetch.calls[0]!.body ?? '{}')).toEqual(deal);
+    expect(currentFetch.calls[1]!.url).toBe(`/api/companies/${COMPANY_ID}/ma/rounds`);
+    expect(JSON.parse(currentFetch.calls[1]!.body ?? '{}')).toEqual(round);
+  });
+
+  it('lists plugin runs and evaluates a program on the exact listing route', async () => {
+    const run = {
+      id: '55555555-5555-4555-8555-555555555555',
+      companyId: COMPANY_ID,
+      listingId: LISTING_ID,
+      fuelLimit: 100,
+      fuelUsed: 5,
+      status: 'ok',
+      outputJson: { status: 'ok', value: '175000.00', fuelUsed: 5 },
+      errorCode: null,
+      createdAt: '2026-12-06T00:00:00Z',
+    };
+    const currentFetch = fakeFetch((request) =>
+      request.method === 'POST'
+        ? { status: 201, body: { run, evaluation: { status: 'ok', value: '175000.00', fuelUsed: 5 } } }
+        : { status: 200, body: [run] },
+    );
+    const client = createApiClient({ getToken: () => 'sandbox.jwt.token', fetchImpl: currentFetch.fetchImpl });
+
+    const runs = await client.listPluginRuns(COMPANY_ID);
+    expect(runs[0]!.fuelUsed).toBe(5);
+
+    const evaluated = await client.evaluatePlugin(COMPANY_ID, LISTING_ID, {
+      program: { op: 'mul', left: { lit: '1.00' }, right: { lit: '2.00' } },
+      inputs: {},
+      fuelLimit: 100,
+    });
+    expect(evaluated.evaluation.status).toBe('ok');
+    expect(evaluated.run.status).toBe('ok');
+
+    expect(currentFetch.calls[0]!.url).toBe(`/api/companies/${COMPANY_ID}/plugins/runs`);
+    expect(currentFetch.calls[1]!.url).toBe(
+      `/api/companies/${COMPANY_ID}/plugins/${LISTING_ID}/evaluate`,
+    );
+    expect(JSON.parse(currentFetch.calls[1]!.body ?? '{}').fuelLimit).toBe(100);
+  });
+});
+
+describe('WI-0091C AI copilot client methods', () => {
+  const COMPANY_ID = '11111111-1111-4111-8111-111111111111';
+  const SESSION_ID = '66666666-6666-4666-8666-666666666666';
+
+  const session = {
+    id: SESSION_ID,
+    companyId: COMPANY_ID,
+    promptSummary: 'pl.revenue.product P01 stress -10.00%',
+    stepCount: 3,
+    proposal: {
+      statementLineKey: 'pl.revenue.product',
+      periodCode: 'P01',
+      baseAmount: '100000.00',
+      stressPct: '-10.00',
+      deltaAmount: '-10000.00',
+      proposedAmount: '90000.00',
+      steps: [],
+      stepCount: 3,
+      requiredCitation: '[cite:pl.revenue.product:P01]',
+      allNumeralsCited: true,
+      mutatesDatabaseOnPropose: false,
+      disclosure: 'AI-drafted — verify before use',
+    },
+    status: 'proposed',
+    appliedBy: null,
+    appliedAt: null,
+    createdAt: '2026-12-06T00:00:00Z',
+  };
+
+  it('reads sessions, proposes a stress scenario and applies it on the exact routes', async () => {
+    const currentFetch = fakeFetch((request) => {
+      if (request.url.endsWith('/sessions')) return { status: 200, body: [session] };
+      if (request.url.endsWith('/propose')) {
+        return { status: 201, body: { session, proposal: session.proposal } };
+      }
+      return { status: 200, body: { ...session, status: 'applied', appliedBy: 'a'.repeat(8) } };
+    });
+    const client = createApiClient({ getToken: () => 'sandbox.jwt.token', fetchImpl: currentFetch.fetchImpl });
+
+    const sessions = await client.listCopilotSessions(COMPANY_ID);
+    expect(sessions[0]!.proposal.proposedAmount).toBe('90000.00');
+    expect(typeof sessions[0]!.proposal.deltaAmount).toBe('string');
+
+    const proposed = await client.proposeCopilotStress(COMPANY_ID, {
+      statementLineKey: 'pl.revenue.product',
+      periodCode: 'P01',
+      baseAmount: '100000.00',
+      stressPct: '-10.00',
+      requestedSteps: 3,
+    });
+    expect(proposed.proposal.mutatesDatabaseOnPropose).toBe(false);
+    expect(proposed.proposal.disclosure).toBe('AI-drafted — verify before use');
+
+    const applied = await client.applyCopilotSession(COMPANY_ID, SESSION_ID);
+    expect(applied.status).toBe('applied');
+
+    expect(currentFetch.calls[0]!.url).toBe(`/api/companies/${COMPANY_ID}/ai/copilot/sessions`);
+    expect(currentFetch.calls[1]!.url).toBe(`/api/companies/${COMPANY_ID}/ai/copilot/propose`);
+    expect(currentFetch.calls[1]!.method).toBe('POST');
+    expect(JSON.parse(currentFetch.calls[1]!.body ?? '{}').requestedSteps).toBe(3);
+    expect(currentFetch.calls[2]!.url).toBe(
+      `/api/companies/${COMPANY_ID}/ai/copilot/${SESSION_ID}/apply`,
+    );
+  });
+});
+
+describe('WI-0092B ecosystem admin client methods', () => {
+  const COMPANY_ID = '11111111-1111-4111-8111-111111111111';
+  const PUBLISHER_ID = '88888888-8888-4888-8888-888888888888';
+
+  const publisher = {
+    id: PUBLISHER_ID,
+    companyId: COMPANY_ID,
+    publisherKey: 'onefpa-labs',
+    displayName: 'OneFPA Labs',
+    kycStatus: 'verified',
+    status: 'active',
+    revokedAt: null,
+    createdAt: '2026-12-06T00:00:00Z',
+  };
+  const payout = {
+    id: '99999999-9999-4999-8999-999999999999',
+    companyId: COMPANY_ID,
+    publisherId: PUBLISHER_ID,
+    periodCode: 'P01',
+    grossAmount: '1000.00',
+    publisherAmount: '800.00',
+    platformAmount: '200.00',
+    payoutStatus: 'eligible',
+    createdAt: '2026-12-06T00:00:00Z',
+  };
+
+  it('reads publishers/payouts and drives the revoke kill switch on the exact routes', async () => {
+    const currentFetch = fakeFetch((request) => {
+      if (request.url.endsWith('/publishers') && request.method === 'GET') {
+        return { status: 200, body: [publisher] };
+      }
+      if (request.url.endsWith('/publishers') && request.method === 'POST') {
+        return { status: 201, body: publisher };
+      }
+      if (request.url.endsWith('/revoke')) {
+        return { status: 200, body: { publisher: { ...publisher, status: 'revoked' }, revokedInstalls: 1 } };
+      }
+      if (request.url.endsWith('/payouts') && request.method === 'GET') {
+        return { status: 200, body: [payout] };
+      }
+      return {
+        status: 201,
+        body: {
+          record: payout,
+          split: {
+            grossAmount: '1000.00',
+            publisherAmount: '800.00',
+            platformAmount: '200.00',
+            sumCheck: '1000.00',
+            payoutStatus: 'eligible',
+          },
+        },
+      };
+    });
+    const client = createApiClient({ getToken: () => 'sandbox.jwt.token', fetchImpl: currentFetch.fetchImpl });
+
+    expect((await client.listPublishers(COMPANY_ID))[0]!.kycStatus).toBe('verified');
+    const created = await client.createPublisher(COMPANY_ID, {
+      publisherKey: 'onefpa-labs',
+      displayName: 'OneFPA Labs',
+      kycStatus: 'verified',
+    });
+    expect(created.publisherKey).toBe('onefpa-labs');
+
+    const revoked = await client.revokePublisher(COMPANY_ID, PUBLISHER_ID);
+    expect(revoked.publisher.status).toBe('revoked');
+    expect(revoked.revokedInstalls).toBe(1);
+
+    expect((await client.listMarketplacePayouts(COMPANY_ID))[0]!.publisherAmount).toBe('800.00');
+    const createdPayout = await client.createMarketplacePayout(COMPANY_ID, {
+      publisherId: PUBLISHER_ID,
+      periodCode: 'P01',
+      grossAmount: '1000.00',
+      publisherShareBps: 8000,
+      platformShareBps: 2000,
+    });
+    expect(createdPayout.split.sumCheck).toBe('1000.00');
+    expect(typeof createdPayout.record.platformAmount).toBe('string');
+
+    expect(currentFetch.calls[0]!.url).toBe(`/api/companies/${COMPANY_ID}/marketplace/publishers`);
+    expect(currentFetch.calls[2]!.url).toBe(
+      `/api/companies/${COMPANY_ID}/marketplace/publishers/${PUBLISHER_ID}/revoke`,
+    );
+    expect(currentFetch.calls[4]!.url).toBe(`/api/companies/${COMPANY_ID}/marketplace/payouts`);
+    expect(JSON.parse(currentFetch.calls[4]!.body ?? '{}').publisherShareBps).toBe(8000);
+  });
+});
+
+describe('WI-0093B licensed partner benchmark client methods', () => {
+  const COMPANY_ID = '11111111-1111-4111-8111-111111111111';
+  const feed = {
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    companyId: COMPANY_ID,
+    partnerName: 'Meritech Synthetic Index',
+    licenseId: 'LIC-SYN-2026-01',
+    vintage: '2026-Q1',
+    vertical: 'saas',
+    payloadSha256: 'b'.repeat(64),
+    status: 'active',
+    points: [
+      { metricKey: 'gross_margin_pct', p25: '71.50', p50: '76.00', p75: '81.25', cohortSize: 48 },
+    ],
+    createdAt: '2026-12-06T00:00:00Z',
+  };
+
+  it('reads and ingests partner feeds on the exact route with attribution intact', async () => {
+    const currentFetch = fakeFetch((request) =>
+      request.method === 'POST' ? { status: 201, body: feed } : { status: 200, body: [feed] },
+    );
+    const client = createApiClient({ getToken: () => 'sandbox.jwt.token', fetchImpl: currentFetch.fetchImpl });
+
+    const feeds = await client.listPartnerBenchmarkFeeds(COMPANY_ID);
+    expect(feeds[0]!.partnerName).toBe('Meritech Synthetic Index');
+    expect(typeof feeds[0]!.points[0]!.p50).toBe('string');
+
+    const ingested = await client.ingestPartnerBenchmarkFeed(COMPANY_ID, {
+      partnerName: feed.partnerName,
+      licenseId: feed.licenseId,
+      vintage: feed.vintage,
+      vertical: feed.vertical,
+      payloadSha256: feed.payloadSha256,
+      points: feed.points,
+    });
+    expect(ingested.licenseId).toBe('LIC-SYN-2026-01');
+    expect(ingested.points[0]!.p50).toBe('76.00');
+
+    expect(currentFetch.calls[0]!.url).toBe(
+      `/api/companies/${COMPANY_ID}/benchmarks/partner-feeds`,
+    );
+    expect(currentFetch.calls[1]!.method).toBe('POST');
+    expect(JSON.parse(currentFetch.calls[1]!.body ?? '{}').vintage).toBe('2026-Q1');
+  });
+});

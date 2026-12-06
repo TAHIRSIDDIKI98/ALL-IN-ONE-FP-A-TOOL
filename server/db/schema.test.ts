@@ -1428,6 +1428,490 @@ describe('WI-0007 M1 18-Table Schema Migrations on PGLite (D1–D7, D9)', () => 
     expect(syncSchemaRes.rows[0]?.id).toBeTruthy();
   });
 
+  it('M5 Feed Connectors (0026): widens connector_config to the 4 M5 feeds and enforces connector_feed_mapping composite FK (M5-A07)', async () => {
+    const s = await seedBaseTenants(db, 'feedconnectorsm5');
+    const credHash = `vault:sha256:${'f'.repeat(64)}`;
+
+    const connectorRes = await db.query<{ id: string }>(
+      `INSERT INTO connector_config (company_id, source_system, name, external_ref, credential_ref, created_by)
+       VALUES ($1, 'hris_workday', 'Workday HRIS', 'workday-prod', $2, $3)
+       RETURNING id`,
+      [s.companyA, credHash, s.userId],
+    );
+    const connectorId = connectorRes.rows[0]?.id;
+    expect(connectorId).toBeTruthy();
+
+    const mappingRes = await db.query<{ id: string }>(
+      `INSERT INTO connector_feed_mapping (company_id, connector_id, feed_kind, target_module, source_field, target_account_code)
+       VALUES ($1, $2, 'hris_workday', 'workforce', 'worker.headcount', '6100')
+       RETURNING id`,
+      [s.companyA, connectorId],
+    );
+    expect(mappingRes.rows[0]?.id).toBeTruthy();
+
+    // Negative: an undeclared feed_kind is rejected by the CHECK constraint.
+    await expect(
+      db.query(
+        `INSERT INTO connector_feed_mapping (company_id, connector_id, feed_kind, target_module, source_field, target_account_code)
+         VALUES ($1, $2, 'netsuite', 'workforce', 'worker.headcount', '6100')`,
+        [s.companyA, connectorId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: company B may never attach a mapping to company A's connector (cross-tenant FK).
+    await expect(
+      db.query(
+        `INSERT INTO connector_feed_mapping (company_id, connector_id, feed_kind, target_module, source_field, target_account_code)
+         VALUES ($1, $2, 'hris_workday', 'workforce', 'worker.headcount', '6100')`,
+        [s.companyB, connectorId],
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('M5 BI Serving (0029): creates bi_export_manifest plus 5 read-only star-schema views (M5-A02)', async () => {
+    const s = await seedBaseTenants(db, 'biservingm5');
+
+    const viewsRes = await db.query<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.views
+        WHERE table_schema = 'public'
+          AND table_name IN ('dim_account', 'dim_period', 'dim_entity', 'fact_gl_actuals', 'fact_plan')
+        ORDER BY table_name ASC`,
+    );
+    expect(viewsRes.rows.map((r) => r.table_name)).toEqual([
+      'dim_account',
+      'dim_entity',
+      'dim_period',
+      'fact_gl_actuals',
+      'fact_plan',
+    ]);
+
+    const manifestRes = await db.query<{ id: string }>(
+      `INSERT INTO bi_export_manifest (company_id, dataset_name, row_count, payload_sha256, total_debit, total_credit, created_by)
+       VALUES ($1, 'fact_gl_actuals', 2, $2, '100.000000', '100.000000', $3)
+       RETURNING id`,
+      [s.companyA, 'a'.repeat(64), s.userId],
+    );
+    expect(manifestRes.rows[0]?.id).toBeTruthy();
+
+    // Negative: an undeclared dataset name is rejected by the CHECK constraint.
+    await expect(
+      db.query(
+        `INSERT INTO bi_export_manifest (company_id, dataset_name, row_count, payload_sha256, created_by)
+         VALUES ($1, 'fact_not_a_dataset', 0, $2, $3)`,
+        [s.companyA, 'b'.repeat(64), s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: negative row counts are rejected.
+    await expect(
+      db.query(
+        `INSERT INTO bi_export_manifest (company_id, dataset_name, row_count, payload_sha256, created_by)
+         VALUES ($1, 'dim_account', -1, $2, $3)`,
+        [s.companyA, 'c'.repeat(64), s.userId],
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('M5 Data Residency (0030): pins company.data_region and enforces residency_policy_event region checks (M5-A04)', async () => {
+    const s = await seedBaseTenants(db, 'residencym5');
+
+    const regionRes = await db.query<{ data_region: string }>(
+      `SELECT data_region FROM company WHERE id = $1`,
+      [s.companyA],
+    );
+    expect(regionRes.rows[0]?.data_region).toBe('us');
+
+    const eventRes = await db.query<{ id: string }>(
+      `INSERT INTO residency_policy_event (id, company_id, event_kind, source_region, target_region, allowed, reason, actor_id)
+       VALUES (gen_random_uuid(), $1, 'egress_check', 'us', 'eu', false, 'Region mismatch without override', $2)
+       RETURNING id`,
+      [s.companyA, s.userId],
+    );
+    expect(eventRes.rows[0]?.id).toBeTruthy();
+
+    // Negative: unknown event kinds and unknown regions are both rejected.
+    await expect(
+      db.query(
+        `INSERT INTO residency_policy_event (id, company_id, event_kind, source_region, target_region, allowed, reason, actor_id)
+         VALUES (gen_random_uuid(), $1, 'unknown_event', 'us', 'eu', true, 'nope', $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+    await expect(
+      db.query(
+        `INSERT INTO residency_policy_event (id, company_id, event_kind, source_region, target_region, allowed, reason, actor_id)
+         VALUES (gen_random_uuid(), $1, 'egress_check', 'us', 'mars', true, 'nope', $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+    await expect(
+      db.query(`UPDATE company SET data_region = 'mars' WHERE id = $1`, [s.companyA]),
+    ).rejects.toThrow();
+  });
+
+  it('M5 Benchmarks (0031): creates public_benchmark_series with k-anonymity status checks (M5-A05)', async () => {
+    const s = await seedBaseTenants(db, 'benchmarksm5');
+
+    const publishedRes = await db.query<{ id: string }>(
+      `INSERT INTO public_benchmark_series (id, company_id, vertical, metric_key, cohort_size, p25, p50, p75, mean_value, status, vintage)
+       VALUES (gen_random_uuid(), $1, 'saas', 'gross_margin_pct', 6, '60.000000', '65.000000', '70.000000', '65.000000', 'published', '2026-12')
+       RETURNING id`,
+      [s.companyA],
+    );
+    expect(publishedRes.rows[0]?.id).toBeTruthy();
+
+    const suppressedRes = await db.query<{ status: string }>(
+      `INSERT INTO public_benchmark_series (id, company_id, vertical, metric_key, cohort_size, status, vintage)
+       VALUES (gen_random_uuid(), $1, 'saas', 'gross_margin_pct', 4, 'suppressed', '2026-12')
+       RETURNING status`,
+      [s.companyA],
+    );
+    expect(suppressedRes.rows[0]?.status).toBe('suppressed');
+
+    // Negative: an undeclared publishing status is rejected.
+    await expect(
+      db.query(
+        `INSERT INTO public_benchmark_series (id, company_id, vertical, metric_key, cohort_size, status, vintage)
+         VALUES (gen_random_uuid(), $1, 'saas', 'gross_margin_pct', 6, 'leaked', '2026-12')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('M5 Marketplace (0032): creates marketplace_listing & marketplace_install with a tenant-safe composite FK (M5-A06)', async () => {
+    const s = await seedBaseTenants(db, 'marketplacem5');
+
+    const listingRes = await db.query<{ id: string }>(
+      `INSERT INTO marketplace_listing (id, company_id, slug, name, publisher_key, version, requested_scopes, manifest_sha256, signature_hex)
+       VALUES (gen_random_uuid(), $1, 'cash-flow-forecaster', 'Cash Flow Forecaster', 'pub-key-1', '1.0.0', '["read:statements"]'::jsonb, $2, $3)
+       RETURNING id`,
+      [s.companyA, 'd'.repeat(64), 'sig-abc'],
+    );
+    const listingId = listingRes.rows[0]?.id;
+    expect(listingId).toBeTruthy();
+
+    const installRes = await db.query<{ id: string }>(
+      `INSERT INTO marketplace_install (id, company_id, listing_id, granted_scopes, installed_by)
+       VALUES (gen_random_uuid(), $1, $2, '["read:statements"]'::jsonb, $3)
+       RETURNING id`,
+      [s.companyA, listingId, s.userId],
+    );
+    expect(installRes.rows[0]?.id).toBeTruthy();
+
+    // Negative: company B may never install company A's listing (cross-tenant composite FK).
+    await expect(
+      db.query(
+        `INSERT INTO marketplace_install (id, company_id, listing_id, granted_scopes, installed_by)
+         VALUES (gen_random_uuid(), $1, $2, '[]'::jsonb, $3)`,
+        [s.companyB, listingId, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: duplicate (company_id, slug, version) listing is rejected.
+    await expect(
+      db.query(
+        `INSERT INTO marketplace_listing (id, company_id, slug, name, publisher_key, version, requested_scopes, manifest_sha256, signature_hex)
+         VALUES (gen_random_uuid(), $1, 'cash-flow-forecaster', 'Duplicate', 'pub-key-1', '1.0.0', '[]'::jsonb, $2, $3)`,
+        [s.companyA, 'e'.repeat(64), 'sig-def'],
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('M6 M&A & Fundraising (0033): creates ma_transaction & equity_round_instrument with money/status constraints (WI-0089B)', async () => {
+    const s = await seedBaseTenants(db, 'm6ma');
+
+    const txRes = await db.query<{ id: string; accretion_status: string }>(
+      `INSERT INTO ma_transaction (
+         company_id, deal_name, purchase_price, cash_consideration, stock_consideration,
+         goodwill, pro_forma_eps, accretion_status, payload_json, created_by
+       )
+       VALUES ($1, 'Project Titan', '1000000.000000', '600000.000000', '400000.000000',
+               '450000.000000', '3.300000', 'accretive', '{}'::jsonb, $2)
+       RETURNING id, accretion_status`,
+      [s.companyA, s.userId],
+    );
+    expect(txRes.rows[0]?.accretion_status).toBe('accretive');
+
+    const roundRes = await db.query<{ id: string; founder_ownership_pct: string }>(
+      `INSERT INTO equity_round_instrument (
+         company_id, round_name, pre_money_valuation, new_money_invested,
+         post_round_total_shares, founder_ownership_pct, payload_json, created_by
+       )
+       VALUES ($1, 'Series B', '10000000.000000', '5000000.000000', '2000000.000000', '50.000000', '{}'::jsonb, $2)
+       RETURNING id, founder_ownership_pct::text AS founder_ownership_pct`,
+      [s.companyA, s.userId],
+    );
+    expect(roundRes.rows[0]?.founder_ownership_pct).toBe('50.000000');
+
+    // Negative: an undeclared accretion status is rejected.
+    await expect(
+      db.query(
+        `INSERT INTO ma_transaction (
+           company_id, deal_name, purchase_price, cash_consideration, stock_consideration,
+           goodwill, pro_forma_eps, accretion_status, payload_json, created_by
+         )
+         VALUES ($1, 'Bad', '1.000000', '1.000000', '0.000000', '0.000000', '0.000000', 'explosive', '{}'::jsonb, $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: ownership percentages outside 0..100 are rejected.
+    await expect(
+      db.query(
+        `INSERT INTO equity_round_instrument (
+           company_id, round_name, pre_money_valuation, new_money_invested,
+           post_round_total_shares, founder_ownership_pct, payload_json, created_by
+         )
+         VALUES ($1, 'Bad Round', '1.000000', '1.000000', '1.000000', '101.000000', '{}'::jsonb, $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('M6 Plugin Runtime (0034): creates plugin_execution_run with fuel/status constraints and a cross-tenant listing FK (WI-0090B)', async () => {
+    const s = await seedBaseTenants(db, 'm6plugin');
+
+    const listRes = await db.query<{ id: string }>(
+      `INSERT INTO marketplace_listing (
+         id, company_id, slug, name, publisher_key, version, requested_scopes,
+         manifest_sha256, signature_hex, status
+       )
+       VALUES (gen_random_uuid(), $1, 'plugin-suite', 'Plugin Suite', 'onefpa', '1.0.0',
+               '["read:plan"]'::jsonb, 'digest', 'sig', 'active')
+       RETURNING id`,
+      [s.companyA],
+    );
+    const listingId = listRes.rows[0]!.id;
+
+    const runRes = await db.query<{ id: string; status: string; fuel_used: number }>(
+      `INSERT INTO plugin_execution_run (
+         company_id, listing_id, fuel_limit, fuel_used, status, output_json, error_code, executed_by
+       )
+       VALUES ($1, $2, 500, 12, 'ok', '{"status":"ok","value":"175000.00","fuelUsed":12}'::jsonb, NULL, $3)
+       RETURNING id, status, fuel_used`,
+      [s.companyA, listingId, s.userId],
+    );
+    expect(runRes.rows[0]?.status).toBe('ok');
+    expect(Number(runRes.rows[0]?.fuel_used)).toBe(12);
+
+    // Negative: fuel limits above the hard VM ceiling (500) are rejected by the database.
+    await expect(
+      db.query(
+        `INSERT INTO plugin_execution_run (
+           company_id, listing_id, fuel_limit, fuel_used, status, output_json, executed_by
+         )
+         VALUES ($1, $2, 501, 0, 'ok', '{}'::jsonb, $3)`,
+        [s.companyA, listingId, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: an undeclared run status is rejected.
+    await expect(
+      db.query(
+        `INSERT INTO plugin_execution_run (
+           company_id, listing_id, fuel_limit, fuel_used, status, output_json, executed_by
+         )
+         VALUES ($1, $2, 100, 0, 'maybe', '{}'::jsonb, $3)`,
+        [s.companyA, listingId, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: a listing owned by another tenant cannot be referenced (composite FK).
+    await expect(
+      db.query(
+        `INSERT INTO plugin_execution_run (
+           company_id, listing_id, fuel_limit, fuel_used, status, output_json, executed_by
+         )
+         VALUES ($1, $2, 100, 0, 'ok', '{}'::jsonb, $3)`,
+        [s.companyB, listingId, s.userId],
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('M6 AI Copilot (0035): creates ai_copilot_session with bounded steps, status and apply columns (WI-0091B)', async () => {
+    const s = await seedBaseTenants(db, 'm6copilot');
+
+    const created = await db.query<{ id: string; status: string; step_count: number }>(
+      `INSERT INTO ai_copilot_session (
+         company_id, prompt_summary, step_count, steps_json, proposal_diff_json, created_by
+       )
+       VALUES ($1, 'pl.revenue.product P01 stress -10.00%', 3, '[]'::jsonb, '{}'::jsonb, $2)
+       RETURNING id, status, step_count`,
+      [s.companyA, s.userId],
+    );
+    expect(created.rows[0]?.status).toBe('proposed');
+    expect(Number(created.rows[0]?.step_count)).toBe(3);
+
+    // The egress audit can now record a copilot proposal as its own feature.
+    await expect(
+      db.query(
+        `INSERT INTO ai_egress_audit (
+           company_id, actor_id, feature, endpoint, model_used, mode,
+           prompt_bytes, redaction_count, prompt_hash
+         )
+         VALUES ($1, $2, 'copilot_proposal', '/x', 'deterministic-copilot-engine',
+                 'deterministic_fallback', 10, 0, 'hash')`,
+        [s.companyA, s.userId],
+      ),
+    ).resolves.toBeTruthy();
+
+    // Negative: a sixth step is refused by the database as well as the engine.
+    await expect(
+      db.query(
+        `INSERT INTO ai_copilot_session (
+           company_id, prompt_summary, step_count, steps_json, proposal_diff_json, created_by
+         )
+         VALUES ($1, 'too long', 6, '[]'::jsonb, '{}'::jsonb, $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: an undeclared status is refused.
+    await expect(
+      db.query(
+        `INSERT INTO ai_copilot_session (
+           company_id, prompt_summary, step_count, steps_json, proposal_diff_json, status, created_by
+         )
+         VALUES ($1, 'bad status', 3, '[]'::jsonb, '{}'::jsonb, 'auto_applied', $2)`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: an unknown feature is still refused by the widened egress CHECK.
+    await expect(
+      db.query(
+        `INSERT INTO ai_egress_audit (
+           company_id, actor_id, feature, endpoint, model_used, mode,
+           prompt_bytes, redaction_count, prompt_hash
+         )
+         VALUES ($1, $2, 'unbounded_agent', '/x', 'm', 'llm', 1, 0, 'hash')`,
+        [s.companyA, s.userId],
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('M6 Ecosystem Payouts (0036): enforces publisher uniqueness, KYC/status unions, payout status and cross-tenant FK (WI-0092A)', async () => {
+    const s = await seedBaseTenants(db, 'm6payout');
+
+    const publisherRes = await db.query<{ id: string; status: string }>(
+      `INSERT INTO publisher_account (company_id, publisher_key, display_name, kyc_status)
+       VALUES ($1, 'onefpa-labs', 'OneFPA Labs', 'verified')
+       RETURNING id, status`,
+      [s.companyA],
+    );
+    const publisherId = publisherRes.rows[0]!.id;
+    expect(publisherRes.rows[0]?.status).toBe('active');
+
+    // Negative: the same publisher key cannot be registered twice in one tenant.
+    await expect(
+      db.query(
+        `INSERT INTO publisher_account (company_id, publisher_key, display_name)
+         VALUES ($1, 'onefpa-labs', 'Duplicate')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: an undeclared KYC status is refused.
+    await expect(
+      db.query(
+        `INSERT INTO publisher_account (company_id, publisher_key, display_name, kyc_status)
+         VALUES ($1, 'bad-kyc', 'Bad KYC', 'assumed')`,
+        [s.companyA],
+      ),
+    ).rejects.toThrow();
+
+    const payoutRes = await db.query<{ id: string; payout_status: string; publisher_amount: string }>(
+      `INSERT INTO marketplace_usage_payout (
+         company_id, publisher_id, period_code, gross_amount, publisher_amount, platform_amount, payout_status
+       )
+       VALUES ($1, $2, 'P01', '1000.000000', '800.000000', '200.000000', 'eligible')
+       RETURNING id, payout_status, publisher_amount::text AS publisher_amount`,
+      [s.companyA, publisherId],
+    );
+    expect(payoutRes.rows[0]?.payout_status).toBe('eligible');
+    expect(payoutRes.rows[0]?.publisher_amount).toBe('800.000000');
+
+    // Negative: an undeclared payout status is refused.
+    await expect(
+      db.query(
+        `INSERT INTO marketplace_usage_payout (
+           company_id, publisher_id, period_code, gross_amount, publisher_amount, platform_amount, payout_status
+         )
+         VALUES ($1, $2, 'P01', '1.000000', '1.000000', '0.000000', 'maybe')`,
+        [s.companyA, publisherId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: a publisher from another tenant cannot be referenced by the composite FK.
+    await expect(
+      db.query(
+        `INSERT INTO marketplace_usage_payout (
+           company_id, publisher_id, period_code, gross_amount, publisher_amount, platform_amount, payout_status
+         )
+         VALUES ($1, $2, 'P01', '1.000000', '1.000000', '0.000000', 'eligible')`,
+        [s.companyB, publisherId],
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('M6 Licensed Partner Benchmarks (0037): enforces feed attribution, point FK, k-anonymity floor (WI-0093A)', async () => {
+    const s = await seedBaseTenants(db, 'm6partner');
+
+    const feedRes = await db.query<{ id: string; status: string }>(
+      `INSERT INTO licensed_benchmark_feed (
+         company_id, partner_name, license_id, vintage, vertical, payload_sha256, created_by
+       )
+       VALUES ($1, 'Meritech Synthetic Index', 'LIC-SYN-2026-01', '2026-Q1', 'saas', $2, $3)
+       RETURNING id, status`,
+      [s.companyA, 'a'.repeat(64), s.userId],
+    );
+    const feedId = feedRes.rows[0]!.id;
+    expect(feedRes.rows[0]?.status).toBe('active');
+
+    const pointRes = await db.query<{ p50: string }>(
+      `INSERT INTO licensed_benchmark_point (
+         company_id, feed_id, metric_key, p25, p50, p75, cohort_size
+       )
+       VALUES ($1, $2, 'gross_margin_pct', '71.500000', '76.000000', '81.250000', 48)
+       RETURNING p50::text AS p50`,
+      [s.companyA, feedId],
+    );
+    expect(pointRes.rows[0]?.p50).toBe('76.000000');
+
+    // Negative: a cohort below the k-anonymity floor is refused by the database.
+    await expect(
+      db.query(
+        `INSERT INTO licensed_benchmark_point (
+           company_id, feed_id, metric_key, p25, p50, p75, cohort_size
+         )
+         VALUES ($1, $2, 'nrr_pct', '1.000000', '2.000000', '3.000000', 4)`,
+        [s.companyA, feedId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: an undeclared feed status is refused.
+    await expect(
+      db.query(
+        `INSERT INTO licensed_benchmark_feed (
+           company_id, partner_name, license_id, vintage, vertical, payload_sha256, status, created_by
+         )
+         VALUES ($1, 'P', 'L', 'V', 'saas', $2, 'trusted', $3)`,
+        [s.companyA, 'b'.repeat(64), s.userId],
+      ),
+    ).rejects.toThrow();
+
+    // Negative: a point cannot reference a feed owned by another tenant (composite FK).
+    await expect(
+      db.query(
+        `INSERT INTO licensed_benchmark_point (
+           company_id, feed_id, metric_key, p25, p50, p75, cohort_size
+         )
+         VALUES ($1, $2, 'gross_margin_pct', '1.000000', '2.000000', '3.000000', 10)`,
+        [s.companyB, feedId],
+      ),
+    ).rejects.toThrow();
+  });
+
   it('WI-0056B Lineage (0016): enforces node_kind, edge_kind, no self-loop, unique node_key, and cross-tenant composite FKs', async () => {
     const s = await seedBaseTenants(db, 'lineagetest');
 

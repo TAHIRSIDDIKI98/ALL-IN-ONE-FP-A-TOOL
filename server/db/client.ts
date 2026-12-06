@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { AppError } from '../../shared/errors.js';
 import type { SqlExecutor } from '../db/migrate.js';
 
@@ -106,6 +107,24 @@ export async function openSandboxDatabase(dataDir?: string): Promise<DatabaseHan
   return withTransactions('pglite', executor, async () => {
     await pg.close();
   });
+}
+
+/**
+ * Persistent local filesystem PGLite for the packaged desktop build (`WI-0095A`, `DESK1`, `RES1`).
+ *
+ * The web sandbox uses an in-memory PGLite; a desktop install must survive a restart, so the store is
+ * a real directory on the operator's disk. `close()` flushes the store before the handle resolves, so
+ * a graceful shutdown never loses a committed transaction.
+ */
+export async function openPersistentPgliteDatabase(dataDir: string): Promise<DatabaseHandle> {
+  const dir = dataDir.trim();
+  if (dir.length === 0) {
+    throw new AppError('INTERNAL_ERROR', {
+      userMessage: 'A desktop data directory is required to open the local store.',
+    });
+  }
+  mkdirSync(dir, { recursive: true });
+  return openSandboxDatabase(dir);
 }
 
 /**

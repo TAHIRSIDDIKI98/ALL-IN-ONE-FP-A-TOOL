@@ -430,6 +430,27 @@ export const UpsertFeedMappingRequestSchema = z.object({
 });
 export type UpsertFeedMappingRequest = z.infer<typeof UpsertFeedMappingRequestSchema>;
 
+/** `erp_company_code_map` (#68, `0027_m5_erp_enterprise.sql`) — `WI-0080B` ERP company-code bridge. */
+export const ErpCompanyCodeProviderSchema = z.enum(['sap_s4hana', 'oracle_fusion']);
+export type ErpCompanyCodeProvider = z.infer<typeof ErpCompanyCodeProviderSchema>;
+
+export const ErpCompanyCodeMapSchema = z.object({
+  id: z.string().uuid(),
+  companyId: z.string().uuid(),
+  provider: ErpCompanyCodeProviderSchema,
+  externalCompanyCode: z.string().trim().min(1).max(64),
+  entityId: z.string().uuid(),
+  createdAt: z.string(),
+});
+export type ErpCompanyCodeMap = z.infer<typeof ErpCompanyCodeMapSchema>;
+
+export const UpsertErpCompanyCodeMapRequestSchema = z.object({
+  provider: ErpCompanyCodeProviderSchema,
+  externalCompanyCode: z.string().trim().min(1).max(64),
+  entityId: z.string().uuid(),
+});
+export type UpsertErpCompanyCodeMapRequest = z.infer<typeof UpsertErpCompanyCodeMapRequestSchema>;
+
 export const SyncConnectorRequestSchema = z.object({
   mode: SyncModeSchema.default('incremental'),
   cursor: z.string().trim().min(1).max(180).optional(),

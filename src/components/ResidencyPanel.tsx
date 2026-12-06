@@ -59,9 +59,41 @@ export function ResidencyPanel({ client, companyId, isOwner }: ResidencyPanelPro
 
   if (loading) {
     return (
-      <div className="p-6 bg-white border border-slate-200 rounded-lg shadow-sm text-slate-600">
-        Loading data residency policy & audit log...
-      </div>
+      <section
+        aria-labelledby="residency-panel-heading"
+        className="p-6 bg-white border border-slate-200 rounded-lg shadow-sm text-slate-600"
+      >
+        <h2 id="residency-panel-heading" className="text-lg font-semibold text-slate-900">
+          Data Residency &amp; Sovereignty
+        </h2>
+        <p role="status" aria-live="polite" className="mt-2 text-sm text-slate-500">
+          Loading data residency policy &amp; audit log...
+        </p>
+      </section>
+    );
+  }
+
+  // Explicit failure state (`M5-A07`): never render a half-populated regional verdict.
+  if (error !== null && events.length === 0) {
+    return (
+      <section
+        aria-labelledby="residency-panel-heading"
+        className="p-6 bg-white border border-slate-200 rounded-lg shadow-sm space-y-3"
+      >
+        <h2 id="residency-panel-heading" className="text-lg font-semibold text-slate-900">
+          Data Residency &amp; Sovereignty
+        </h2>
+        <div role="alert" className="p-4 bg-red-50 border border-red-200 text-red-700 text-sm rounded">
+          {error}
+        </div>
+        <button
+          type="button"
+          onClick={() => void loadResidency()}
+          className="px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded hover:bg-slate-800"
+        >
+          Retry residency overview
+        </button>
+      </section>
     );
   }
 

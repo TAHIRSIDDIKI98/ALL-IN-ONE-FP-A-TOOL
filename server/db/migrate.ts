@@ -43,6 +43,11 @@ const MIGRATION_SENTINEL_CHECKS: Readonly<Record<string, string>> = {
     '0030_m5_residency.sql': "SELECT to_regclass('public.residency_policy_event') AS reg",
     '0031_m5_benchmarks.sql': "SELECT to_regclass('public.public_benchmark_series') AS reg",
     '0032_m5_marketplace_foundation.sql': "SELECT to_regclass('public.marketplace_listing') AS reg",
+    '0033_m6_ma_fundraising.sql': "SELECT to_regclass('public.ma_transaction') AS reg",
+    '0034_m6_plugin_runs.sql': "SELECT to_regclass('public.plugin_execution_run') AS reg",
+    '0035_m6_copilot.sql': "SELECT to_regclass('public.ai_copilot_session') AS reg",
+    '0036_m6_ecosystem_payouts.sql': "SELECT to_regclass('public.publisher_account') AS reg",
+    '0037_m6_partner_benchmarks.sql': "SELECT to_regclass('public.licensed_benchmark_feed') AS reg",
   };
 
 export function listMigrationFiles(migrationsDir: string): string[] {

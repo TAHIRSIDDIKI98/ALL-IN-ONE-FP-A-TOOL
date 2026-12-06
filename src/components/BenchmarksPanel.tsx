@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { ApiClient } from '../api/client.js';
 
-import type { BenchmarkSeriesRecord } from '../../shared/benchmarks.js';
+import type { BenchmarkSeriesRecord, PartnerBenchmarkFeedRecord } from '../../shared/benchmarks.js';
 
 interface BenchmarksPanelProps {
   readonly client: ApiClient;
@@ -18,13 +18,19 @@ export function BenchmarksPanel({ client, companyId, isOwner }: BenchmarksPanelP
   const [samplesInput, setSamplesInput] = useState('78.00, 68.00, 82.00, 72.00, 75.00');
   const [publishing, setPublishing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [partnerFeeds, setPartnerFeeds] = useState<readonly PartnerBenchmarkFeedRecord[]>([]);
 
   const loadBenchmarks = async () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await client.listBenchmarks(companyId);
+      const [res, partnerRes] = await Promise.all([
+        client.listBenchmarks(companyId),
+        // A licensed partner surface is additive; if it is absent the public surface still renders.
+        client.listPartnerBenchmarkFeeds(companyId).catch(() => [] as readonly PartnerBenchmarkFeedRecord[]),
+      ]);
       setSeries(res.series);
+      setPartnerFeeds(partnerRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load benchmarks.');
     } finally {
@@ -65,9 +71,41 @@ export function BenchmarksPanel({ client, companyId, isOwner }: BenchmarksPanelP
 
   if (loading) {
     return (
-      <div className="p-6 bg-white border border-slate-200 rounded-lg shadow-sm text-slate-600">
-        Loading public benchmark series & k-anonymity engine...
-      </div>
+      <section
+        aria-labelledby="benchmarks-panel-heading"
+        className="p-6 bg-white border border-slate-200 rounded-lg shadow-sm text-slate-600"
+      >
+        <h2 id="benchmarks-panel-heading" className="text-lg font-semibold text-slate-900">
+          Public Benchmarks v1 (k &ge; 5 Anonymity)
+        </h2>
+        <p role="status" aria-live="polite" className="mt-2 text-sm text-slate-500">
+          Loading public benchmark series &amp; k-anonymity engine...
+        </p>
+      </section>
+    );
+  }
+
+  // Explicit failure state (`M5-A07`): a failed read never degrades into an empty cohort table.
+  if (error !== null && series.length === 0) {
+    return (
+      <section
+        aria-labelledby="benchmarks-panel-heading"
+        className="p-6 bg-white border border-slate-200 rounded-lg shadow-sm space-y-3"
+      >
+        <h2 id="benchmarks-panel-heading" className="text-lg font-semibold text-slate-900">
+          Public Benchmarks v1 (k &ge; 5 Anonymity)
+        </h2>
+        <div role="alert" className="p-4 bg-red-50 border border-red-200 text-red-700 text-sm rounded">
+          {error}
+        </div>
+        <button
+          type="button"
+          onClick={() => void loadBenchmarks()}
+          className="px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded hover:bg-slate-800"
+        >
+          Retry benchmark series
+        </button>
+      </section>
     );
   }
 
@@ -191,6 +229,63 @@ export function BenchmarksPanel({ client, companyId, isOwner }: BenchmarksPanelP
               </tbody>
             </table>
           </div>
+        )}
+      </div>
+
+      {/* Licensed Partner Benchmarks (WI-0093B, VERT3): mandatory attribution beside the v1 cohorts. */}
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-5 space-y-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Licensed Partner Benchmarks (VERT3)</h2>
+          <p className="text-sm text-slate-500">
+            Partner-licensed percentile bands, shown beside the k-anonymous public cohorts and never
+            mixed into them. Every row names its partner, license and vintage.
+          </p>
+        </div>
+
+        {partnerFeeds.length === 0 ? (
+          <p className="text-sm text-slate-600">
+            No licensed partner feed has been ingested for this workspace yet. Public cohorts above are
+            unaffected; nothing is fabricated here.
+          </p>
+        ) : (
+          partnerFeeds.map((feed) => (
+            <div key={feed.id} className="space-y-2 border-t border-slate-100 pt-3">
+              <p className="text-xs text-slate-600">
+                Partner <span className="font-medium text-slate-900">{feed.partnerName}</span> · License{' '}
+                <span className="font-mono">{feed.licenseId}</span> · Vintage{' '}
+                <span className="font-mono">{feed.vintage}</span> · Vertical{' '}
+                <span className="font-mono">{feed.vertical}</span> ·{' '}
+                {feed.status === 'active' ? 'Active license' : 'Quarantined'}
+              </p>
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-sm tabular-nums">
+                  <caption className="text-left text-xs text-slate-500">
+                    Licensed percentile bands for {feed.partnerName} ({feed.vintage}).
+                  </caption>
+                  <thead>
+                    <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
+                      <th scope="col" className="px-3 py-2">Metric</th>
+                      <th scope="col" className="px-3 py-2">P25</th>
+                      <th scope="col" className="px-3 py-2">P50 (Median)</th>
+                      <th scope="col" className="px-3 py-2">P75</th>
+                      <th scope="col" className="px-3 py-2">Cohort</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {feed.points.map((point) => (
+                      <tr key={`${feed.id}-${point.metricKey}`}>
+                        <td className="px-3 py-2 font-mono text-slate-700">{point.metricKey}</td>
+                        <td className="px-3 py-2 font-mono">{point.p25}</td>
+                        <td className="px-3 py-2 font-mono font-semibold">{point.p50}</td>
+                        <td className="px-3 py-2 font-mono">{point.p75}</td>
+                        <td className="px-3 py-2 font-mono tabular-nums">{point.cohortSize}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ))
         )}
       </div>
     </div>

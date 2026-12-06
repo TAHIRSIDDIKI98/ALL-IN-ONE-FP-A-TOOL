@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { sha256Hex } from '../audit/sha256.js';
 import { money, sum, div } from '../money/index.js';
 
 export interface ComputeCohortParams {
@@ -76,4 +77,62 @@ export function computeBenchmarkCohort(params: ComputeCohortParams): BenchmarkCo
     p75,
     mean,
   };
+}
+
+/**
+ * Licensed partner benchmark feeds (`WI-0093A`, `VERT3`).
+ *
+ * A partner feed is only trustworthy if it is (a) attributed and (b) byte-identical to what the
+ * partner licensed. The digest is computed over canonically sorted point lines, so re-ordered input
+ * cannot smuggle a different cohort past the checksum.
+ */
+
+export interface PartnerBenchmarkPoint {
+  readonly metricKey: string;
+  readonly p25: string;
+  readonly p50: string;
+  readonly p75: string;
+  readonly cohortSize: number;
+}
+
+export type PartnerBenchmarkErrorCode =
+  | 'BENCHMARK_ATTRIBUTION_REQUIRED'
+  | 'BENCHMARK_CHECKSUM_MISMATCH';
+
+export interface PartnerBenchmarkValidationInput {
+  readonly partnerName: string;
+  readonly licenseId: string;
+  readonly vintage: string;
+  readonly points: readonly PartnerBenchmarkPoint[];
+  readonly expectedSha256: string;
+}
+
+export type PartnerBenchmarkValidationResult =
+  | { readonly ok: true; readonly computedSha256: string }
+  | { readonly ok: false; readonly errorCode: PartnerBenchmarkErrorCode };
+
+/**
+ * Canonical digest of a partner feed: sorted `metricKey|p25|p50|p75|cohortSize` lines, SHA-256 hex.
+ *
+ * Sorting is on the serialized line, so the digest is independent of the caller's point order while
+ * still binding every percentile and cohort size.
+ */
+export function computePartnerFeedDigest(points: readonly PartnerBenchmarkPoint[]): string {
+  const lines = points
+    .map((point) => `${point.metricKey.trim()}|${point.p25}|${point.p50}|${point.p75}|${String(point.cohortSize)}`)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return sha256Hex(lines.join('\n'));
+}
+
+export function validatePartnerBenchmarkFeed(
+  input: PartnerBenchmarkValidationInput,
+): PartnerBenchmarkValidationResult {
+  if (!input.partnerName.trim() || !input.licenseId.trim() || !input.vintage.trim()) {
+    return { ok: false, errorCode: 'BENCHMARK_ATTRIBUTION_REQUIRED' };
+  }
+  const computedSha256 = computePartnerFeedDigest(input.points);
+  if (input.expectedSha256.trim().toLowerCase() !== computedSha256) {
+    return { ok: false, errorCode: 'BENCHMARK_CHECKSUM_MISMATCH' };
+  }
+  return { ok: true, computedSha256 };
 }
