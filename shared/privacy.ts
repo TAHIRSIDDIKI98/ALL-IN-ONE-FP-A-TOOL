@@ -42,6 +42,7 @@ export const TABLE_DEFAULT_CLASSIFICATION: Record<string, DataClassification> = 
   data_retention_policy: 'system',
   department: 'system',
   erp_company_code_map: 'system',
+  warehouse_sync_schema: 'system',
   dimension_access_policy: 'system',
   dimension_allocation_rule: 'system',
   dsr_request: 'pii',

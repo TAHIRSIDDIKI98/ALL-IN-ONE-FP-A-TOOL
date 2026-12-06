@@ -29,7 +29,11 @@ export type ConnectorSourceSystem =
   | 'billing_stripe'
   | 'bank_plaid'
   | 'sap_s4hana'
-  | 'oracle_fusion';
+  | 'oracle_fusion'
+  | 'snowflake'
+  | 'bigquery'
+  | 'redshift'
+  | 'databricks';
 
 export interface NormalizedEntryLine {
   readonly account_code: string;
@@ -204,7 +208,8 @@ export type ConnectorSyncInput =
   | BillingStripeSyncInput
   | BankPlaidSyncInput
   | SapS4HanaSyncInput
-  | OracleFusionSyncInput;
+  | OracleFusionSyncInput
+  | WarehouseSyncInput;
 
 export interface NormalizedConnectorBatch {
   readonly sourceSystem: ConnectorSourceSystem;
@@ -398,6 +403,120 @@ function normalizeGoogleSheets(
 
   return { currency, entries, lineCount };
 }
+
+export interface WarehouseRowInput {
+  readonly entry_ref?: string;
+  readonly entry_date?: string;
+  readonly account_code?: string;
+  readonly debit?: string;
+  readonly credit?: string;
+  readonly currency?: string;
+  readonly description?: string;
+}
+
+export interface WarehouseSyncInput {
+  readonly sourceSystem: 'snowflake' | 'bigquery' | 'redshift' | 'databricks';
+  readonly currency?: string;
+  readonly expectedRowCount?: number;
+  readonly rows: readonly WarehouseRowInput[];
+}
+
+function normalizeWarehouseTableBatch(
+  payload: WarehouseSyncInput,
+  defaultCurrency: string,
+): {
+  readonly currency: string;
+  readonly entries: readonly NormalizedJournalEntry[];
+  readonly lineCount: number;
+} {
+  if (payload.rows.length === 0) {
+    throw new Error(`WAREHOUSE_SCHEMA_DRIFT:EMPTY_PAYLOAD:${payload.sourceSystem}`);
+  }
+  const currency = (payload.currency ?? defaultCurrency).trim().toUpperCase();
+  const scale = resolveCurrencyScale(currency);
+
+  const entries: NormalizedJournalEntry[] = [];
+  let lineCount = 0;
+
+  for (let i = 0; i < payload.rows.length; i += 1) {
+    const row = payload.rows[i]!;
+    const rowLabel = `${payload.sourceSystem}.row[${i + 1}]`;
+
+    if (
+      row.entry_ref === undefined ||
+      row.entry_date === undefined ||
+      row.account_code === undefined ||
+      row.debit === undefined ||
+      row.credit === undefined ||
+      row.currency === undefined
+    ) {
+      throw new Error(`WAREHOUSE_SCHEMA_DRIFT:MISSING_CANONICAL_COLUMN:${rowLabel}`);
+    }
+
+    const checkDecimalPlaces = (val: string, colName: string) => {
+      const parts = val.split('.');
+      if (parts[1] && parts[1].length > 6) {
+        throw new Error(`WAREHOUSE_SCHEMA_DRIFT:EXCESSIVE_DECIMAL_PLACES:${colName}:${val}`);
+      }
+    };
+    checkDecimalPlaces(row.debit, 'debit');
+    checkDecimalPlaces(row.credit, 'credit');
+
+    const entryRef = cleanText(row.entry_ref);
+    if (entryRef.length === 0) {
+      throw new Error(`WAREHOUSE_SCHEMA_DRIFT:MISSING_REF:${rowLabel}`);
+    }
+    const entryDate = requireValidDate(row.entry_date, rowLabel);
+    const period = entryDate.slice(0, 7);
+    const accountCode = normalizeCode(row.account_code);
+    if (accountCode.length === 0) {
+      throw new Error(`WAREHOUSE_SCHEMA_DRIFT:MISSING_ACCOUNT:${rowLabel}`);
+    }
+
+    const { debit, credit } = resolveSymmetricDebitCredit({
+      debitRaw: row.debit,
+      creditRaw: row.credit,
+      lineLabel: rowLabel,
+    });
+    const hasDebit = !debit.isZero();
+    const hasCredit = !credit.isZero();
+    if (hasDebit && hasCredit && compare(debit, credit) !== 0) {
+      throw new Error(`WAREHOUSE_SCHEMA_DRIFT:RECONCILIATION_IMBALANCE:debit=${row.debit}:credit=${row.credit}`);
+    }
+    const zeroStr = serialize(money('0'), scale);
+    const lines: NormalizedEntryLine[] = [
+      {
+        account_code: accountCode,
+        description: cleanText(row.description ?? `Warehouse Entry ${entryRef}`),
+        debit: serialize(debit, scale),
+        credit: zeroStr,
+        dims: {},
+      },
+      {
+        account_code: '2000',
+        description: cleanText(row.description ?? `Warehouse Clearing ${entryRef}`),
+        debit: zeroStr,
+        credit: serialize(credit, scale),
+        dims: {},
+      },
+    ];
+    lineCount += 2;
+
+    entries.push(
+      buildEntryWithHash({
+        sourceSystem: payload.sourceSystem,
+        entryRef,
+        entryDate,
+        period,
+        currency,
+        lines,
+      }),
+    );
+  }
+
+  return { currency, entries, lineCount };
+}
+
 
 function normalizeQuickBooks(
   payload: QuickBooksSyncInput,
@@ -795,7 +914,9 @@ export function normalizeConnectorPayload(params: {
                         ? normalizeBankPlaid(params.payload, defaultCurrency)
                         : params.payload.sourceSystem === 'sap_s4hana'
                           ? normalizeSapS4Hana(params.payload, defaultCurrency)
-                          : normalizeOracleFusion(params.payload, defaultCurrency);
+                          : params.payload.sourceSystem === 'oracle_fusion'
+                            ? normalizeOracleFusion(params.payload, defaultCurrency)
+                            : normalizeWarehouseTableBatch(params.payload as WarehouseSyncInput, defaultCurrency);
 
     const scale = resolveCurrencyScale(normalized.currency);
     const allDebitVals: Decimal[] = [];

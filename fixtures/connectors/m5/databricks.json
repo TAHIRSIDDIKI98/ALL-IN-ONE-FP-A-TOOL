@@ -1,0 +1,15 @@
+{
+  "sourceSystem": "databricks",
+  "currency": "USD",
+  "expectedRowCount": 2,
+  "rows": [
+    {
+      "entry_ref": "DBX-101",
+      "entry_date": "2026-02-13",
+      "account_code": "4000",
+      "debit": "31200.50",
+      "credit": "31200.50",
+      "currency": "USD"
+    }
+  ]
+}

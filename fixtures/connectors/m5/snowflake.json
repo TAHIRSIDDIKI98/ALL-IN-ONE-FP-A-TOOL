@@ -1,0 +1,15 @@
+{
+  "sourceSystem": "snowflake",
+  "currency": "USD",
+  "expectedRowCount": 2,
+  "rows": [
+    {
+      "entry_ref": "SNOW-101",
+      "entry_date": "2026-02-10",
+      "account_code": "1100",
+      "debit": "15000.00",
+      "credit": "15000.00",
+      "currency": "USD"
+    }
+  ]
+}

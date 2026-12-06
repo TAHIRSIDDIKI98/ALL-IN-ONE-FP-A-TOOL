@@ -1406,6 +1406,28 @@ describe('WI-0007 M1 18-Table Schema Migrations on PGLite (D1–D7, D9)', () => 
     ).rejects.toThrow();
   });
 
+  it('M5 Warehouses (0028): permits snowflake, bigquery, redshift, databricks in connector_config and supports warehouse_sync_schema table with composite FK', async () => {
+    const s = await seedBaseTenants(db, 'warehousesm5');
+    const credHash = `vault:sha256:${'b'.repeat(64)}`;
+
+    const snowRes = await db.query<{ id: string }>(
+      `INSERT INTO connector_config (company_id, source_system, name, external_ref, credential_ref, created_by)
+       VALUES ($1, 'snowflake', 'Snowflake DW', 'snow-warehouse', $2, $3)
+       RETURNING id`,
+      [s.companyA, credHash, s.userId],
+    );
+    const connId = snowRes.rows[0]?.id;
+    expect(connId).toBeTruthy();
+
+    const syncSchemaRes = await db.query<{ id: string }>(
+      `INSERT INTO warehouse_sync_schema (company_id, connector_id, source_dataset, column_map_json)
+       VALUES ($1, $2, 'financial_mart', '{"account":"acct_code"}'::jsonb)
+       RETURNING id`,
+      [s.companyA, connId],
+    );
+    expect(syncSchemaRes.rows[0]?.id).toBeTruthy();
+  });
+
   it('WI-0056B Lineage (0016): enforces node_kind, edge_kind, no self-loop, unique node_key, and cross-tenant composite FKs', async () => {
     const s = await seedBaseTenants(db, 'lineagetest');
 

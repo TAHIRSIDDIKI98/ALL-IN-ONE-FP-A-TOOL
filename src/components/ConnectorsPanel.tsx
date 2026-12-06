@@ -61,6 +61,14 @@ function sourceSystemLabel(sourceSystem: ConnectorSourceSystem): string {
       return 'SAP S/4HANA';
     case 'oracle_fusion':
       return 'Oracle Fusion Cloud ERP';
+    case 'snowflake':
+      return 'Snowflake DW';
+    case 'bigquery':
+      return 'Google BigQuery';
+    case 'redshift':
+      return 'Amazon Redshift';
+    case 'databricks':
+      return 'Databricks Lakehouse';
   }
 }
 
@@ -94,6 +102,9 @@ function placeholderPayloadHint(sourceSystem: ConnectorSourceSystem): string {
   }
   if (sourceSystem === 'oracle_fusion') {
     return '{"sourceSystem":"oracle_fusion","expectedRowCount":2,"entries":[...]}';
+  }
+  if (sourceSystem === 'snowflake' || sourceSystem === 'bigquery' || sourceSystem === 'redshift' || sourceSystem === 'databricks') {
+    return '{"sourceSystem":"snowflake","expectedRowCount":2,"rows":[{"entry_ref":"SNOW-1","entry_date":"2026-02-10","account_code":"1100","debit":"100.00","credit":"100.00","currency":"USD"}]}';
   }
   return '{"sourceSystem":"xero","expectedRowCount":2,"manualJournals":[...]}';
 }
@@ -348,6 +359,10 @@ export function ConnectorsPanel(props: {
                   <option value="bank_plaid">Plaid Bank Feeds</option>
                   <option value="sap_s4hana">SAP S/4HANA</option>
                   <option value="oracle_fusion">Oracle Fusion Cloud ERP</option>
+                  <option value="snowflake">Snowflake DW</option>
+                  <option value="bigquery">Google BigQuery</option>
+                  <option value="redshift">Amazon Redshift</option>
+                  <option value="databricks">Databricks Lakehouse</option>
                 </select>
               </label>
               <label className="block text-xs font-medium text-slate-700">

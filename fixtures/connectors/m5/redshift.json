@@ -1,0 +1,15 @@
+{
+  "sourceSystem": "redshift",
+  "currency": "USD",
+  "expectedRowCount": 2,
+  "rows": [
+    {
+      "entry_ref": "RS-101",
+      "entry_date": "2026-02-12",
+      "account_code": "2000",
+      "debit": "8400.00",
+      "credit": "8400.00",
+      "currency": "USD"
+    }
+  ]
+}

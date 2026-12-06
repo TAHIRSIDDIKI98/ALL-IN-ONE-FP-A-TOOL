@@ -8,6 +8,7 @@ import {
   normalizedEntriesToImportCsv,
   reconcileNormalizedBatch,
   type ConnectorSyncInput,
+  type WarehouseRowInput,
 } from './index.js';
 
 const FIXTURES_DIR = join(process.cwd(), 'fixtures', 'oracles', 'connectors');
@@ -485,5 +486,87 @@ describe('Connectors & Integration Normalization Kernel (§11.1, CON1, CON3, CON
     expect(jpyBatch.totalDebits).toBe(oracle.jpyZeroDecimalCase.totalDebits);
     expect(jpyBatch.totalCredits).toBe(oracle.jpyZeroDecimalCase.totalCredits);
     expect(reconcileNormalizedBatch({ batch: jpyBatch, expectedCurrency: 'JPY' }).status).toBe('matched');
+  });
+
+  it('WI-0081A: Cloud Data Warehouse connectors (snowflake, bigquery, redshift, databricks) normalize correctly and enforce WAREHOUSE_SCHEMA_DRIFT', () => {
+    interface WarehouseOracle {
+      readonly warehouses: Record<
+        'snowflake' | 'bigquery' | 'redshift' | 'databricks',
+        {
+          readonly entryCount: number;
+          readonly lineCount: number;
+          readonly totalDebits: string;
+          readonly totalCredits: string;
+          readonly currency: string;
+          readonly reconciliationStatus: string;
+        }
+      >;
+      readonly negativeCases: {
+        readonly floatDriftAmount: string;
+        readonly expectedErrorCode: string;
+      };
+    }
+
+    const oracle = readFixtureJson<WarehouseOracle>('warehouse_ingest_expected.json');
+    const sources = ['snowflake', 'bigquery', 'redshift', 'databricks'] as const;
+
+    for (const src of sources) {
+      const raw = JSON.parse(
+        readFileSync(
+          join(process.cwd(), 'fixtures', 'connectors', 'm5', `${src}.json`),
+          'utf8',
+        ),
+      ) as ConnectorSyncInput;
+      const expected = oracle.warehouses[src];
+
+      const batch = normalizeConnectorPayload({ payload: raw, baseCurrency: 'USD' });
+      expect(batch.sourceSystem).toBe(src);
+      expect(batch.entries.length).toBe(expected.entryCount);
+      expect(batch.lineCount).toBe(expected.lineCount);
+      expect(batch.totalDebits).toBe(expected.totalDebits);
+      expect(batch.totalCredits).toBe(expected.totalCredits);
+
+      const rec = reconcileNormalizedBatch({ batch, expectedCurrency: expected.currency });
+      expect(rec.status).toBe(expected.reconciliationStatus);
+    }
+
+    // Negative case: excessive decimal places (>6) throws WAREHOUSE_SCHEMA_DRIFT
+    expect(() =>
+      normalizeConnectorPayload({
+        payload: {
+          sourceSystem: 'snowflake',
+          rows: [
+            {
+              entry_ref: 'ERR-1',
+              entry_date: '2026-02-10',
+              account_code: '1100',
+              debit: oracle.negativeCases.floatDriftAmount,
+              credit: oracle.negativeCases.floatDriftAmount,
+              currency: 'USD',
+            },
+          ],
+        },
+        baseCurrency: 'USD',
+      }),
+    ).toThrow(oracle.negativeCases.expectedErrorCode);
+
+    // Negative case: missing required canonical column throws WAREHOUSE_SCHEMA_DRIFT
+    expect(() =>
+      normalizeConnectorPayload({
+        payload: {
+          sourceSystem: 'bigquery',
+          rows: [
+            {
+              entry_ref: 'ERR-2',
+              entry_date: '2026-02-10',
+              account_code: '1200',
+              debit: '100.00',
+              currency: 'USD',
+            } as unknown as WarehouseRowInput,
+          ],
+        },
+        baseCurrency: 'USD',
+      }),
+    ).toThrow(oracle.negativeCases.expectedErrorCode);
   });
 });

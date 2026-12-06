@@ -8759,6 +8759,40 @@ describe('M1 Express spine API (/server/app.ts)', () => {
       }),
     });
     expect(viewerMapRes.status).toBe(403);
+
+    // WI-0081B M5 Cloud Data Warehouse Ingest: configures snowflake connector and syncs warehouse rows
+    const snowConnRes = await fetch(`${baseUrl}/api/companies/${companyId}/connectors`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        sourceSystem: 'snowflake',
+        name: 'Snowflake Enterprise DW',
+        externalRef: 'snow-corp-dw',
+        credentialSecret: 'snowflake-secret-7890',
+      }),
+    });
+    expect(snowConnRes.status).toBe(201);
+    const snowConn = (await snowConnRes.json()) as { id: string };
+
+    const snowSyncRes = await fetch(`${baseUrl}/api/companies/${companyId}/connectors/${snowConn.id}/sync`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        mode: 'incremental',
+        payload: {
+          sourceSystem: 'snowflake',
+          currency: 'USD',
+          expectedRowCount: 2,
+          rows: [
+            { entry_ref: 'SNOW-TST-1', entry_date: '2026-02-10', account_code: '1100', debit: '15000.00', credit: '15000.00', currency: 'USD' },
+          ],
+        },
+      }),
+    });
+    expect(snowSyncRes.status).toBe(201);
+    const snowSyncData = (await snowSyncRes.json()) as any;
+    expect(snowSyncData.run.status).toBe('completed');
+    expect(snowSyncData.run.totalDebits).toBe('15000.00');
   }, 45_000);
 });
 

@@ -22,6 +22,10 @@ export const CONNECTOR_SOURCE_SYSTEMS = [
   'bank_plaid',
   'sap_s4hana',
   'oracle_fusion',
+  'snowflake',
+  'bigquery',
+  'redshift',
+  'databricks',
 ] as const;
 
 export const ConnectorSourceSystemSchema = z.enum(CONNECTOR_SOURCE_SYSTEMS);
@@ -332,6 +336,44 @@ export const OracleFusionSyncPayloadSchema = z.object({
   entries: z.array(OracleFusionRowSchema).min(1),
 });
 
+export const WarehouseRowSchema = z.object({
+  entry_ref: z.string().trim().min(1).max(120),
+  entry_date: z.string().trim().min(1).max(32),
+  account_code: z.string().trim().min(1).max(32),
+  debit: z.string().trim(),
+  credit: z.string().trim(),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/),
+  description: z.string().max(400).optional(),
+});
+
+export const SnowflakeSyncPayloadSchema = z.object({
+  sourceSystem: z.literal('snowflake'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  expectedRowCount: z.number().int().nonnegative().optional(),
+  rows: z.array(WarehouseRowSchema).min(1),
+});
+
+export const BigQuerySyncPayloadSchema = z.object({
+  sourceSystem: z.literal('bigquery'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  expectedRowCount: z.number().int().nonnegative().optional(),
+  rows: z.array(WarehouseRowSchema).min(1),
+});
+
+export const RedshiftSyncPayloadSchema = z.object({
+  sourceSystem: z.literal('redshift'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  expectedRowCount: z.number().int().nonnegative().optional(),
+  rows: z.array(WarehouseRowSchema).min(1),
+});
+
+export const DatabricksSyncPayloadSchema = z.object({
+  sourceSystem: z.literal('databricks'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  expectedRowCount: z.number().int().nonnegative().optional(),
+  rows: z.array(WarehouseRowSchema).min(1),
+});
+
 export const ConnectorSyncPayloadSchema = z.discriminatedUnion('sourceSystem', [
   GoogleSheetsSyncPayloadSchema,
   QuickBooksSyncPayloadSchema,
@@ -344,6 +386,10 @@ export const ConnectorSyncPayloadSchema = z.discriminatedUnion('sourceSystem', [
   BankPlaidSyncPayloadSchema,
   SapS4HanaSyncPayloadSchema,
   OracleFusionSyncPayloadSchema,
+  SnowflakeSyncPayloadSchema,
+  BigQuerySyncPayloadSchema,
+  RedshiftSyncPayloadSchema,
+  DatabricksSyncPayloadSchema,
 ]);
 
 export type ConnectorSyncPayload = z.infer<typeof ConnectorSyncPayloadSchema>;

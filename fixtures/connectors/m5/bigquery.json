@@ -1,0 +1,15 @@
+{
+  "sourceSystem": "bigquery",
+  "currency": "USD",
+  "expectedRowCount": 2,
+  "rows": [
+    {
+      "entry_ref": "BQ-101",
+      "entry_date": "2026-02-11",
+      "account_code": "1200",
+      "debit": "22500.75",
+      "credit": "22500.75",
+      "currency": "USD"
+    }
+  ]
+}
