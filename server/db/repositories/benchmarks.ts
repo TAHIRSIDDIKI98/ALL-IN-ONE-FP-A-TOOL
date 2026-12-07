@@ -11,7 +11,13 @@ import { validatePartnerBenchmarkFeed } from '../../../core/benchmarks/index.js'
 import { AppError } from '../../../shared/errors.js';
 import { money, serialize } from '../../../core/money/index.js';
 
-export async function listBenchmarkSeries(db: SqlExecutor, companyId: string): Promise<readonly BenchmarkSeriesRecord[]> {
+export async function listBenchmarkSeries(
+  db: SqlExecutor,
+  companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
+): Promise<readonly BenchmarkSeriesRecord[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const res = await db.query<{
     id: string;
     company_id: string;
@@ -27,8 +33,8 @@ export async function listBenchmarkSeries(db: SqlExecutor, companyId: string): P
     created_at: string | Date;
   }>(
     `SELECT id, company_id, vertical, metric_key, cohort_size, p25, p50, p75, mean_value, status, vintage, created_at
-     FROM public_benchmark_series WHERE company_id = $1 ORDER BY created_at DESC`,
-    [companyId],
+     FROM public_benchmark_series WHERE company_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
 
   return res.rows.map((r) => ({
@@ -158,22 +164,28 @@ function toIso(value: Date | string): string {
 export async function listPartnerBenchmarkFeeds(
   db: SqlExecutor,
   companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
 ): Promise<readonly PartnerBenchmarkFeedRecord[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const feeds = await db.query<PartnerFeedRow>(
     `SELECT id, company_id, partner_name, license_id, vintage, vertical, payload_sha256, status, created_at
        FROM licensed_benchmark_feed
       WHERE company_id = $1
-      ORDER BY created_at DESC, id DESC`,
-    [companyId],
+      ORDER BY created_at DESC, id DESC
+      LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
   if (feeds.rows.length === 0) return [];
 
+  const feedIds = feeds.rows.map((f) => f.id);
   const points = await db.query<PartnerPointRow>(
     `SELECT feed_id, metric_key, p25::text AS p25, p50::text AS p50, p75::text AS p75, cohort_size
        FROM licensed_benchmark_point
-      WHERE company_id = $1
-      ORDER BY metric_key ASC`,
-    [companyId],
+      WHERE company_id = $1 AND feed_id = ANY($2::uuid[])
+      ORDER BY metric_key ASC
+      LIMIT 1000`,
+    [companyId, feedIds],
   );
 
   return feeds.rows.map((feed) => ({

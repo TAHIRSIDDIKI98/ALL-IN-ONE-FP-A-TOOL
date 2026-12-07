@@ -12,17 +12,22 @@ import Decimal from 'decimal.js';
  * missing, slow, or exits non-zero, the bridge transparently falls back to the pure TypeScript
  * `/core/money` implementation and says so in its result (`engine: 'ts_fallback'`). Both paths must
  * return byte-identical canonical decimal strings, which is what the parity test asserts.
- *
- * Wire format (one JSON object per line, every monetary value a **string**):
- *   → {"id":"1","op":"allocate","total":"100.00","scale":2,"weights":["1","1","1"]}
- *   ← {"id":"1","ok":true,"allocated":["33.34","33.33","33.33"],"sum":"100.00"}
  */
 
 export const DOTNET_TIMEOUT_MS = 5_000;
 
 export type ComputeEngine = 'dotnet_native' | 'ts_fallback';
 
-/** Strict envelope: `ok:false` carries an error code, `ok:true` carries exactly one payload shape. */
+export class BridgeInvalidResponseError extends Error {
+  readonly code = 'BRIDGE_INVALID_RESPONSE';
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'BridgeInvalidResponseError';
+  }
+}
+
+/** Strict envelope: `ok:false` carries an error code, `ok:true` carries one typed payload shape. */
 const BridgeAllocateResponseSchema = z.object({
   id: z.string(),
   ok: z.literal(true),
@@ -34,6 +39,13 @@ const BridgeRoundResponseSchema = z.object({
   ok: z.literal(true),
   value: z.string(),
 });
+const BridgeSummarizeGlResponseSchema = z.object({
+  id: z.string(),
+  ok: z.literal(true),
+  totalDebit: z.string(),
+  totalCredit: z.string(),
+  balanced: z.boolean(),
+});
 const BridgeErrorSchema = z.object({
   id: z.string(),
   ok: z.literal(false),
@@ -42,8 +54,27 @@ const BridgeErrorSchema = z.object({
 const BridgeResponseSchema = z.union([
   BridgeAllocateResponseSchema,
   BridgeRoundResponseSchema,
+  BridgeSummarizeGlResponseSchema,
   BridgeErrorSchema,
 ]);
+
+export type BridgeResponse = z.infer<typeof BridgeResponseSchema>;
+
+export function parseBridgeResponseLine(trimmed: string): BridgeResponse {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(trimmed) as unknown;
+  } catch (error) {
+    throw new BridgeInvalidResponseError(
+      `BRIDGE_INVALID_RESPONSE: invalid JSON from compute bridge (${error instanceof Error ? error.message : String(error)})`,
+    );
+  }
+  const parsed = BridgeResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new BridgeInvalidResponseError('BRIDGE_INVALID_RESPONSE: bridge payload failed schema validation.');
+  }
+  return parsed.data;
+}
 
 export interface AllocationOutcome {
   readonly engine: ComputeEngine;
@@ -54,6 +85,13 @@ export interface AllocationOutcome {
 export interface RoundOutcome {
   readonly engine: ComputeEngine;
   readonly value: string;
+}
+
+export interface SummarizeGlOutcome {
+  readonly engine: ComputeEngine;
+  readonly totalDebit: string;
+  readonly totalCredit: string;
+  readonly balanced: boolean;
 }
 
 export interface DotnetComputeBridge {
@@ -68,20 +106,21 @@ export interface DotnetComputeBridge {
   summarizeGlRows(
     rows: readonly { readonly debit: string; readonly credit: string }[],
     scale: number,
-  ): Promise<{ readonly engine: ComputeEngine; readonly totalDebit: string; readonly totalCredit: string; readonly balanced: boolean }>;
+  ): Promise<SummarizeGlOutcome>;
 }
 
 /** Pure TypeScript reference implementation of half-up rounding on canonical decimal strings. */
 export function roundHalfUpTs(value: string, scale: number): string {
-  if (!Number.isInteger(scale) || scale < 0 || scale > 12) {
+  if (!Number.isInteger(scale) || scale < 0 || scale > 6) {
     throw new Error(`INVALID_ROUNDING_SCALE: ${String(scale)}`);
   }
   return serialize(new Decimal(value), scale);
 }
 
 interface RunLineResult {
-  readonly responses: readonly z.infer<typeof BridgeResponseSchema>[];
+  readonly responses: readonly BridgeResponse[];
   readonly failed: boolean;
+  readonly errorCode?: 'BRIDGE_INVALID_RESPONSE';
 }
 
 function runBridge(binaryPath: string, lines: readonly string[], timeoutMs: number): Promise<RunLineResult> {
@@ -92,17 +131,16 @@ function runBridge(binaryPath: string, lines: readonly string[], timeoutMs: numb
     const finish = (failed: boolean): void => {
       if (settled) return;
       settled = true;
-      const responses: z.infer<typeof BridgeResponseSchema>[] = [];
+      const responses: BridgeResponse[] = [];
       for (const line of stdout.split('\n')) {
         const trimmed = line.trim();
         if (trimmed.length === 0) continue;
-        const parsed = BridgeResponseSchema.safeParse(JSON.parse(trimmed) as unknown);
-        if (!parsed.success) {
-          // A malformed or float-bearing line is a bridge failure, never a value we accept.
-          resolve({ responses, failed: true });
+        try {
+          responses.push(parseBridgeResponseLine(trimmed));
+        } catch {
+          resolve({ responses, failed: true, errorCode: 'BRIDGE_INVALID_RESPONSE' });
           return;
         }
-        responses.push(parsed.data);
       }
       resolve({ responses, failed });
     };
@@ -139,7 +177,7 @@ export function createDotnetComputeBridge(options: {
 
   const tryNative = async <T>(
     line: string,
-    adapt: (response: z.infer<typeof BridgeResponseSchema>) => T,
+    adapt: (response: BridgeResponse) => T | null,
   ): Promise<T | null> => {
     if (!usable || candidate === null) return null;
     try {
@@ -159,7 +197,7 @@ export function createDotnetComputeBridge(options: {
 
     async roundHalfUp(value, scale) {
       const native = await tryNative(
-        JSON.stringify({ id: '1', op: 'round', value, scale }),
+        JSON.stringify({ id: '1', op: 'round_half_up', value, scale }),
         (response) => ('value' in response ? response.value : null),
       );
       if (native !== null) return { engine: 'dotnet_native', value: native };
@@ -189,12 +227,30 @@ export function createDotnetComputeBridge(options: {
     },
 
     async summarizeGlRows(rows, scale) {
-      const totalDebit = rows
-        .reduce((acc, row) => acc.plus(new Decimal(row.debit)), new Decimal(0))
-        .toFixed(scale);
-      const totalCredit = rows
-        .reduce((acc, row) => acc.plus(new Decimal(row.credit)), new Decimal(0))
-        .toFixed(scale);
+      if (!Number.isInteger(scale) || scale < 0 || scale > 6) {
+        throw new Error(`INVALID_ROUNDING_SCALE: ${String(scale)}`);
+      }
+      const native = await tryNative(
+        JSON.stringify({ id: '1', op: 'summarize_gl_rows', rows, scale }),
+        (response) =>
+          'totalDebit' in response
+            ? {
+                totalDebit: response.totalDebit,
+                totalCredit: response.totalCredit,
+                balanced: response.balanced,
+              }
+            : null,
+      );
+      if (native !== null) return { engine: 'dotnet_native', ...native };
+
+      const totalDebit = serialize(
+        rows.reduce((acc, row) => acc.plus(new Decimal(row.debit)), new Decimal(0)),
+        scale,
+      );
+      const totalCredit = serialize(
+        rows.reduce((acc, row) => acc.plus(new Decimal(row.credit)), new Decimal(0)),
+        scale,
+      );
       return {
         engine: 'ts_fallback',
         totalDebit,

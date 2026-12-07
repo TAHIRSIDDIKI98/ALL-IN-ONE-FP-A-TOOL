@@ -127,7 +127,7 @@ export function App(props: {
       <header role="banner" className="border-b border-slate-200 bg-white px-6 py-4 flex items-center justify-between gap-4">
         <span className="font-semibold tracking-tight text-slate-900">OneFP&amp;A</span>
         <div className="flex items-center gap-3">
-          <span className="text-xs font-mono text-slate-500">M2 Planning Suite Shell</span>
+          <span className="text-xs font-mono text-slate-500">Enterprise FP&amp;A Suite</span>
           <button
             type="button"
             aria-expanded={helpOpen}

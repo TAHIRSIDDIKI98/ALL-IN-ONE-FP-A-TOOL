@@ -63,10 +63,13 @@ const CAPEX_ACCOUNT_LINE_KEY: Readonly<Record<string, string>> = {
 export async function listCapexAssets(
   db: SqlExecutor,
   companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
 ): Promise<readonly CapexAssetInput[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const result = await db.query<CapexAssetDbRow>(
-    `SELECT * FROM capex_asset WHERE company_id = $1 ORDER BY asset_code ASC`,
-    [companyId],
+    `SELECT * FROM capex_asset WHERE company_id = $1 ORDER BY asset_code ASC LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
   return result.rows.map((r) => ({
     id: r.id,

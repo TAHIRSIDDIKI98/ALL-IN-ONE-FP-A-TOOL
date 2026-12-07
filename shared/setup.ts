@@ -118,12 +118,17 @@ export const CompanyWorkspaceSchema = z.object({
 
 export type CompanyWorkspace = z.infer<typeof CompanyWorkspaceSchema>;
 
+export const CompanyRoleSchema = z.enum(['owner', 'editor', 'reviewer', 'viewer']);
+export type CompanyRole = z.infer<typeof CompanyRoleSchema>;
+
 /**
  * Session bootstrap contract: the identity, the companies the actor may select, and the
  * selected company workspace (null until setup completes).
  */
 export const SessionWorkspaceResponseSchema = z.object({
   authenticated: z.literal(true),
+  userId: z.string().uuid().nullable(),
+  userRole: CompanyRoleSchema.nullable(),
   identity: z.object({
     email: z.string(),
     displayName: z.string(),

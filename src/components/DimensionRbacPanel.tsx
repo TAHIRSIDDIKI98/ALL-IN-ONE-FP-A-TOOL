@@ -118,8 +118,9 @@ export const DimensionRbacPanel: React.FC<DimensionRbacPanelProps> = ({
           <h3 className="text-sm font-medium text-slate-800">Add Dimension Access Policy</h3>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700">Target User UUID</label>
+              <label htmlFor="dimrbac-target-user" className="block text-xs font-medium text-slate-700">Target User UUID</label>
               <input
+                id="dimrbac-target-user"
                 type="text"
                 value={targetUserId}
                 onChange={(e) => setTargetUserId(e.target.value)}
@@ -128,8 +129,9 @@ export const DimensionRbacPanel: React.FC<DimensionRbacPanelProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Dimension Kind</label>
+              <label htmlFor="dimrbac-dimension-kind" className="block text-xs font-medium text-slate-700">Dimension Kind</label>
               <select
+                id="dimrbac-dimension-kind"
                 value={dimensionKind}
                 onChange={(e) => setDimensionKind(e.target.value as DimensionKind)}
                 className="mt-1 w-full rounded border border-slate-300 px-3 py-1.5 text-xs"
@@ -139,8 +141,9 @@ export const DimensionRbacPanel: React.FC<DimensionRbacPanelProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Dimension Code / Name</label>
+              <label htmlFor="dimrbac-dimension-code" className="block text-xs font-medium text-slate-700">Dimension Code / Name</label>
               <input
+                id="dimrbac-dimension-code"
                 type="text"
                 value={dimensionCode}
                 onChange={(e) => setDimensionCode(e.target.value)}
@@ -150,8 +153,9 @@ export const DimensionRbacPanel: React.FC<DimensionRbacPanelProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Effect</label>
+              <label htmlFor="dimrbac-effect" className="block text-xs font-medium text-slate-700">Effect</label>
               <select
+                id="dimrbac-effect"
                 value={effect}
                 onChange={(e) => setEffect(e.target.value as PolicyEffect)}
                 className="mt-1 w-full rounded border border-slate-300 px-3 py-1.5 text-xs"

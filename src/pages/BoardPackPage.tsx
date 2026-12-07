@@ -45,6 +45,7 @@ export default function BoardPackPage({ onNavigate, forcedState }: SpinePageProp
   const [exportState, setExportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [exportError, setExportError] = useState<{ code: string; message: string } | null>(null);
   const [retryFormat, setRetryFormat] = useState<ExportFormat>('xlsx');
+  const [showDistributionsDrawer, setShowDistributionsDrawer] = useState(false);
 
   const companyId = company?.id ?? null;
   const fiscalYear = company?.fiscalYear ?? null;
@@ -165,8 +166,6 @@ export default function BoardPackPage({ onNavigate, forcedState }: SpinePageProp
       .map((item) => ({ code: item.code, label: item.label })) ?? [];
   const unplannedActuals = pack.bva.rows.some((row) => row.plan === null);
   const partial = !pack.articulation.valid || unplannedActuals;
-
-  const [showDistributionsDrawer, setShowDistributionsDrawer] = useState(false);
 
   return (
     <>

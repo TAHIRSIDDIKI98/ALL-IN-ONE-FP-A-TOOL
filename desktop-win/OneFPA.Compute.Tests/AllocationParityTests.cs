@@ -55,10 +55,28 @@ public sealed class AllocationParityTests
     }
 
     [Fact]
+    public void DecimalRoundingVectors_MatchServerExactly()
+    {
+        using JsonDocument oracle = LoadOracle();
+        foreach (JsonElement vector in oracle.RootElement.GetProperty("decimalRoundingVectors").EnumerateArray())
+        {
+            string input = vector.GetProperty("input").GetString()!;
+            int scale = vector.GetProperty("scale").GetInt32();
+            string expected = vector.GetProperty("expectedHalfUp").GetString()!;
+
+            Assert.Equal(expected, DecimalEngine.RoundHalfUp(input, scale));
+        }
+    }
+
+    [Fact]
     public void Allocation_RejectsDegenerateInput()
     {
         Assert.Throws<ArgumentException>(() => DecimalEngine.AllocateLargestRemainder("10.00", new string[0], 2));
         Assert.Throws<ArgumentException>(() => DecimalEngine.AllocateLargestRemainder("10.00", new[] { "0", "0" }, 2));
         Assert.Throws<ArgumentException>(() => DecimalEngine.AllocateLargestRemainder("10.00", new[] { "-1", "2" }, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DecimalEngine.RoundHalfUp("1.23", -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DecimalEngine.RoundHalfUp("1.23", 7));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DecimalEngine.AllocateLargestRemainder("10.00", new[] { "1" }, 7));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DecimalEngine.Sum(new[] { "10.00" }, 7));
     }
 }

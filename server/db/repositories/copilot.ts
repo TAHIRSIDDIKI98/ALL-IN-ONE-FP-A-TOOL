@@ -111,14 +111,18 @@ function toDto(proposal: CopilotStressProposal): CopilotProposalDto {
 export async function listCopilotSessions(
   db: SqlExecutor,
   companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
 ): Promise<readonly CopilotSessionRecord[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const res = await db.query<CopilotRow>(
     `SELECT id, company_id, prompt_summary, step_count, steps_json, proposal_diff_json,
             status, applied_by, applied_at, created_at
        FROM ai_copilot_session
       WHERE company_id = $1
-      ORDER BY created_at DESC, id DESC`,
-    [companyId],
+      ORDER BY created_at DESC, id DESC
+      LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
   return res.rows.map(mapSession);
 }

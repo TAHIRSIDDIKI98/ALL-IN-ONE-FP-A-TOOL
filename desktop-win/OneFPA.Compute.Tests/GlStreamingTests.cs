@@ -68,6 +68,24 @@ public sealed class GlStreamingTests
             Assert.Equal("500", allocated[2].GetString());
         }
 
+        string roundOk = Program.Handle(
+            "{\"id\":\"r1\",\"op\":\"round_half_up\",\"value\":\"412.1235\",\"scale\":3}");
+        using (JsonDocument document = JsonDocument.Parse(roundOk))
+        {
+            Assert.True(document.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal("412.124", document.RootElement.GetProperty("value").GetString());
+        }
+
+        string sumOk = Program.Handle(
+            "{\"id\":\"s1\",\"op\":\"summarize_gl_rows\",\"scale\":2,\"rows\":[{\"debit\":\"100.00\",\"credit\":\"0.00\"},{\"debit\":\"0.00\",\"credit\":\"100.00\"}]}");
+        using (JsonDocument document = JsonDocument.Parse(sumOk))
+        {
+            Assert.True(document.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal("100.00", document.RootElement.GetProperty("totalDebit").GetString());
+            Assert.Equal("100.00", document.RootElement.GetProperty("totalCredit").GetString());
+            Assert.True(document.RootElement.GetProperty("balanced").GetBoolean());
+        }
+
         string failure = Program.Handle("{\"id\":\"b\",\"op\":\"allocate\",\"total\":\"10.00\",\"scale\":2,\"weights\":[\"0\"]}");
         using (JsonDocument document = JsonDocument.Parse(failure))
         {

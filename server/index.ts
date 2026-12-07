@@ -17,7 +17,7 @@ import { applyMigrations } from './db/migrate.js';
 async function startServer(): Promise<void> {
   const desktopMode = process.env['ONEFPA_DESKTOP_MODE'] === '1';
   const port = Number.parseInt(process.env['PORT'] ?? (desktopMode ? '0' : '3000'), 10);
-  const host = desktopMode ? '127.0.0.1' : (process.env['HOST'] ?? '0.0.0.0');
+  const host = desktopMode ? '127.0.0.1' : (process.env['HOST'] ?? '127.0.0.1');
   const isProd = process.env['NODE_ENV'] === 'production';
 
   const dataDir = process.env['ONEFPA_DATA_DIR'];

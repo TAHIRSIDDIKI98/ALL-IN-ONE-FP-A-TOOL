@@ -3,7 +3,7 @@
   "info": {
     "title": "OneFP&A Public API v1",
     "version": "1.0.0",
-    "description": "Programmatic access to OneFP&A trial balance, financial statements, webhooks, and feature flags."
+    "description": "Scoped API-key access to OneFP&A trial balance, articulating financial statements, webhook subscriptions, tenant feature flags, and read-only BI star-schema exports."
   },
   "servers": [
     {
@@ -18,50 +18,197 @@
   "paths": {
     "/trial-balance": {
       "get": {
+        "operationId": "getPublicTrialBalance",
         "summary": "Get Trial Balance",
+        "description": "Returns the active-batch trial balance as canonical fixed-scale decimal strings.",
+        "x-required-scopes": ["read:trial_balance"],
+        "security": [
+          {
+            "ApiKeyAuth": ["read:trial_balance"]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PeriodQuery"
+          },
+          {
+            "$ref": "#/components/parameters/YearQuery"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Trial balance retrieved successfully"
+            "description": "Trial balance retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialBalanceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
           }
         }
       }
     },
     "/statements": {
       "get": {
+        "operationId": "getPublicFinancialStatements",
         "summary": "Get Financial Statements",
+        "description": "Returns articulating P&L, Balance Sheet, Cash Flow, and Retained Earnings statements through the requested period.",
+        "x-required-scopes": ["read:statements"],
+        "security": [
+          {
+            "ApiKeyAuth": ["read:statements"]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PeriodQuery"
+          },
+          {
+            "$ref": "#/components/parameters/YearQuery"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Statements retrieved successfully"
+            "description": "Statements retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinancialStatementsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
           }
         }
       }
     },
     "/webhooks": {
       "get": {
+        "operationId": "listPublicWebhooks",
         "summary": "List Webhook Subscriptions",
+        "description": "Lists company-scoped webhook subscriptions without exposing signing secrets.",
+        "x-required-scopes": ["read:webhooks"],
+        "security": [
+          {
+            "ApiKeyAuth": ["read:webhooks"]
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Webhook subscriptions retrieved successfully"
+            "description": "Webhook subscriptions retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
           }
         }
       }
     },
     "/flags": {
       "get": {
+        "operationId": "listPublicFeatureFlags",
         "summary": "List Feature Flags",
+        "description": "Returns tenant-scoped boolean feature flag states.",
+        "x-required-scopes": ["read:flags"],
+        "security": [
+          {
+            "ApiKeyAuth": ["read:flags"]
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Feature flags retrieved successfully"
+            "description": "Feature flags retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureFlagsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
           }
         }
       }
     },
     "/bi/exports/{dataset}": {
       "get": {
+        "operationId": "exportPublicBiDataset",
         "summary": "Export BI Star Schema Dataset",
+        "description": "Exports a read-only star-schema dimension or fact view with SHA-256 payload digest and recorded manifest.",
+        "x-required-scopes": ["read:bi-exports"],
+        "security": [
+          {
+            "ApiKeyAuth": ["read:bi-exports"]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "description": "Read-only BI star-schema view identifier.",
+            "schema": {
+              "$ref": "#/components/schemas/BiDatasetName"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "BI dataset exported successfully"
+            "description": "BI dataset exported successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BiExportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
           }
         }
       }
@@ -72,7 +219,296 @@
       "ApiKeyAuth": {
         "type": "apiKey",
         "in": "header",
-        "name": "X-API-Key"
+        "name": "X-API-Key",
+        "description": "Company-scoped API key prefixed with ofpa_live_."
+      }
+    },
+    "parameters": {
+      "PeriodQuery": {
+        "name": "period",
+        "in": "query",
+        "required": false,
+        "description": "Through fiscal period code (e.g. P01..P13).",
+        "schema": {
+          "type": "string",
+          "pattern": "^P[0-9]{2}$",
+          "example": "P01"
+        }
+      },
+      "YearQuery": {
+        "name": "year",
+        "in": "query",
+        "required": false,
+        "description": "Fiscal year integer filter (e.g. 2026).",
+        "schema": {
+          "type": "integer",
+          "minimum": 1900,
+          "maximum": 2200,
+          "example": 2026
+        }
+      }
+    },
+    "responses": {
+      "UnauthorizedError": {
+        "description": "Missing or invalid X-API-Key header.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiErrorEnvelope"
+            }
+          }
+        }
+      },
+      "ForbiddenError": {
+        "description": "API key lacks the required scope or attempted a non-GET operation on a read-only BI endpoint.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiErrorEnvelope"
+            }
+          }
+        }
+      },
+      "ValidationError": {
+        "description": "Invalid path or query parameter.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiErrorEnvelope"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "DecimalString": {
+        "type": "string",
+        "pattern": "^-?[0-9]+(\\.[0-9]{1,6})?$",
+        "description": "Fixed-scale canonical decimal string (no floating-point JSON numbers for money)."
+      },
+      "ApiErrorBody": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "userMessage", "hint", "httpStatus", "retryable", "details"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "SESSION_REQUIRED",
+              "TOKEN_INVALID",
+              "TENANT_FORBIDDEN",
+              "RATE_LIMITED",
+              "VALIDATION_FAILED",
+              "NOT_FOUND",
+              "BI_READONLY_VIOLATION",
+              "INTERNAL_ERROR"
+            ]
+          },
+          "userMessage": { "type": "string" },
+          "hint": { "type": "string" },
+          "httpStatus": { "type": "integer", "minimum": 400, "maximum": 599 },
+          "retryable": { "type": "boolean" },
+          "retryAfterMs": { "type": "integer", "minimum": 0 },
+          "details": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "ApiErrorEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ApiErrorBody"
+          }
+        }
+      },
+      "TrialBalanceRow": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "code",
+          "name",
+          "type",
+          "normalSide",
+          "statementLineKey",
+          "totalDebit",
+          "totalCredit",
+          "naturalActivity",
+          "sheetContribution"
+        ],
+        "properties": {
+          "accountId": { "type": "string", "format": "uuid" },
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "type": { "type": "string", "enum": ["asset", "liability", "equity", "revenue", "expense"] },
+          "normalSide": { "type": "string", "enum": ["debit", "credit"] },
+          "statementLineKey": { "type": "string" },
+          "totalDebit": { "$ref": "#/components/schemas/DecimalString" },
+          "totalCredit": { "$ref": "#/components/schemas/DecimalString" },
+          "naturalActivity": { "$ref": "#/components/schemas/DecimalString" },
+          "sheetContribution": { "$ref": "#/components/schemas/DecimalString" }
+        }
+      },
+      "TrialBalanceSource": {
+        "type": "object",
+        "required": ["batchId", "sourceFilename", "sourceHash", "importedAt"],
+        "properties": {
+          "batchId": { "type": "string", "format": "uuid" },
+          "sourceFilename": { "type": "string" },
+          "sourceHash": { "type": "string" },
+          "importedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "TrialBalanceResponse": {
+        "type": "object",
+        "required": [
+          "companyId",
+          "throughPeriodCode",
+          "rows",
+          "totalDebit",
+          "totalCredit",
+          "isBalanced",
+          "unbalancedEntryIds",
+          "sources"
+        ],
+        "properties": {
+          "companyId": { "type": "string", "format": "uuid" },
+          "throughPeriodCode": { "type": ["string", "null"] },
+          "rows": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/TrialBalanceRow" }
+          },
+          "totalDebit": { "$ref": "#/components/schemas/DecimalString" },
+          "totalCredit": { "$ref": "#/components/schemas/DecimalString" },
+          "isBalanced": { "type": "boolean" },
+          "unbalancedEntryIds": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" }
+          },
+          "sources": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/TrialBalanceSource" }
+          }
+        }
+      },
+      "ArticulationCheck": {
+        "type": "object",
+        "required": ["id", "name", "passed", "delta", "detail"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "passed": { "type": "boolean" },
+          "delta": { "$ref": "#/components/schemas/DecimalString" },
+          "detail": { "type": "string" }
+        }
+      },
+      "FinancialStatementsResponse": {
+        "type": "object",
+        "required": [
+          "companyId",
+          "range",
+          "pnl",
+          "balanceSheet",
+          "cashFlow",
+          "retainedEarnings",
+          "articulation",
+          "sources"
+        ],
+        "properties": {
+          "companyId": { "type": "string", "format": "uuid" },
+          "range": {
+            "type": "object",
+            "required": ["fromPeriodCode", "throughPeriodCode", "fiscalYear"],
+            "properties": {
+              "fromPeriodCode": { "type": "string" },
+              "throughPeriodCode": { "type": "string" },
+              "fiscalYear": { "type": "integer" }
+            }
+          },
+          "pnl": { "type": "object", "additionalProperties": true },
+          "balanceSheet": { "type": "object", "additionalProperties": true },
+          "cashFlow": { "type": "object", "additionalProperties": true },
+          "retainedEarnings": { "type": "object", "additionalProperties": true },
+          "articulation": {
+            "type": "object",
+            "required": ["valid", "checks"],
+            "properties": {
+              "valid": { "type": "boolean" },
+              "checks": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/ArticulationCheck" }
+              }
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/TrialBalanceSource" }
+          }
+        }
+      },
+      "WebhookSubscription": {
+        "type": "object",
+        "required": ["id", "companyId", "url", "events", "status", "createdBy", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "companyId": { "type": "string", "format": "uuid" },
+          "url": { "type": "string", "format": "uri" },
+          "events": { "type": "array", "items": { "type": "string" } },
+          "status": { "type": "string", "enum": ["active", "paused"] },
+          "createdBy": { "type": "string", "format": "uuid" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "WebhookListResponse": {
+        "type": "object",
+        "required": ["subscriptions"],
+        "properties": {
+          "subscriptions": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/WebhookSubscription" }
+          }
+        }
+      },
+      "FeatureFlagsResponse": {
+        "type": "object",
+        "required": ["flags"],
+        "properties": {
+          "flags": {
+            "type": "object",
+            "additionalProperties": { "type": "boolean" }
+          }
+        }
+      },
+      "BiDatasetName": {
+        "type": "string",
+        "enum": [
+          "dim_account",
+          "dim_entity",
+          "dim_period",
+          "fact_gl_actuals",
+          "fact_plan"
+        ]
+      },
+      "BiExportResponse": {
+        "type": "object",
+        "required": ["dataset", "rowCount", "payloadSha256", "totalDebit", "totalCredit", "rows"],
+        "properties": {
+          "dataset": { "$ref": "#/components/schemas/BiDatasetName" },
+          "rowCount": { "type": "integer", "minimum": 0 },
+          "payloadSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "totalDebit": { "$ref": "#/components/schemas/DecimalString" },
+          "totalCredit": { "$ref": "#/components/schemas/DecimalString" },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        }
       }
     }
   }

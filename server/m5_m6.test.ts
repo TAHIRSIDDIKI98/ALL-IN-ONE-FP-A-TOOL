@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, generateKeyPairSync, sign } from 'node:crypto';
 import { once } from 'node:events';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -11,11 +11,25 @@ import maOracle from '../fixtures/oracles/ma/ma_oracle.json' with { type: 'json'
 import pluginOracle from '../fixtures/oracles/plugins/plugin_vm_oracle.json' with { type: 'json' };
 import copilotOracle from '../fixtures/oracles/ai/copilot_eval_oracle.json' with { type: 'json' };
 import payoutOracle from '../fixtures/oracles/marketplace/payout_oracle.json' with { type: 'json' };
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import partnerBenchmarkOracle from '../fixtures/oracles/benchmarks/partner_benchmarks_oracle.json' with { type: 'json' };
+import biStarOracle from '../fixtures/oracles/bi/star_schema_expected.json' with { type: 'json' };
 import { computePartnerFeedDigest } from '../core/benchmarks/index.js';
-import { sha256Hex } from '../core/audit/sha256.js';
+import { money, serialize, sub, sum } from '../core/money/index.js';
 import { openSandboxDatabase, type DatabaseHandle } from './db/client.js';
 import { applyMigrations } from './db/migrate.js';
+
+function createTestEd25519Publisher() {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const spkiDer = publicKey.export({ format: 'der', type: 'spki' });
+  const publisherKey = Buffer.from(spkiDer).subarray(-32).toString('hex');
+  return {
+    publisherKey,
+    signDigest: (manifestSha256: string) =>
+      sign(null, Buffer.from(manifestSha256, 'utf8'), privateKey).toString('hex'),
+  };
+}
 
 /**
  * Dedicated M5 remediation + M6 HTTP integration suite (`DEC-046`, `docs/m5-audit-report.md`).
@@ -459,15 +473,17 @@ describe('M5-A06 (WI-0086B) marketplace registry — no `system` actor crash, ta
     const viewerHeaders = await addMember(fixture, viewer, 'viewer');
     const base = `${baseUrl}/api/companies/${fixture.companyId}/marketplace`;
 
+    const edPub = createTestEd25519Publisher();
+    const attackerPub = createTestEd25519Publisher();
     const manifest = {
       slug: 'cash-flow-forecaster',
       name: 'Cash Flow Forecaster',
-      publisherKey: 'pub-onefpa-labs',
+      publisherKey: edPub.publisherKey,
       version: '1.0.0',
       requestedScopes: ['read:statements'] as const,
     };
     const manifestSha256 = computeManifestDigest(manifest);
-    const signatureHex = sha256Hex(`${manifest.publisherKey}:${manifestSha256}`);
+    const signatureHex = edPub.signDigest(manifestSha256);
 
     // Unauthenticated and viewer writes are refused before persistence.
     expect((await fetch(`${base}/listings`, { method: 'POST' })).status).toBe(401);
@@ -490,6 +506,19 @@ describe('M5-A06 (WI-0086B) marketplace registry — no `system` actor crash, ta
       }),
     });
     expect(tampered.status).toBe(422);
+
+    // A forged Ed25519 signature signed by another key is rejected with 422.
+    const forgedSig = await fetch(`${base}/listings`, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({
+        ...manifest,
+        requestedScopes: [...manifest.requestedScopes],
+        manifestSha256,
+        signatureHex: attackerPub.signDigest(manifestSha256),
+      }),
+    });
+    expect(forgedSig.status).toBe(422);
 
     // Scope escalation is a typed 422 as well.
     const escalate = await fetch(`${base}/listings`, {
@@ -929,6 +958,19 @@ describe('M5-A05 (WI-0085B) public benchmarks k-anonymity persistence & API', ()
     });
     expect(nonNumeric.status).toBe(422);
 
+    // minCohortSize < 5 is rejected at the API schema boundary with 422.
+    const belowFloor = await fetch(`${base}/publish`, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({
+        metricKey: 'gross_margin_pct',
+        vertical: 'saas',
+        samples: ['60.00', '62.00', '64.00', '66.00', '68.00'],
+        minCohortSize: 2,
+      }),
+    });
+    expect(belowFloor.status).toBe(422);
+
     const audit = await verifyCompanyAuditLog(db, fixture.companyId);
     expect(audit.valid).toBe(true);
     const publishedRows = await db.query<{ company_id: string }>(
@@ -1107,10 +1149,11 @@ describe('WI-0090B Plugin runtime API (0034)', () => {
     };
 
     // A real, active listing owned by this tenant (the FK target of every run).
+    const edPub = createTestEd25519Publisher();
     const manifest = {
       slug: 'margin-suite',
       name: 'Margin Suite',
-      publisherKey: 'onefpa',
+      publisherKey: edPub.publisherKey,
       version: '1.0.0',
       requestedScopes: ['read:statements'] as const,
     };
@@ -1122,7 +1165,7 @@ describe('WI-0090B Plugin runtime API (0034)', () => {
         ...manifest,
         requestedScopes: [...manifest.requestedScopes],
         manifestSha256,
-        signatureHex: sha256Hex(`${manifest.publisherKey}:${manifestSha256}`),
+        signatureHex: edPub.signDigest(manifestSha256),
       }),
     });
     expect(listingRes.status).toBe(201);
@@ -1134,6 +1177,33 @@ describe('WI-0090B Plugin runtime API (0034)', () => {
     expect((await fetch(runsBase)).status).toBe(401);
     expect(await (await fetch(runsBase, { headers: viewerHeaders })).json()).toEqual([]);
 
+    const okCase = pluginOracle.cases.find((c) => c.id === 'gross_margin_expr');
+    expect(okCase).toBeTruthy();
+
+    // Uninstalled plugin evaluation is blocked with 403 PLUGIN_NOT_INSTALLED.
+    const uninstalledEval = await fetch(evaluateBase, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({ program: okCase!.program, inputs: okCase!.inputs }),
+    });
+    expect(uninstalledEval.status).toBe(403);
+    expect(((await uninstalledEval.json()) as { error: { details: { code: string } } }).error.details.code).toBe(
+      'PLUGIN_NOT_INSTALLED',
+    );
+
+    // Install listing with consent before executing.
+    const installRes = await fetch(`${baseUrl}/api/companies/${fixture.companyId}/marketplace/installs`, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({
+        listingId: listing.id,
+        grantedScopes: ['read:statements'],
+        consentConfirmed: true,
+      }),
+    });
+    expect(installRes.status).toBe(201);
+    const installedId = ((await installRes.json()) as { install: { id: string } }).install.id;
+
     // Records before the dry run, so "never writes actuals or plans" is provable.
     const before = await db.query<{ gl: string; plan: string }>(
       `SELECT (SELECT COUNT(*)::text FROM gl_line WHERE company_id = $1) AS gl,
@@ -1141,8 +1211,6 @@ describe('WI-0090B Plugin runtime API (0034)', () => {
       [fixture.companyId],
     );
 
-    const okCase = pluginOracle.cases.find((c) => c.id === 'gross_margin_expr');
-    expect(okCase).toBeTruthy();
     const okRes = await fetch(evaluateBase, {
       method: 'POST',
       headers: fixture.ownerHeaders,
@@ -1261,6 +1329,19 @@ describe('WI-0090B Plugin runtime API (0034)', () => {
     );
     expect(auditActions.rows.length).toBe(2 + 1 + forbidden.length);
     expect(new Set(auditActions.rows.map((r) => r.action))).toEqual(new Set(['plugin.run_evaluated']));
+
+    // Uninstalling blocks subsequent plugin evaluation with 403 PLUGIN_NOT_INSTALLED.
+    const uninstallRes = await fetch(
+      `${baseUrl}/api/companies/${fixture.companyId}/marketplace/installs/${installedId}`,
+      { method: 'DELETE', headers: fixture.ownerHeaders },
+    );
+    expect(uninstallRes.status).toBe(200);
+    const afterUninstallEval = await fetch(evaluateBase, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({ program: okCase!.program, inputs: okCase!.inputs }),
+    });
+    expect(afterUninstallEval.status).toBe(403);
   });
 });
 
@@ -1450,10 +1531,11 @@ describe('WI-0092A Ecosystem payouts & instant revocation (0036)', () => {
     });
     expect(viewerPublisher.status).toBe(403);
 
+    const payoutPub = createTestEd25519Publisher();
     const publisherRes = await fetch(`${market}/publishers`, {
       method: 'POST',
       headers: fixture.ownerHeaders,
-      body: JSON.stringify({ publisherKey: 'onefpa-labs', displayName: 'OneFPA Labs', kycStatus: 'verified' }),
+      body: JSON.stringify({ publisherKey: payoutPub.publisherKey, displayName: 'OneFPA Labs', kycStatus: 'verified' }),
     });
     expect(publisherRes.status).toBe(201);
     const publisher = (await publisherRes.json()) as { id: string; status: string; kycStatus: string };
@@ -1464,7 +1546,7 @@ describe('WI-0092A Ecosystem payouts & instant revocation (0036)', () => {
     const duplicate = await fetch(`${market}/publishers`, {
       method: 'POST',
       headers: fixture.ownerHeaders,
-      body: JSON.stringify({ publisherKey: 'onefpa-labs', displayName: 'Duplicate' }),
+      body: JSON.stringify({ publisherKey: payoutPub.publisherKey, displayName: 'Duplicate' }),
     });
     expect(duplicate.status).toBe(422);
 
@@ -1525,11 +1607,11 @@ describe('WI-0092A Ecosystem payouts & instant revocation (0036)', () => {
     });
     expect(badSplit.status).toBe(422);
 
-    // Register a listing under that publisher and prove evaluation works before revocation.
+    // Register a listing under that publisher, install it, and prove evaluation works before revocation.
     const manifest = {
       slug: 'payout-suite',
       name: 'Payout Suite',
-      publisherKey: 'onefpa-labs',
+      publisherKey: payoutPub.publisherKey,
       version: '1.0.0',
       requestedScopes: ['read:statements'] as const,
     };
@@ -1541,21 +1623,13 @@ describe('WI-0092A Ecosystem payouts & instant revocation (0036)', () => {
         ...manifest,
         requestedScopes: [...manifest.requestedScopes],
         manifestSha256,
-        signatureHex: sha256Hex(`${manifest.publisherKey}:${manifestSha256}`),
+        signatureHex: payoutPub.signDigest(manifestSha256),
       }),
     });
     expect(listingRes.status).toBe(201);
     const listing = ((await listingRes.json()) as { listing: { id: string } }).listing;
-    const evaluateUrl = `${baseUrl}/api/companies/${fixture.companyId}/plugins/${listing.id}/evaluate`;
-    const program = { op: 'mul', left: { var: 'revenue' }, right: { lit: '1.00' } };
-    const okEvaluate = await fetch(evaluateUrl, {
-      method: 'POST',
-      headers: fixture.ownerHeaders,
-      body: JSON.stringify({ program, inputs: { revenue: '10.00' } }),
-    });
-    expect(okEvaluate.status).toBe(201);
 
-    // Install it so revocation has an installed copy to kill.
+    // Install it first (plugins require an active install before evaluation).
     const installRes = await fetch(`${market}/installs`, {
       method: 'POST',
       headers: fixture.ownerHeaders,
@@ -1566,6 +1640,15 @@ describe('WI-0092A Ecosystem payouts & instant revocation (0036)', () => {
       }),
     });
     expect(installRes.status).toBe(201);
+
+    const evaluateUrl = `${baseUrl}/api/companies/${fixture.companyId}/plugins/${listing.id}/evaluate`;
+    const program = { op: 'mul', left: { var: 'revenue' }, right: { lit: '1.00' } };
+    const okEvaluate = await fetch(evaluateUrl, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({ program, inputs: { revenue: '10.00' } }),
+    });
+    expect(okEvaluate.status).toBe(201);
 
     // Owner kill switch: revocation marks the publisher and its installs, immediately.
     const revokeRes = await fetch(`${market}/publishers/${publisher.id}/revoke`, {
@@ -1753,3 +1836,182 @@ describe('WI-0093A Licensed partner benchmark feeds (0037)', () => {
     expect(actions.rows.map((r) => r.action)).toEqual(['benchmarks.partner_feed_ingested']);
   });
 });
+
+describe('FIX-11: Public OpenAPI 3.1 contract & BI star-schema oracle tie-out', () => {
+  it('validates docs/openapi/v1.json parameters, schemas, ApiErrorEnvelope, and per-operation scopes', () => {
+    const raw = readFileSync(join(process.cwd(), 'docs/openapi/v1.json'), 'utf8');
+    const spec = JSON.parse(raw) as {
+      openapi: string;
+      paths: Record<string, {
+        get?: {
+          'x-required-scopes'?: string[];
+          security?: Array<Record<string, string[]>>;
+          parameters?: Array<Record<string, unknown>>;
+          responses: Record<string, Record<string, unknown>>;
+        };
+      }>;
+      components: {
+        securitySchemes: Record<string, unknown>;
+        parameters: Record<string, unknown>;
+        responses: Record<string, unknown>;
+        schemas: {
+          ApiErrorEnvelope?: unknown;
+          TrialBalanceResponse?: unknown;
+          FinancialStatementsResponse?: unknown;
+          WebhookListResponse?: unknown;
+          FeatureFlagsResponse?: unknown;
+          BiDatasetName?: { enum?: string[] };
+          BiExportResponse?: unknown;
+        };
+      };
+    };
+
+    expect(spec.openapi).toBe('3.1.0');
+    expect(spec.components.securitySchemes['ApiKeyAuth']).toBeTruthy();
+    expect(spec.components.parameters['PeriodQuery']).toBeTruthy();
+    expect(spec.components.parameters['YearQuery']).toBeTruthy();
+    expect(spec.components.schemas.ApiErrorEnvelope).toBeTruthy();
+    expect(spec.components.schemas.TrialBalanceResponse).toBeTruthy();
+    expect(spec.components.schemas.FinancialStatementsResponse).toBeTruthy();
+    expect(spec.components.schemas.WebhookListResponse).toBeTruthy();
+    expect(spec.components.schemas.FeatureFlagsResponse).toBeTruthy();
+    expect(spec.components.schemas.BiExportResponse).toBeTruthy();
+    expect(spec.components.schemas.BiDatasetName?.enum).toEqual(biStarOracle.views);
+
+    const expectedScopes: Record<string, string[]> = {
+      '/trial-balance': ['read:trial_balance'],
+      '/statements': ['read:statements'],
+      '/webhooks': ['read:webhooks'],
+      '/flags': ['read:flags'],
+      '/bi/exports/{dataset}': [...biStarOracle.requiredScopes],
+    };
+
+    for (const [pathKey, requiredScopes] of Object.entries(expectedScopes)) {
+      const op = spec.paths[pathKey]?.get;
+      expect(op, `${pathKey} GET missing`).toBeTruthy();
+      expect(op!['x-required-scopes']).toEqual(requiredScopes);
+      expect(op!.security).toEqual([{ ApiKeyAuth: requiredScopes }]);
+      expect(op!.responses['200']).toBeTruthy();
+      expect(op!.responses['401']).toEqual({ $ref: '#/components/responses/UnauthorizedError' });
+      expect(op!.responses['403']).toEqual({ $ref: '#/components/responses/ForbiddenError' });
+      expect(op!.responses['422']).toEqual({ $ref: '#/components/responses/ValidationError' });
+    }
+  });
+
+  it('ties out exported star-schema BI views strictly against fixtures/oracles/bi/star_schema_expected.json', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:fix11-bi-oracle@onefpa.test',
+      email: 'fix11-bi-oracle@onefpa.test',
+      displayName: 'FIX11 BI Oracle Owner',
+    };
+    const fixture = await seedTenant(owner, 'FIX11 BI Oracle Corp', 'BI-ORA');
+
+    const chartCsv = [
+      'code,name,type,normal_side,statement_line_key',
+      '1000,Operating Cash,asset,debit,bs.asset.cash',
+      '4000,Enterprise Revenue,revenue,credit,pl.revenue.service',
+    ].join('\n');
+    const chartRes = await fetch(`${baseUrl}/api/companies/${fixture.companyId}/chart/import`, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({ csvText: chartCsv }),
+    });
+    expect(chartRes.status).toBe(201);
+
+    const budgetCsv = [
+      'account_code,period,amount',
+      '4000,P01,125000.00',
+    ].join('\n');
+    const budgetRes = await fetch(`${baseUrl}/api/companies/${fixture.companyId}/budget/import`, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({ csvText: budgetCsv, fiscalYear: 2026, sourceFilename: 'bi-oracle-budget.csv' }),
+    });
+    expect(budgetRes.status).toBe(201);
+
+    const glCsv = [
+      'entry_ref,date,account_code,description,debit,credit',
+      'JE-BI-01,2026-01-15,1000,Annual invoice cash receipt,75000.00,',
+      'JE-BI-01,2026-01-15,4000,Annual invoice revenue,,75000.00',
+      'JE-BI-02,2026-02-15,1000,Expansion cash receipt,50000.00,',
+      'JE-BI-02,2026-02-15,4000,Expansion revenue,,50000.00',
+    ].join('\n');
+    const importRes = await fetch(`${baseUrl}/api/companies/${fixture.companyId}/import/commit`, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({ kind: 'actuals', sourceFilename: 'bi-oracle-gl.csv', csvText: glCsv }),
+    });
+    expect(importRes.status).toBe(201);
+
+    const biKeyRes = await fetch(`${baseUrl}/api/companies/${fixture.companyId}/developer/keys`, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({ name: 'FIX11 Oracle BI Key', scopes: [...biStarOracle.requiredScopes] }),
+    });
+    expect(biKeyRes.status).toBe(201);
+    const { rawToken } = (await biKeyRes.json()) as { rawToken: string };
+
+    const viewRows = new Map<string, number>();
+    let factBody: {
+      dataset: string;
+      rowCount: number;
+      payloadSha256: string;
+      totalDebit: string;
+      totalCredit: string;
+      rows: Array<{ debit?: string; credit?: string }>;
+    } | null = null;
+
+    for (const viewName of biStarOracle.views) {
+      const res = await fetch(`${baseUrl}/v1/bi/exports/${viewName}`, {
+        headers: { 'x-api-key': rawToken },
+      });
+      expect(res.status, `view ${viewName}`).toBe(200);
+      const body = (await res.json()) as {
+        dataset: string;
+        rowCount: number;
+        payloadSha256: string;
+        totalDebit: string;
+        totalCredit: string;
+        rows: Array<{ debit?: string; credit?: string }>;
+      };
+      expect(body.dataset).toBe(viewName);
+      expect(body.rowCount).toBeGreaterThan(0);
+      expect(body.rows).toHaveLength(body.rowCount);
+      viewRows.set(viewName, body.rowCount);
+      if (viewName === 'fact_gl_actuals') {
+        factBody = body;
+      }
+    }
+
+    expect(viewRows.get('dim_account')).toBeGreaterThanOrEqual(2);
+    expect(viewRows.get('dim_entity')).toBeGreaterThanOrEqual(1);
+    expect(viewRows.get('dim_period')).toBe(12);
+    expect(viewRows.get('fact_gl_actuals')).toBe(4);
+    expect(viewRows.get('fact_plan')).toBe(1);
+
+    expect(factBody).not.toBeNull();
+    expect(serialize(money(factBody!.totalDebit), 2)).toBe(biStarOracle.expectedTieOut.totalDebit);
+    expect(serialize(money(factBody!.totalCredit), 2)).toBe(biStarOracle.expectedTieOut.totalCredit);
+    expect(serialize(sub(money(factBody!.totalDebit), money(factBody!.totalCredit)), 2)).toBe(
+      biStarOracle.expectedTieOut.imbalanceDelta,
+    );
+
+    const recomputedDebit = sum(factBody!.rows.map((r) => money(String(r.debit ?? '0'))));
+    const recomputedCredit = sum(factBody!.rows.map((r) => money(String(r.credit ?? '0'))));
+    expect(serialize(recomputedDebit, 2)).toBe(biStarOracle.expectedTieOut.totalDebit);
+    expect(serialize(recomputedCredit, 2)).toBe(biStarOracle.expectedTieOut.totalCredit);
+
+    if (biStarOracle.expectedTieOut.readOnlyEnforcement) {
+      const writeAttempt = await fetch(`${baseUrl}/v1/bi/exports/fact_gl_actuals`, {
+        method: 'POST',
+        headers: { 'x-api-key': rawToken, 'content-type': 'application/json' },
+        body: JSON.stringify({ tamper: true }),
+      });
+      expect(writeAttempt.status).toBe(403);
+      expect(((await writeAttempt.json()) as { error: { code: string } }).error.code).toBe(
+        biStarOracle.expectedTieOut.readOnlyErrorCode,
+      );
+    }
+  });
+});
+

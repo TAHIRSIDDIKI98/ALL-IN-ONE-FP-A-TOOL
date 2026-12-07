@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useTransition } from 'react';
+import React, { useEffect, useRef, useState, useTransition, type KeyboardEvent } from 'react';
 import type { ApiClient } from '../api/client.js';
 import type {
   ReportScheduleRecord,
@@ -26,6 +26,12 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const scheduleTabRef = useRef<HTMLButtonElement | null>(null);
+  const alertTabRef = useRef<HTMLButtonElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   // New Schedule form
   const [schedName, setSchedName] = useState('');
@@ -62,6 +68,43 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
   useEffect(() => {
     loadData();
   }, [companyId]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButtonRef.current?.focus();
+
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key === 'Tab' && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0]!;
+        const last = focusable[focusable.length - 1]!;
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previousFocus?.focus?.();
+    };
+  }, []);
 
   const handleCreateSchedule = (e: React.FormEvent) => {
     e.preventDefault();
@@ -145,19 +188,51 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
     });
   };
 
+  const handleDrawerTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') {
+      return;
+    }
+    event.preventDefault();
+    const nextTab: 'schedules' | 'alerts' =
+      event.key === 'Home'
+        ? 'schedules'
+        : event.key === 'End'
+          ? 'alerts'
+          : activeTab === 'schedules'
+            ? 'alerts'
+            : 'schedules';
+    setActiveTab(nextTab);
+    (nextTab === 'schedules' ? scheduleTabRef : alertTabRef).current?.focus();
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs">
-      <div className="w-full max-w-xl h-full bg-white shadow-2xl flex flex-col overflow-y-auto p-6">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="distributions-drawer-title"
+        className="w-full max-w-xl h-full bg-white shadow-2xl flex flex-col overflow-y-auto p-6"
+      >
         <div className="flex items-center justify-between pb-4 border-b border-gray-200">
           <div>
-            <h2 className="text-xl font-bold text-gray-900">Scheduled Distributions & Alerts</h2>
+            <h2 id="distributions-drawer-title" className="text-xl font-bold text-gray-900">
+              Scheduled Distributions &amp; Alerts
+            </h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              SEC10 compliant PII/amount redaction & deep links.
+              SEC10 compliant PII/amount redaction &amp; deep links.
             </p>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
+            aria-label="Close Scheduled Distributions and Alerts dialog"
             className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-sm"
           >
             Close
@@ -176,9 +251,20 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
           </div>
         )}
 
-        <div className="flex gap-2 mt-4 border-b border-gray-200 pb-2">
+        <div
+          role="tablist"
+          aria-label="Distribution configuration sections"
+          onKeyDown={handleDrawerTabKeyDown}
+          className="flex gap-2 mt-4 border-b border-gray-200 pb-2"
+        >
           <button
+            ref={scheduleTabRef}
+            id="dist-tab-schedules"
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'schedules'}
+            aria-controls="dist-panel-schedules"
+            tabIndex={activeTab === 'schedules' ? 0 : -1}
             onClick={() => setActiveTab('schedules')}
             className={`px-4 py-2 text-sm font-medium rounded-sm ${
               activeTab === 'schedules'
@@ -189,7 +275,13 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
             Report Schedules ({schedules.length})
           </button>
           <button
+            ref={alertTabRef}
+            id="dist-tab-alerts"
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'alerts'}
+            aria-controls="dist-panel-alerts"
+            tabIndex={activeTab === 'alerts' ? 0 : -1}
             onClick={() => setActiveTab('alerts')}
             className={`px-4 py-2 text-sm font-medium rounded-sm ${
               activeTab === 'alerts'
@@ -201,7 +293,12 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
           </button>
         </div>
 
-        <div className="mt-4 flex-1">
+        <div
+          role="tabpanel"
+          id={activeTab === 'schedules' ? 'dist-panel-schedules' : 'dist-panel-alerts'}
+          aria-labelledby={activeTab === 'schedules' ? 'dist-tab-schedules' : 'dist-tab-alerts'}
+          className="mt-4 flex-1"
+        >
           {loading ? (
             <div className="text-center py-10 text-sm text-gray-500">Loading configurations...</div>
           ) : activeTab === 'schedules' ? (
@@ -209,8 +306,9 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
               <form onSubmit={handleCreateSchedule} className="p-4 bg-gray-50 rounded-sm border border-gray-200 space-y-3">
                 <h3 className="text-sm font-semibold text-gray-900">Add Report Schedule</h3>
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Schedule Name</label>
+                  <label htmlFor="dist-sched-name" className="block text-xs font-medium text-gray-700 mb-1">Schedule Name</label>
                   <input
+                    id="dist-sched-name"
                     type="text"
                     required
                     value={schedName}
@@ -221,8 +319,9 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Report Kind</label>
+                    <label htmlFor="dist-sched-kind" className="block text-xs font-medium text-gray-700 mb-1">Report Kind</label>
                     <select
+                      id="dist-sched-kind"
                       value={schedReportKind}
                       onChange={(e) => setSchedReportKind(e.target.value as ReportKind)}
                       className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-sm"
@@ -233,8 +332,9 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Cron Expression</label>
+                    <label htmlFor="dist-sched-cron" className="block text-xs font-medium text-gray-700 mb-1">Cron Expression</label>
                     <input
+                      id="dist-sched-cron"
                       type="text"
                       required
                       value={schedCron}
@@ -246,8 +346,9 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Channel</label>
+                    <label htmlFor="dist-sched-channel" className="block text-xs font-medium text-gray-700 mb-1">Channel</label>
                     <select
+                      id="dist-sched-channel"
                       value={schedChannel}
                       onChange={(e) => setSchedChannel(e.target.value as DistributionChannel)}
                       className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-sm"
@@ -259,8 +360,9 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Target (Email or https://)</label>
+                    <label htmlFor="dist-sched-target" className="block text-xs font-medium text-gray-700 mb-1">Target (Email or https://)</label>
                     <input
+                      id="dist-sched-target"
                       type="text"
                       required
                       value={schedTarget}
@@ -326,8 +428,9 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
                 <h3 className="text-sm font-semibold text-gray-900">Add Threshold Alert Rule</h3>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Rule Key</label>
+                    <label htmlFor="dist-alert-rule-key" className="block text-xs font-medium text-gray-700 mb-1">Rule Key</label>
                     <input
+                      id="dist-alert-rule-key"
                       type="text"
                       required
                       value={alertRuleKey}
@@ -337,8 +440,9 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Metric Key</label>
+                    <label htmlFor="dist-alert-metric-key" className="block text-xs font-medium text-gray-700 mb-1">Metric Key</label>
                     <input
+                      id="dist-alert-metric-key"
                       type="text"
                       required
                       value={alertMetricKey}
@@ -350,8 +454,9 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
                 </div>
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Operator</label>
+                    <label htmlFor="dist-alert-operator" className="block text-xs font-medium text-gray-700 mb-1">Operator</label>
                     <select
+                      id="dist-alert-operator"
                       value={alertOperator}
                       onChange={(e) => setAlertOperator(e.target.value as AlertOperator)}
                       className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-sm"
@@ -363,8 +468,9 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
                     </select>
                   </div>
                   <div className="col-span-2">
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Threshold Value</label>
+                    <label htmlFor="dist-alert-threshold" className="block text-xs font-medium text-gray-700 mb-1">Threshold Value</label>
                     <input
+                      id="dist-alert-threshold"
                       type="text"
                       required
                       value={alertThreshold}
@@ -376,8 +482,9 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Channel</label>
+                    <label htmlFor="dist-alert-channel" className="block text-xs font-medium text-gray-700 mb-1">Channel</label>
                     <select
+                      id="dist-alert-channel"
                       value={alertChannel}
                       onChange={(e) => setAlertChannel(e.target.value as DistributionChannel)}
                       className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-sm"
@@ -389,8 +496,9 @@ export const DistributionsDrawer: React.FC<DistributionsDrawerProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Target (https:// or email)</label>
+                    <label htmlFor="dist-alert-target" className="block text-xs font-medium text-gray-700 mb-1">Target (https:// or email)</label>
                     <input
+                      id="dist-alert-target"
                       type="text"
                       required
                       value={alertTarget}

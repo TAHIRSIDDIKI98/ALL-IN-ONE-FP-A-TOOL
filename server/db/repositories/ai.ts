@@ -278,6 +278,92 @@ export async function logAiEgressAudit(
   return res.rows[0]!;
 }
 
+export interface ReserveAiEgressSlotResult {
+  readonly reserved: boolean;
+  readonly policy: AiPolicyConfigRow;
+  readonly currentRequestCount: number;
+  readonly auditRow: AiEgressAuditRow;
+}
+
+/**
+ * Atomically checks and reserves an AI egress quota slot BEFORE any outbound LLM call (`NEON-025`).
+ * Acquires a company-scoped transaction advisory lock, locks `ai_policy_config`, counts hourly
+ * egress rows, and inserts an immutable audit reservation row (or a `RATE_LIMITED` row) in one TX.
+ */
+export async function reserveAiEgressSlot(
+  tx: SqlExecutor,
+  companyId: string,
+  actorId: string | null,
+  params: {
+    feature: 'variance_commentary' | 'nlq_query' | 'formula_builder';
+    endpoint: string;
+    modelUsed: string;
+    plannedMode: 'llm' | 'deterministic_fallback';
+    promptBytes: number;
+    redactionCount: number;
+    promptHash: string;
+    fallbackReason?: string;
+    nowUtc?: string;
+  },
+): Promise<ReserveAiEgressSlotResult> {
+  try {
+    await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`ai_quota:${companyId}`]);
+  } catch {
+    // Advisory locks optional in sandbox PGlite (already serialized via single-connection TX mutex).
+  }
+
+  await tx.query(
+    `INSERT INTO ai_policy_config (company_id, ai_enabled, max_requests_per_hour)
+     VALUES ($1, false, 60)
+     ON CONFLICT (company_id) DO NOTHING`,
+    [companyId],
+  );
+  const policyRes = await tx.query<AiPolicyConfigRow>(
+    `SELECT * FROM ai_policy_config WHERE company_id = $1 FOR UPDATE`,
+    [companyId],
+  );
+  const policy = policyRes.rows[0]!;
+  const nowUtc = params.nowUtc ?? new Date().toISOString();
+  const currentRequestCount = await countAiEgressLastHour(tx, companyId, nowUtc);
+
+  if (currentRequestCount >= policy.max_requests_per_hour) {
+    const auditRow = await logAiEgressAudit(tx, companyId, actorId, {
+      feature: params.feature,
+      endpoint: params.endpoint,
+      modelUsed: params.modelUsed,
+      mode: 'deterministic_fallback',
+      promptBytes: 0,
+      redactionCount: 0,
+      fallbackReason: 'RATE_LIMITED',
+      promptHash: 'rate_limited',
+    });
+    return {
+      reserved: false,
+      policy,
+      currentRequestCount,
+      auditRow,
+    };
+  }
+
+  const auditRow = await logAiEgressAudit(tx, companyId, actorId, {
+    feature: params.feature,
+    endpoint: params.endpoint,
+    modelUsed: params.modelUsed,
+    mode: params.plannedMode,
+    promptBytes: params.promptBytes,
+    redactionCount: params.redactionCount,
+    ...(params.fallbackReason ? { fallbackReason: params.fallbackReason } : {}),
+    promptHash: params.promptHash,
+  });
+
+  return {
+    reserved: true,
+    policy,
+    currentRequestCount,
+    auditRow,
+  };
+}
+
 export async function createNarrativeCommentary(
   db: SqlExecutor,
   companyId: string,

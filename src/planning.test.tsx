@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -3529,6 +3531,41 @@ describe('M2 Flux Waterfall & PVM Bridge view inside StatementsPage (WI-0036)', 
     expect(offline.allowed).toBe(false);
     expect(offline.message).toContain('Offline — read-only cached view; edits disabled');
     expect(resolveOfflineMutationGuard(true).allowed).toBe(true);
+  });
+
+  it('FIX-10 (NEON-030): implements WAI-ARIA tablist roles, roving tabIndex, aria-controls, and keyboard navigation on SpreadsheetAddinPanel, ModelGridPage, and StatementsPage', () => {
+    const emptyHtml = renderToStaticMarkup(
+      createElement(SpreadsheetAddinPanel, {
+        companyId: COMPANY_ID,
+        authToken: 'tok',
+        fiscalYear: 2026,
+        forcedState: 'empty',
+      }),
+    );
+    expect(emptyHtml).toContain('role="tablist"');
+    expect(emptyHtml).toContain('id="spreadsheet-tab-excel"');
+    expect(emptyHtml).toContain('aria-controls="spreadsheet-bridge-panel"');
+    expect(emptyHtml).toContain('tabindex="0"');
+    expect(emptyHtml).toContain('id="spreadsheet-tab-sheets"');
+    expect(emptyHtml).toContain('tabindex="-1"');
+    expect(emptyHtml).toContain('role="tabpanel"');
+    expect(emptyHtml).toContain('id="spreadsheet-bridge-panel"');
+    expect(emptyHtml).toContain('aria-labelledby="spreadsheet-tab-excel"');
+
+    for (const file of [
+      'src/components/SpreadsheetAddinPanel.tsx',
+      'src/pages/ModelGridPage.tsx',
+      'src/pages/StatementsPage.tsx',
+    ]) {
+      const src = readFileSync(join(process.cwd(), file), 'utf8');
+      expect(src, `${file} missing role="tablist"`).toContain('role="tablist"');
+      expect(src, `${file} missing role="tabpanel"`).toContain('role="tabpanel"');
+      expect(src, `${file} missing aria-controls`).toContain('aria-controls=');
+      expect(src, `${file} missing ArrowRight handler`).toContain('ArrowRight');
+      expect(src, `${file} missing ArrowLeft handler`).toContain('ArrowLeft');
+      expect(src, `${file} missing Home handler`).toContain('Home');
+      expect(src, `${file} missing End handler`).toContain('End');
+    }
   });
 });
 

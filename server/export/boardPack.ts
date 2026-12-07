@@ -3,6 +3,7 @@ import type { Content } from 'pdfmake/interfaces';
 import pdfmake from 'pdfmake/build/pdfmake.js';
 import helvetica from 'pdfmake/build/standard-fonts/Helvetica.js';
 import PptxGenJS from 'pptxgenjs';
+import { sanitizeSpreadsheetText } from '../../core/exceptions/index.js';
 import { evaluateKpiLibrary, type CurrencyScale } from '../../core/metrics/index.js';
 import { scaleForCurrency } from '../../core/money/index.js';
 import { STATEMENT_LINE_MAP } from '../../core/statements/index.js';
@@ -41,6 +42,7 @@ interface CompanyRow extends Record<string, unknown> {
 
 export interface BoardPackParams {
   readonly companyId: string;
+  readonly actorId?: string | undefined;
   readonly throughPeriodCode: string;
   readonly fiscalYear?: number | null;
 }
@@ -120,6 +122,7 @@ export async function buildBoardPackReport(
 
   const statements: FinancialStatements = await getFinancialStatements(db, {
     companyId: params.companyId,
+    ...(params.actorId === undefined ? {} : { actorId: params.actorId }),
     throughPeriodCode: params.throughPeriodCode,
     ...(params.fiscalYear === undefined || params.fiscalYear === null
       ? {}
@@ -127,6 +130,7 @@ export async function buildBoardPackReport(
   });
   const bva: BvaReport = await getBvaReport(db, {
     companyId: params.companyId,
+    ...(params.actorId === undefined ? {} : { actorId: params.actorId }),
     throughPeriodCode: params.throughPeriodCode,
     ...(params.fiscalYear === undefined || params.fiscalYear === null
       ? {}
@@ -426,14 +430,20 @@ export function buildFormulaBoardPackSheetData(sample: {
 async function renderXlsx(pack: BoardPackReport): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'OneFP&A';
-  workbook.title = `Board Pack - ${pack.companyName}`;
-  workbook.subject = pack.basis;
+  workbook.title = `Board Pack - ${sanitizeSpreadsheetText(pack.companyName)}`;
+  workbook.subject = sanitizeSpreadsheetText(pack.basis);
 
   for (const section of activeSectionsForPack(pack)) {
     const sheet = workbook.addWorksheet(SECTION_TITLES[section]);
     sheet.addRow(['Section', 'Key', 'Label', 'Value', 'Detail']);
     for (const row of pack.rows.filter((candidate) => candidate.section === section)) {
-      sheet.addRow([row.section, row.key, row.label, row.value, row.detail ?? '']);
+      sheet.addRow([
+        sanitizeSpreadsheetText(row.section),
+        sanitizeSpreadsheetText(row.key),
+        sanitizeSpreadsheetText(row.label),
+        row.value,
+        sanitizeSpreadsheetText(row.detail ?? ''),
+      ]);
     }
   }
 
@@ -442,7 +452,7 @@ async function renderXlsx(pack: BoardPackReport): Promise<Buffer> {
   formulas.addRow(['Line', 'Plan', 'Actual', 'Formula', 'Value', 'Variance Formula', 'Variance']);
   for (const row of pack.formulaSheet?.rows ?? []) {
     formulas.addRow([
-      row.label,
+      sanitizeSpreadsheetText(row.label),
       row.plan,
       row.actual,
       row.formula,
@@ -454,15 +464,21 @@ async function renderXlsx(pack: BoardPackReport): Promise<Buffer> {
 
   const provenance = workbook.addWorksheet('Provenance');
   provenance.addRow(['Field', 'Value']);
-  provenance.addRow(['Company', pack.companyName]);
-  provenance.addRow(['Currency', pack.baseCurrency]);
-  provenance.addRow(['Basis', pack.basis]);
-  provenance.addRow(['Disclosure', pack.disclosure]);
+  provenance.addRow(['Company', sanitizeSpreadsheetText(pack.companyName)]);
+  provenance.addRow(['Currency', sanitizeSpreadsheetText(pack.baseCurrency)]);
+  provenance.addRow(['Basis', sanitizeSpreadsheetText(pack.basis)]);
+  provenance.addRow(['Disclosure', sanitizeSpreadsheetText(pack.disclosure)]);
   for (const source of pack.sources) {
-    provenance.addRow(['Committed source', `${source.sourceFilename} (${source.sourceHash})`]);
+    provenance.addRow([
+      'Committed source',
+      sanitizeSpreadsheetText(`${source.sourceFilename} (${source.sourceHash})`),
+    ]);
   }
   for (const check of pack.articulation.checks) {
-    provenance.addRow([`Articulation ${check.id}`, `${check.passed ? 'pass' : 'fail'} ${check.delta}`]);
+    provenance.addRow([
+      sanitizeSpreadsheetText(`Articulation ${check.id}`),
+      sanitizeSpreadsheetText(`${check.passed ? 'pass' : 'fail'} ${check.delta}`),
+    ]);
   }
 
   return Buffer.from(await workbook.xlsx.writeBuffer());

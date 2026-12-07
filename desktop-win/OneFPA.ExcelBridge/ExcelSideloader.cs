@@ -60,12 +60,35 @@ public sealed class ExcelSideloader
                 nameof(manifestXml));
         }
 
-        if (manifestXml.IndexOf("http://", StringComparison.OrdinalIgnoreCase) >= 0
-            && manifestXml.IndexOf("https://", StringComparison.OrdinalIgnoreCase) >= 0)
+        System.Xml.XmlDocument xmlDoc = new System.Xml.XmlDocument();
+        try
+        {
+            xmlDoc.LoadXml(manifestXml);
+        }
+        catch (System.Xml.XmlException ex)
+        {
+            throw new ArgumentException($"SIDELOAD_MANIFEST_INVALID_XML: {ex.Message}", nameof(manifestXml), ex);
+        }
+
+        System.Xml.XmlNodeList? locations = xmlDoc.GetElementsByTagName("SourceLocation");
+        if (locations is null || locations.Count == 0)
         {
             throw new ArgumentException(
-                "SIDELOAD_REMOTE_ORIGIN: the desktop manifest must not contain any remote origin.",
+                "SIDELOAD_MANIFEST_MISSING_SOURCE: the manifest must declare at least one <SourceLocation>.",
                 nameof(manifestXml));
+        }
+
+        foreach (System.Xml.XmlNode node in locations)
+        {
+            string? value = node.Attributes?["DefaultValue"]?.Value;
+            if (string.IsNullOrWhiteSpace(value)
+                || !System.Text.RegularExpressions.Regex.IsMatch(value, @"^http://127\.0\.0\.1:\d+(/|$)", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+                || !value.StartsWith(loopbackOrigin, StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    "SIDELOAD_REMOTE_ORIGIN: every <SourceLocation> in the desktop manifest must target the exact loopback origin.",
+                    nameof(manifestXml));
+            }
         }
 
         Directory.CreateDirectory(CatalogDirectory);

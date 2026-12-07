@@ -66,7 +66,7 @@ export interface EquityRoundDilutionResult {
  * (`Recipe B`). Oracle: `fixtures/oracles/ma/ma_oracle.json`.
  */
 
-export type MaErrorCode = 'MA_CONSIDERATION_MISMATCH' | 'MA_INVALID_SHARE_COUNT';
+export type MaErrorCode = 'MA_CONSIDERATION_MISMATCH' | 'MA_INVALID_SHARE_COUNT' | 'MA_INVALID_RATE';
 
 export class MaError extends Error {
   public readonly code: MaErrorCode;
@@ -128,6 +128,9 @@ export function evaluateAcquisitionProForma(input: AcquisitionProFormaInput): Ac
   const preTaxSynergies = money(input.preTaxSynergies);
   const incrementalAmortization = money(input.incrementalAmortization);
   const taxRate = money(input.taxRate);
+  if (taxRate.lessThan(0) || taxRate.greaterThan(1)) {
+    throw new MaError('MA_INVALID_RATE', 'Tax rate must be between 0 and 1 inclusive.');
+  }
 
   const newSharesIssued = q0(div(stockConsideration, acquirerSharePrice, 0, 'HALF_UP'));
   const targetNetIdentifiableAssets = sub(targetIdentifiableAssets, targetLiabilitiesAssumed);
@@ -209,13 +212,33 @@ export function evaluateEquityRoundDilution(input: EquityRoundDilutionInput): Eq
   const safePrincipal = money(input.safePrincipal);
   const safeValuationCap = money(input.safeValuationCap);
   const safeDiscountPct = money(input.safeDiscountPct);
+  if (safePrincipal.lessThan(0) || safeValuationCap.lessThan(0)) {
+    throw new MaError('MA_INVALID_SHARE_COUNT', 'SAFE principal and valuation cap must not be negative.');
+  }
+  if (safeDiscountPct.lessThan(0) || safeDiscountPct.greaterThanOrEqualTo(100)) {
+    throw new MaError('MA_INVALID_RATE', 'SAFE discount percentage must be in [0, 100).');
+  }
 
-  const capPrice = div(safeValuationCap, preMoneyShares, 2, 'HALF_UP') ?? money('0');
   const discountFactor = sub(money('1'), div(safeDiscountPct, money('100'), 6, 'HALF_UP') ?? money('0'));
   const discountPrice = mul(money(pricedRoundSharePrice), discountFactor);
-  const safeConversionPriceDec = q2(capPrice.lessThan(discountPrice) ? capPrice : discountPrice);
-  const safeConversionPrice = safeConversionPriceDec;
-  const safeShares = q0(div(safePrincipal, money(safeConversionPriceDec), 0, 'HALF_UP'));
+  // Pre-money valuation cap conversion price per ma_oracle.json (cap / preMoneyShares vs discount).
+  const capPrice = safeValuationCap.greaterThan(0)
+    ? (div(safeValuationCap, preMoneyShares, 2, 'HALF_UP') ?? discountPrice)
+    : discountPrice;
+  const chosenSafePrice = capPrice.lessThan(discountPrice) ? capPrice : discountPrice;
+
+  let safeConversionPrice: string;
+  let safeShares: string;
+  if (safePrincipal.isZero()) {
+    safeConversionPrice = q2(chosenSafePrice.greaterThan(0) ? chosenSafePrice : money(pricedRoundSharePrice));
+    safeShares = '0';
+  } else {
+    if (chosenSafePrice.lessThanOrEqualTo(0)) {
+      throw new MaError('MA_INVALID_SHARE_COUNT', 'SAFE conversion price must be strictly positive.');
+    }
+    safeConversionPrice = q2(chosenSafePrice);
+    safeShares = q0(div(safePrincipal, money(safeConversionPrice), 0, 'HALF_UP'));
+  }
 
   const postRoundTotalSharesDec = sum([
     preMoneyShares,

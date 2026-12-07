@@ -21,9 +21,9 @@ public static class DecimalEngine
     /// <summary>Rounds a canonical decimal string half-up at <paramref name="scale"/> decimals.</summary>
     public static string RoundHalfUp(string input, int scale)
     {
-        if (scale < 0 || scale > 12)
+        if (scale < 0 || scale > 6)
         {
-            throw new ArgumentOutOfRangeException(nameof(scale), "scale must be between 0 and 12");
+            throw new ArgumentOutOfRangeException(nameof(scale), "scale must be between 0 and 6");
         }
 
         decimal value = decimal.Parse(input, NumberStyles.Float, CultureInfo.InvariantCulture);
@@ -37,6 +37,11 @@ public static class DecimalEngine
     /// </summary>
     public static string[] AllocateLargestRemainder(string totalStr, string[] weightStrs, int scale)
     {
+        if (scale < 0 || scale > 6)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scale), "scale must be between 0 and 6");
+        }
+
         if (weightStrs.Length == 0)
         {
             throw new ArgumentException("at least one weight is required", nameof(weightStrs));
@@ -124,6 +129,11 @@ public static class DecimalEngine
     /// <summary>Sum of canonical decimal strings, formatted at <paramref name="scale"/>.</summary>
     public static string Sum(IEnumerable<string> values, int scale)
     {
+        if (scale < 0 || scale > 6)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scale), "scale must be between 0 and 6");
+        }
+
         decimal total = 0m;
         foreach (string value in values)
         {

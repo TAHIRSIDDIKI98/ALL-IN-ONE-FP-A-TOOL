@@ -49,6 +49,11 @@ if ($LoopbackOrigin -notmatch '^http://127\.0\.0\.1:\d{2,5}$') {
     throw 'SIDELOAD_ORIGIN_INVALID: the desktop add-in may only point at http://127.0.0.1:<port>.'
 }
 
+$parsedCompanyId = [guid]::Empty
+if (-not [guid]::TryParse($CompanyId, [ref]$parsedCompanyId)) {
+    throw "COMPANY_ID_INVALID: -CompanyId must be a valid UUID, got '$CompanyId'."
+}
+
 $headers = @{ 'X-OneFPA-Desktop-Token' = $DesktopToken }
 $uri = "$LoopbackOrigin/api/companies/$CompanyId/spreadsheets/excel/desktop-manifest?origin=$([uri]::EscapeDataString($LoopbackOrigin))"
 $response = Invoke-RestMethod -Uri $uri -Headers $headers -Method Get

@@ -8,7 +8,7 @@ export const BenchmarkCohortRequestSchema = z.object({
    * boundary turns a former raw-`Error` 500 into a typed `422 VALIDATION_FAILED`.
    */
   samples: z.array(z.string().regex(/^[+-]?\d+(?:\.\d+)?$/, 'samples must be canonical decimal strings')),
-  minCohortSize: z.number().int().min(1).default(5),
+  minCohortSize: z.number().int().min(5).default(5),
 });
 export type BenchmarkCohortRequest = z.infer<typeof BenchmarkCohortRequestSchema>;
 

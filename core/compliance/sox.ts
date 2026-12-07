@@ -1,6 +1,6 @@
 import { money } from '../money/index.js';
 
-export type UserRole = 'viewer' | 'editor' | 'approver' | 'owner';
+export type UserRole = 'viewer' | 'editor' | 'reviewer' | 'approver' | 'owner';
 
 export interface SoxRule {
   readonly actionKind: string;
@@ -27,6 +27,7 @@ export interface SoxEvaluationResult {
 const ROLE_RANKS: Record<UserRole, number> = {
   viewer: 1,
   editor: 2,
+  reviewer: 3,
   approver: 3,
   owner: 4,
 };

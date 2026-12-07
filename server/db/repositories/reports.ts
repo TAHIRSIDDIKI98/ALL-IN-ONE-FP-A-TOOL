@@ -22,7 +22,9 @@ import type {
   TrialBalanceRow,
   TrialBalanceSource,
 } from '../../../shared/reports.js';
+import { evaluateDimensionAccess } from '../../../core/auth/dimPolicy.js';
 import type { SqlExecutor } from '../migrate.js';
+import { listDimensionPoliciesForUser } from './dimRbac.js';
 import { activeBatchPredicate } from './import.js';
 
 /**
@@ -69,6 +71,7 @@ interface PeriodKey {
 
 export interface TrialBalanceParams {
   readonly companyId: string;
+  readonly actorId?: string | undefined;
   readonly throughPeriodCode?: string | null;
   readonly fiscalYear?: number | null;
   readonly includeArchived?: boolean;
@@ -79,6 +82,99 @@ const EXCLUDE_COLD_ARCHIVED_SQL =
   `SELECT 1 FROM fiscal_year_archive fya ` +
   `WHERE fya.company_id = gl.company_id AND fya.fiscal_year = fp.fiscal_year AND fya.status = 'archived'` +
   `)`;
+
+interface ActorDimensionFilter {
+  readonly allowedEntityIds: readonly string[] | null;
+  readonly allowedDepartmentIds: readonly string[] | null;
+  readonly deniedDepartmentIds: readonly string[] | null;
+}
+
+async function resolveActorDimensionFilter(
+  db: SqlExecutor,
+  companyId: string,
+  actorId: string | undefined,
+): Promise<ActorDimensionFilter> {
+  if (actorId === undefined) {
+    return { allowedEntityIds: null, allowedDepartmentIds: null, deniedDepartmentIds: null };
+  }
+  const policies = await listDimensionPoliciesForUser(db, companyId, actorId);
+  if (policies.length === 0) {
+    return { allowedEntityIds: null, allowedDepartmentIds: null, deniedDepartmentIds: null };
+  }
+
+  let allowedEntityIds: readonly string[] | null = null;
+  const entityPolicies = policies.filter((p) => p.dimensionKind === 'entity');
+  if (entityPolicies.length > 0) {
+    const entRes = await db.query<{ id: string; code: string }>(
+      `SELECT id, code FROM entity WHERE company_id = $1`,
+      [companyId],
+    );
+    const allowed = entRes.rows
+      .filter((row) =>
+        evaluateDimensionAccess(entityPolicies, { dimensionKind: 'entity', dimensionCode: row.code }).allowed,
+      )
+      .map((row) => row.id);
+    if (entRes.rows.length > 0 && allowed.length === 0) {
+      throw new AppError('TENANT_FORBIDDEN', {
+        userMessage: 'Your dimension access policy denies access to all reporting entities.',
+      });
+    }
+    allowedEntityIds = allowed;
+  }
+
+  let allowedDepartmentIds: readonly string[] | null = null;
+  let deniedDepartmentIds: readonly string[] | null = null;
+  const deptPolicies = policies.filter((p) => p.dimensionKind === 'department');
+  if (deptPolicies.length > 0) {
+    const deptRes = await db.query<{ id: string; code: string }>(
+      `SELECT id, code FROM department WHERE company_id = $1`,
+      [companyId],
+    );
+    const hasAllowRule = deptPolicies.some((p) => p.effect === 'allow');
+    const allowed: string[] = [];
+    const denied: string[] = [];
+    for (const row of deptRes.rows) {
+      if (evaluateDimensionAccess(deptPolicies, { dimensionKind: 'department', dimensionCode: row.code }).allowed) {
+        allowed.push(row.id);
+      } else {
+        denied.push(row.id);
+      }
+    }
+    if (hasAllowRule) {
+      allowedDepartmentIds = allowed;
+    } else if (denied.length > 0) {
+      deniedDepartmentIds = denied;
+    }
+  }
+
+  return { allowedEntityIds, allowedDepartmentIds, deniedDepartmentIds };
+}
+
+function buildDimensionSqlClause(
+  dim: ActorDimensionFilter,
+  startIndex: number,
+  alias: string = 'gl',
+): { readonly sql: string; readonly params: unknown[] } {
+  const clauses: string[] = [];
+  const params: unknown[] = [];
+  let idx = startIndex;
+  if (dim.allowedEntityIds !== null) {
+    clauses.push(` AND ${alias}.entity_id = ANY($${String(idx)}::uuid[])`);
+    params.push(dim.allowedEntityIds);
+    idx += 1;
+  }
+  if (dim.allowedDepartmentIds !== null) {
+    clauses.push(` AND ${alias}.department_id = ANY($${String(idx)}::uuid[])`);
+    params.push(dim.allowedDepartmentIds);
+    idx += 1;
+  }
+  if (dim.deniedDepartmentIds !== null) {
+    clauses.push(` AND (${alias}.department_id IS NULL OR NOT (${alias}.department_id = ANY($${String(idx)}::uuid[])))`);
+    params.push(dim.deniedDepartmentIds);
+    idx += 1;
+  }
+  return { sql: clauses.join(''), params };
+}
 
 async function loadCompanyCurrency(db: SqlExecutor, companyId: string): Promise<string> {
   const res = await db.query<CompanyRow>(`SELECT base_currency FROM company WHERE id = $1`, [companyId]);
@@ -181,6 +277,8 @@ export async function getTrialBalance(
     statementLineKey: row.statement_line_key,
   }));
 
+  const dimFilter = await resolveActorDimensionFilter(db, params.companyId, params.actorId);
+
   const filter = periodFilter('fp', through === null ? null : through.key, 2);
   const yearOnlyClause =
     through === null && params.fiscalYear !== undefined && params.fiscalYear !== null
@@ -191,14 +289,16 @@ export async function getTrialBalance(
       ? [params.fiscalYear]
       : [];
   const archiveExclusionSql = params.includeArchived === true ? '' : EXCLUDE_COLD_ARCHIVED_SQL;
-  const lineParams: unknown[] = [params.companyId, ...filter.params, ...yearOnlyParams];
+  const baseParams: unknown[] = [params.companyId, ...filter.params, ...yearOnlyParams];
+  const dimClause = buildDimensionSqlClause(dimFilter, 1 + baseParams.length);
+  const lineParams: unknown[] = [...baseParams, ...dimClause.params];
   const lineRes = await db.query<LineRow>(
     `SELECT gl.entry_id, gl.account_id, gl.period_id, gl.debit::text AS debit, gl.credit::text AS credit
        FROM gl_line gl
        JOIN gl_entry ge ON ge.id = gl.entry_id
        JOIN fiscal_period fp ON fp.id = gl.period_id
       WHERE gl.company_id = $1
-        AND ${activeBatchPredicate('ge')}${filter.sql}${yearOnlyClause}${archiveExclusionSql}
+        AND ${activeBatchPredicate('ge')}${filter.sql}${yearOnlyClause}${archiveExclusionSql}${dimClause.sql}
       ORDER BY gl.entry_id ASC, gl.id ASC`,
     lineParams,
   );
@@ -254,6 +354,7 @@ export async function getTrialBalance(
 
 export interface PagedTrialBalanceParams {
   readonly companyId: string;
+  readonly actorId?: string | undefined;
   readonly offset?: number;
   readonly limit?: number;
   readonly search?: string;
@@ -345,15 +446,18 @@ export async function getPagedTrialBalance(
     through === null && params.fiscalYear !== undefined && params.fiscalYear !== null
       ? [params.fiscalYear]
       : [];
+  const dimFilter = await resolveActorDimensionFilter(db, params.companyId, params.actorId);
   const archiveExclusionSql = includeArchived ? '' : EXCLUDE_COLD_ARCHIVED_SQL;
-  const scopeParams: unknown[] = [params.companyId, ...filter.params, ...yearOnlyParams];
+  const baseScopeParams: unknown[] = [params.companyId, ...filter.params, ...yearOnlyParams];
+  const dimClause = buildDimensionSqlClause(dimFilter, 1 + baseScopeParams.length);
+  const scopeParams: unknown[] = [...baseScopeParams, ...dimClause.params];
 
   const scopedScopeSql = `
     FROM gl_line gl
     JOIN gl_entry ge ON ge.id = gl.entry_id
     JOIN fiscal_period fp ON fp.id = gl.period_id
    WHERE gl.company_id = $1
-     AND ${activeBatchPredicate('ge')}${filter.sql}${yearOnlyClause}${archiveExclusionSql}
+     AND ${activeBatchPredicate('ge')}${filter.sql}${yearOnlyClause}${archiveExclusionSql}${dimClause.sql}
   `;
 
   const pagedIds = pageAccountsRes.rows.map((r) => r.id);
@@ -553,6 +657,7 @@ export async function getAccountDrilldown(
 
 export interface StatementsParams {
   readonly companyId: string;
+  readonly actorId?: string | undefined;
   readonly throughPeriodCode: string;
   readonly fiscalYear?: number | null;
   readonly includeArchived?: boolean;
@@ -619,7 +724,16 @@ export async function getFinancialStatements(
   }));
   const accountsById = new Map(accounts.map((account) => [account.id, account]));
 
+  const dimFilter = await resolveActorDimensionFilter(db, params.companyId, params.actorId);
   const stmtArchiveExclusion = params.includeArchived === true ? '' : EXCLUDE_COLD_ARCHIVED_SQL;
+  const stmtBaseParams: unknown[] = [
+    params.companyId,
+    fromKey.fiscalYear,
+    fromKey.periodNo,
+    throughKey.fiscalYear,
+    throughKey.periodNo,
+  ];
+  const stmtDimClause = buildDimensionSqlClause(dimFilter, 1 + stmtBaseParams.length);
   const lineRes = await db.query<LineRow | (LineRow & { in_range: boolean })>(
     `SELECT gl.entry_id, gl.account_id, gl.period_id, gl.debit::text AS debit, gl.credit::text AS credit,
             (fp.fiscal_year > $2 OR (fp.fiscal_year = $2 AND fp.period_no >= $3)) AS in_range
@@ -627,10 +741,10 @@ export async function getFinancialStatements(
        JOIN gl_entry ge ON ge.id = gl.entry_id
        JOIN fiscal_period fp ON fp.id = gl.period_id
       WHERE gl.company_id = $1
-        AND ${activeBatchPredicate('ge')}${stmtArchiveExclusion}
+        AND ${activeBatchPredicate('ge')}${stmtArchiveExclusion}${stmtDimClause.sql}
         AND (fp.fiscal_year < $4 OR (fp.fiscal_year = $4 AND fp.period_no <= $5))
       ORDER BY gl.entry_id ASC, gl.id ASC`,
-    [params.companyId, fromKey.fiscalYear, fromKey.periodNo, throughKey.fiscalYear, throughKey.periodNo],
+    [...stmtBaseParams, ...stmtDimClause.params],
   );
 
   const activity: GlLineFact[] = [];

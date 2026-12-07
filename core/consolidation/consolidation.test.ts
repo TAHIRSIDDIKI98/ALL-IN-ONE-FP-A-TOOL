@@ -158,4 +158,49 @@ describe('WI-0047 /core/consolidation (P25, §11.6 FX1–FX5)', () => {
       }),
     ).toThrow('NO_ENTITIES');
   });
+
+  it('FIX-06: rejects competing multiple parents for the same child and posts equity-method pickup to 4910 excluded from totalRevenue', () => {
+    const multiParentInput: ConsolidationInput = {
+      ...ORACLE.input,
+      ownerships: [
+        ...ORACLE.input.ownerships,
+        {
+          parentEntityId: ORACLE.input.entities[2]!.entityId,
+          childEntityId: ORACLE.input.entities[1]!.entityId,
+          ownershipPct: '20',
+          method: 'full',
+        },
+      ],
+    };
+    try {
+      consolidateGroup(multiParentInput);
+      expect.unreachable('Expected MULTIPLE_PARENTS');
+    } catch (err) {
+      expect((err as ConsolidationError).code).toBe('MULTIPLE_PARENTS');
+    }
+
+    const equityInput: ConsolidationInput = {
+      ...ORACLE.input,
+      icRules: [],
+      ownerships: [
+        ORACLE.input.ownerships[0]!,
+        {
+          ...ORACLE.input.ownerships[1]!,
+          ownershipPct: '30',
+          method: 'equity',
+        },
+      ],
+    };
+    const res = consolidateGroup(equityInput);
+    expect(res.groupBsBalanced).toBe(true);
+    expect(res.groupTbBalanced).toBe(true);
+    expect(res.equityMethodIncome).toBeDefined();
+    expect(Number(res.equityMethodIncome)).toBeGreaterThan(0);
+    // DE revenue = 5000 * 1.08 = 5400; equity pickup must NOT inflate top-line totalRevenue
+    const usRev = Number(res.entityTranslations.find((e) => e.entityCode === 'ENT-US')?.translatedRevenue ?? 0);
+    const ukRev = Number(res.entityTranslations.find((e) => e.entityCode === 'ENT-UK')?.translatedRevenue ?? 0);
+    expect(res.totalRevenue).toBe((usRev + ukRev).toFixed(2));
+    expect(res.consolidatedTrialBalance.some((l) => l.accountCode === '4910')).toBe(true);
+    expect(res.consolidatedTrialBalance.some((l) => l.accountCode === '4850')).toBe(false);
+  });
 });

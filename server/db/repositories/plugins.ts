@@ -80,13 +80,17 @@ async function loadRole(
 export async function listPluginRuns(
   db: SqlExecutor,
   companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
 ): Promise<readonly PluginRunRecord[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const res = await db.query<PluginRunRow>(
     `SELECT id, company_id, listing_id, fuel_limit, fuel_used, status, output_json, error_code, created_at
        FROM plugin_execution_run
       WHERE company_id = $1
-      ORDER BY created_at DESC, id DESC`,
-    [companyId],
+      ORDER BY created_at DESC, id DESC
+      LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
   return res.rows.map(mapRun);
 }
@@ -127,6 +131,21 @@ export async function evaluatePluginListing(
 
   // A revoked publisher is a hard stop (`EXT4`): the kill switch must block execution immediately.
   await assertPublisherActive(tx, params.companyId, params.listingId);
+
+  const installRes = await tx.query<{ id: string }>(
+    `SELECT id
+       FROM marketplace_install
+      WHERE company_id = $1 AND listing_id = $2 AND status = 'installed'
+      ORDER BY created_at DESC
+      LIMIT 1`,
+    [params.companyId, params.listingId],
+  );
+  if (installRes.rows.length === 0) {
+    throw new AppError('TENANT_FORBIDDEN', {
+      userMessage: 'This marketplace plugin must be installed before it can be evaluated.',
+      details: { code: 'PLUGIN_NOT_INSTALLED' },
+    });
+  }
 
   // The VM clamps to MAX_PLUGIN_FUEL internally; the persisted limit records the clamped ceiling so
   // the stored fuel meter can never disagree with what the interpreter actually enforced.

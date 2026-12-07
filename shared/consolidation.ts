@@ -207,6 +207,7 @@ export const ConsolidationRunSummarySchema = z.object({
   totalCta: DecimalStringSchema,
   totalRevenue: DecimalStringSchema,
   totalExpenses: DecimalStringSchema,
+  equityMethodIncome: DecimalStringSchema.optional(),
   consolidatedNetIncome: DecimalStringSchema,
   controllingNetIncome: DecimalStringSchema,
   nciNetIncome: DecimalStringSchema,

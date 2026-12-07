@@ -15,12 +15,16 @@ export interface WorkspaceCompany {
   readonly periodCount: number;
 }
 
+export type WorkspaceCompanyRole = 'owner' | 'editor' | 'reviewer' | 'viewer';
+
 export interface WorkspaceStoreState {
   /** Bearer token for the spine API. Memory only: a reload re-authenticates (§3.2). */
   readonly authToken: string | null;
   readonly sessionState: ScreenUiState;
   readonly sessionError: string | null;
   readonly userEmail: string | null;
+  readonly userId: string | null;
+  readonly userRole: WorkspaceCompanyRole | null;
   readonly company: WorkspaceCompany | null;
   readonly displayLocale: SupportedLocale;
   readonly displayTimeZone: string;
@@ -29,7 +33,12 @@ export interface WorkspaceStoreState {
   readonly setAuthToken: (token: string | null) => void;
   readonly setSessionLoading: () => void;
   readonly setSessionError: (message: string) => void;
-  readonly signInSuccess: (email: string) => void;
+  readonly signInSuccess: (
+    email: string,
+    userId?: string | null,
+    userRole?: WorkspaceCompanyRole | null,
+  ) => void;
+  readonly setSessionActor: (userId: string | null, userRole: WorkspaceCompanyRole | null) => void;
   readonly signOut: () => void;
   readonly saveCompany: (company: WorkspaceCompany) => void;
   readonly setDisplayLocale: (locale: SupportedLocale) => void;
@@ -43,6 +52,8 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
   sessionState: 'empty',
   sessionError: null,
   userEmail: null,
+  userId: null,
+  userRole: null,
   company: null,
   displayLocale: 'en-US',
   displayTimeZone: 'UTC',
@@ -52,13 +63,28 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
   setAuthToken: (token: string | null) => set({ authToken: token }),
   setSessionLoading: () => set({ sessionState: 'loading', sessionError: null }),
   setSessionError: (message: string) => set({ sessionState: 'error', sessionError: message }),
-  signInSuccess: (email: string) => set({ sessionState: 'populated', sessionError: null, userEmail: email }),
+  signInSuccess: (
+    email: string,
+    userId: string | null = null,
+    userRole: WorkspaceCompanyRole | null = null,
+  ) =>
+    set({
+      sessionState: 'populated',
+      sessionError: null,
+      userEmail: email,
+      userId,
+      userRole,
+    }),
+  setSessionActor: (userId: string | null, userRole: WorkspaceCompanyRole | null) =>
+    set({ userId, userRole }),
   signOut: () =>
     set({
       authToken: null,
       sessionState: 'empty',
       sessionError: null,
       userEmail: null,
+      userId: null,
+      userRole: null,
       company: null,
       mappingDecisions: {},
       quarantinedMappings: {},

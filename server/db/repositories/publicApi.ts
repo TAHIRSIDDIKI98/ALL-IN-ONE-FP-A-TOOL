@@ -3,6 +3,7 @@ import type { SqlExecutor } from '../migrate.js';
 import { appendAuditLog } from '../../audit/index.js';
 import { AppError } from '../../../shared/errors.js';
 import { buildCanonicalWebhookMessage } from '../../../core/ops/webhooks.js';
+import { assertSafeWebhookUrl } from '../../security/webhookSsrf.js';
 
 export interface ApiKeyRecord {
   readonly id: string;
@@ -142,6 +143,7 @@ export async function createWebhookSubscription(
   secret: string,
   occurredAt: string,
 ): Promise<WebhookSubscriptionRecord> {
+  await assertSafeWebhookUrl(url);
   const id = randomUUID();
   const secretHash = createHash('sha256').update(secret).digest('hex');
 
@@ -199,9 +201,9 @@ export async function pingWebhook(
   db: SqlExecutor,
   companyId: string,
   subId: string,
-  userId: string,
-  occurredAt: string,
-): Promise<{ readonly status: 'delivered' | 'failed'; readonly signature: string }> {
+  _userId: string,
+  _occurredAt: string,
+): Promise<{ readonly status: 'preview_signed'; readonly delivered: false; readonly signature: string }> {
   const subRes = await db.query(
     `SELECT id, url, secret_hash AS "secretHash" FROM webhook_subscription WHERE id = $1 AND company_id = $2`,
     [subId, companyId],
@@ -211,22 +213,15 @@ export async function pingWebhook(
     throw new AppError('NOT_FOUND', { userMessage: 'Webhook subscription not found.' });
   }
 
+  await assertSafeWebhookUrl(sub.url);
+
   const payload = JSON.stringify({ event: 'ping', timestamp: Date.now(), companyId });
   const timestamp = Math.floor(Date.now() / 1000);
   const canonical = buildCanonicalWebhookMessage(timestamp, payload);
-  // Note: we store secret_hash, but for signing test ping we can use a test HMAC or derive from secret_hash
   const signature = createHmac('sha256', sub.secretHash).update(canonical).digest('hex');
   const signatureHeader = `t=${timestamp},v1=${signature}`;
-  const payloadSha256 = createHash('sha256').update(payload).digest('hex');
 
-  const deliveryId = randomUUID();
-  await db.query(
-    `INSERT INTO webhook_delivery (id, company_id, subscription_id, event_type, payload_sha256, signature_header, status, created_at)
-     VALUES ($1, $2, $3, 'ping', $4, $5, 'delivered', $6)`,
-    [deliveryId, companyId, subId, payloadSha256, signatureHeader, occurredAt],
-  );
-
-  return { status: 'delivered', signature: signatureHeader };
+  return { status: 'preview_signed', delivered: false, signature: signatureHeader };
 }
 
 export async function getFeatureFlags(db: SqlExecutor, companyId: string): Promise<Record<string, boolean>> {

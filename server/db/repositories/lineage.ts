@@ -396,9 +396,12 @@ export async function persistBatchLineageNodes(
   );
 
   for (const group of params.postable) {
-    const entryId = params.entryIdsByRef.get(group.ref);
     const first = group.rows[0];
-    if (entryId === undefined || first === undefined) continue;
+    if (first === undefined) continue;
+    const entryId =
+      params.entryIdsByRef.get(`${group.ref}|${first.row.postingDate}`) ??
+      params.entryIdsByRef.get(group.ref);
+    if (entryId === undefined) continue;
 
     const entryKey = `gl_entry:${entryId}`;
     addNode(

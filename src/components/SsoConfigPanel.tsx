@@ -68,6 +68,12 @@ export const SsoConfigPanel: React.FC<SsoConfigPanelProps> = ({
       return;
     }
 
+    const trimmedSecret = clientSecret.trim();
+    if (config === null && trimmedSecret.length === 0) {
+      setErrorMsg('Client secret is required for initial SSO configuration.');
+      return;
+    }
+
     startTransition(async () => {
       try {
         const updated = await client.upsertSsoConfig(companyId, {
@@ -76,7 +82,7 @@ export const SsoConfigPanel: React.FC<SsoConfigPanelProps> = ({
           allowedDomains,
           certificateFingerprint: certificateFingerprint.trim(),
           clientId: clientId.trim(),
-          clientSecret: clientSecret.trim() || 'placeholder-secret',
+          ...(trimmedSecret.length > 0 ? { clientSecret: trimmedSecret } : {}),
           enforced,
         });
         setConfig(updated);
@@ -135,8 +141,9 @@ export const SsoConfigPanel: React.FC<SsoConfigPanelProps> = ({
         <form onSubmit={handleSave} className="space-y-4 rounded border border-slate-200 bg-slate-50 p-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700">Protocol</label>
+              <label htmlFor="sso-config-protocol" className="block text-xs font-medium text-slate-700">Protocol</label>
               <select
+                id="sso-config-protocol"
                 value={protocol}
                 onChange={(e) => setProtocol(e.target.value as 'saml' | 'oidc')}
                 className="mt-1 w-full rounded border border-slate-300 px-3 py-1.5 text-xs"
@@ -146,8 +153,9 @@ export const SsoConfigPanel: React.FC<SsoConfigPanelProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Issuer URL (https://)</label>
+              <label htmlFor="sso-config-issuer-url" className="block text-xs font-medium text-slate-700">Issuer URL (https://)</label>
               <input
+                id="sso-config-issuer-url"
                 type="url"
                 value={issuerUrl}
                 onChange={(e) => setIssuerUrl(e.target.value)}
@@ -160,8 +168,9 @@ export const SsoConfigPanel: React.FC<SsoConfigPanelProps> = ({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700">Allowed Domains (comma separated)</label>
+              <label htmlFor="sso-config-allowed-domains" className="block text-xs font-medium text-slate-700">Allowed Domains (comma separated)</label>
               <input
+                id="sso-config-allowed-domains"
                 type="text"
                 value={allowedDomainsInput}
                 onChange={(e) => setAllowedDomainsInput(e.target.value)}
@@ -171,8 +180,9 @@ export const SsoConfigPanel: React.FC<SsoConfigPanelProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Certificate Fingerprint</label>
+              <label htmlFor="sso-config-cert-fingerprint" className="block text-xs font-medium text-slate-700">Certificate Fingerprint</label>
               <input
+                id="sso-config-cert-fingerprint"
                 type="text"
                 value={certificateFingerprint}
                 onChange={(e) => setCertificateFingerprint(e.target.value)}
@@ -185,8 +195,9 @@ export const SsoConfigPanel: React.FC<SsoConfigPanelProps> = ({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700">Client ID / Entity ID</label>
+              <label htmlFor="sso-config-client-id" className="block text-xs font-medium text-slate-700">Client ID / Entity ID</label>
               <input
+                id="sso-config-client-id"
                 type="text"
                 value={clientId}
                 onChange={(e) => setClientId(e.target.value)}
@@ -196,12 +207,14 @@ export const SsoConfigPanel: React.FC<SsoConfigPanelProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Client Secret (Write-only)</label>
+              <label htmlFor="sso-config-client-secret" className="block text-xs font-medium text-slate-700">Client Secret (Write-only)</label>
               <input
+                id="sso-config-client-secret"
                 type="password"
                 value={clientSecret}
                 onChange={(e) => setClientSecret(e.target.value)}
-                placeholder="Enter secret to update"
+                required={config === null}
+                placeholder={config ? 'Leave blank to preserve existing secret' : 'Enter client secret'}
                 className="mt-1 w-full rounded border border-slate-300 px-3 py-1.5 text-xs font-mono"
               />
             </div>

@@ -19,38 +19,52 @@ interface BiRow extends Record<string, unknown> {
   credit?: string | number;
 }
 
+function clampPageLimit(limit: number | undefined, fallback: number, max: number): number {
+  if (limit === undefined || !Number.isFinite(limit)) return fallback;
+  return Math.min(max, Math.max(1, Math.trunc(limit)));
+}
+
+function clampPageOffset(offset: number | undefined): number {
+  if (offset === undefined || !Number.isFinite(offset)) return 0;
+  return Math.max(0, Math.trunc(offset));
+}
+
 export async function exportBiDataset(
   tx: SqlExecutor,
   params: {
     readonly companyId: string;
     readonly actorId: string;
     readonly datasetName: BiDatasetName;
+    readonly limit?: number;
+    readonly offset?: number;
   },
 ): Promise<{ readonly manifest: BiManifest; readonly rows: readonly BiRow[] }> {
   const { companyId, actorId, datasetName } = params;
+  const limit = clampPageLimit(params.limit, 1000, 1000);
+  const offset = clampPageOffset(params.offset);
 
   let queryText = '';
   switch (datasetName) {
     case 'dim_account':
-      queryText = 'SELECT * FROM dim_account WHERE company_id = $1';
+      queryText = 'SELECT * FROM dim_account WHERE company_id = $1 ORDER BY code ASC, account_id ASC LIMIT $2 OFFSET $3';
       break;
     case 'dim_period':
-      queryText = 'SELECT * FROM dim_period WHERE company_id = $1';
+      queryText = 'SELECT * FROM dim_period WHERE company_id = $1 ORDER BY start_date ASC, period_id ASC LIMIT $2 OFFSET $3';
       break;
     case 'dim_entity':
-      queryText = 'SELECT * FROM dim_entity WHERE company_id = $1';
+      queryText = 'SELECT * FROM dim_entity WHERE company_id = $1 ORDER BY code ASC, entity_id ASC LIMIT $2 OFFSET $3';
       break;
     case 'fact_gl_actuals':
-      queryText = 'SELECT * FROM fact_gl_actuals WHERE company_id = $1';
+      queryText = 'SELECT * FROM fact_gl_actuals WHERE company_id = $1 ORDER BY entry_date ASC, gl_line_id ASC LIMIT $2 OFFSET $3';
       break;
     case 'fact_plan':
-      queryText = 'SELECT * FROM fact_plan WHERE company_id = $1';
+      queryText = 'SELECT * FROM fact_plan WHERE company_id = $1 ORDER BY plan_line_id ASC LIMIT $2 OFFSET $3';
       break;
     default:
       throw new AppError('VALIDATION_FAILED', { userMessage: `Unknown BI dataset: ${datasetName}` });
   }
 
-  const res = await tx.query<BiRow>(queryText, [companyId]);
+  const res = await tx.query<BiRow>(queryText, [companyId, limit, offset]);
   const rows = res.rows;
   const rowCount = rows.length;
 
@@ -115,7 +129,10 @@ export async function exportBiDataset(
 export async function listBiManifests(
   tx: SqlExecutor,
   companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
 ): Promise<readonly BiManifest[]> {
+  const limit = clampPageLimit(options?.limit, 200, 500);
+  const offset = clampPageOffset(options?.offset);
   const res = await tx.query<{
     id: string;
     company_id: string;
@@ -129,8 +146,9 @@ export async function listBiManifests(
     `SELECT id, company_id, dataset_name, row_count, payload_sha256, total_debit, total_credit, created_at
      FROM bi_export_manifest
      WHERE company_id = $1
-     ORDER BY created_at DESC`,
-    [companyId],
+     ORDER BY created_at DESC
+     LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
 
   return res.rows.map((row) => ({

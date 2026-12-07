@@ -49,6 +49,13 @@ const MIGRATION_SENTINEL_CHECKS: Readonly<Record<string, string>> = {
     '0036_m6_ecosystem_payouts.sql': "SELECT to_regclass('public.publisher_account') AS reg",
     '0037_m6_partner_benchmarks.sql': "SELECT to_regclass('public.licensed_benchmark_feed') AS reg",
     '0038_desktop_sync.sql': "SELECT to_regclass('public.desktop_sync_checkpoint') AS reg",
+    '0039_audit_concurrency_guards.sql': "SELECT to_regclass('public.audit_log_company_prev_hash_ux') AS reg",
+    '0040_sox_role_alignment.sql':
+      "SELECT pg_get_constraintdef(oid) AS reg FROM pg_constraint WHERE conname = 'approval_matrix_rule_required_role_check' AND pg_get_constraintdef(oid) LIKE '%reviewer%'",
+    '0041_ownership_history.sql':
+      "SELECT conname AS reg FROM pg_constraint WHERE conname = 'entity_ownership_history_ux'",
+    '0042_stripe_idempotency.sql':
+      "SELECT column_name AS reg FROM information_schema.columns WHERE table_name = 'subscription_state' AND column_name = 'last_stripe_event_id'",
   };
 
 export function listMigrationFiles(migrationsDir: string): string[] {

@@ -6,7 +6,7 @@ import express, {
   type Response,
 } from 'express';
 import { z } from 'zod';
-import { generateFiscalYears, type CalendarGenerateOptions, buildSlackSignatureBaseString, parseOmniApprovalAction, buildOmniNotificationPayload } from '../core/index.js';
+import { generateFiscalYears, type CalendarGenerateOptions, buildSlackSignatureBaseString, isSlackTimestampFresh, parseOmniApprovalAction, buildOmniNotificationPayload } from '../core/index.js';
 import { evaluateMessyGlCsv } from '../core/import/index.js';
 import { buildDesktopLoopbackExcelManifest, DesktopExcelManifestResponseSchema } from '../shared/spreadsheets.js';
 import { money, serialize } from '../core/money/index.js';
@@ -44,6 +44,7 @@ import {
   type TokenVerifier,
 } from './auth/session.js';
 import type { DatabaseHandle } from './db/client.js';
+import type { SqlExecutor } from './db/migrate.js';
 import {
   ImportCommitRequestSchema,
   ImportCommitResultSchema,
@@ -69,7 +70,7 @@ import { ApprovalMatrixRuleSchema, CreateApprovalMatrixRuleSchema, ControlAttest
 import { validateSsoConfigInput, verifySyntheticSsoAssertion } from '../core/auth/sso.js';
 import { evaluateSoxApproval } from '../core/compliance/sox.js';
 import { evaluateFinOpsBudget } from '../core/ops/observability.js';
-import { getSubscriptionState, upsertSubscriptionState, assertCompanyEntitled } from './db/repositories/billing.js';
+import { getSubscriptionState, upsertSubscriptionState, assertCompanyEntitled, applyStripeWebhookEvent } from './db/repositories/billing.js';
 import { UpsertSubscriptionRequestSchema, SubscriptionStateSchema } from '../shared/billing.js';
 import { verifyStripeWebhookSignature } from './billing/stripe.js';
 import { listDsrRequests, createDsrRequest, executeDsrRequest } from './db/repositories/dsr.js';
@@ -125,7 +126,7 @@ import {
   CopilotSessionRecordSchema,
   CopilotStressProposalRequestSchema,
 } from '../shared/ai.js';
-import { DsrRequestSchema, CreateDsrRequestSchema } from '../shared/privacy.js';
+import { DsrRequestSchema, CreateDsrRequestSchema, ExecuteDsrRequestSchema } from '../shared/privacy.js';
 import { CreateApiKeySchema, CreateWebhookSubscriptionSchema, SetFeatureFlagSchema } from '../shared/publicApi.js';
 import { BiDatasetNameSchema } from '../shared/biServing.js';
 import { exportBiDataset, listBiManifests } from './db/repositories/biServing.js';
@@ -467,7 +468,7 @@ import {
   countAiEgressLastHour,
   createNarrativeCommentary,
   getAiPolicyConfig,
-  logAiEgressAudit,
+  reserveAiEgressSlot,
   resolveStatementFact,
   transitionNarrativeStatus,
   updateAiPolicyConfig,
@@ -656,8 +657,12 @@ export function createSpineApp(context: SpineContext) {
   };
   // The import route is the only endpoint that may receive a large body, so it owns its parser and
   // is registered BEFORE the standard parser; every other route keeps the tight 2 MB limit (§4.4).
-  const importBody = express.json({ limit: '6mb' });
-  const standardJson = express.json({ limit: '2mb' });
+  type RawBodyRequest = Request & { rawBody?: Buffer };
+  const rawBodyVerify = (req: Request, _res: Response, buf: Buffer): void => {
+    (req as RawBodyRequest).rawBody = buf;
+  };
+  const importBody = express.json({ limit: '6mb', verify: rawBodyVerify });
+  const standardJson = express.json({ limit: '2mb', verify: rawBodyVerify });
 
   /**
    * Session identity AND membership of the named company, in that order: a foreign tenant gets the
@@ -675,6 +680,38 @@ export function createSpineApp(context: SpineContext) {
     return { companyId, userId: user.id };
   }
 
+  type CompanyMemberRole = 'owner' | 'editor' | 'reviewer' | 'viewer';
+
+  async function getActorCompanyRole(
+    executor: SqlExecutor,
+    companyId: string,
+    userId: string,
+  ): Promise<CompanyMemberRole> {
+    const res = await executor.query<{ role: CompanyMemberRole }>(
+      `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
+      [companyId, userId],
+    );
+    const role = res.rows[0]?.role;
+    if (role === undefined) {
+      throw new AppError('TENANT_FORBIDDEN');
+    }
+    return role;
+  }
+
+  async function requireCompanyRole(
+    executor: SqlExecutor,
+    companyId: string,
+    userId: string,
+    allowedRoles: readonly CompanyMemberRole[],
+    userMessage?: string,
+  ): Promise<CompanyMemberRole> {
+    const role = await getActorCompanyRole(executor, companyId, userId);
+    if (!allowedRoles.includes(role)) {
+      throw new AppError('TENANT_FORBIDDEN', userMessage === undefined ? undefined : { userMessage });
+    }
+    return role;
+  }
+
   app.post(
     '/api/companies/:companyId/import/commit',
     requireAuth,
@@ -682,6 +719,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may commit GL imports.',
+        );
         const body = parseBody(ImportCommitRequestSchema, req.body);
         const bytes = Buffer.byteLength(body.csvText, 'utf8');
         if (bytes > MAX_IMPORT_BYTES) {
@@ -806,6 +850,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may approve onboarding mappings.',
+        );
         const body = parseBody(OnboardingApproveMappingsRequestSchema, req.body);
         const bytes = Buffer.byteLength(body.csvText, 'utf8');
         if (bytes > MAX_IMPORT_BYTES) {
@@ -836,6 +887,15 @@ export function createSpineApp(context: SpineContext) {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
         const body = parseBody(OnboardingRehearseRequestSchema, req.body);
+        if (body.mode !== 'dry_run') {
+          await requireCompanyRole(
+            db,
+            companyId,
+            userId,
+            ['owner', 'editor'],
+            'Only workspace owners and editors may commit onboarding rehearsals.',
+          );
+        }
         const bytes = Buffer.byteLength(body.csvText, 'utf8');
         if (bytes > MAX_IMPORT_BYTES) {
           throw new AppError('IMPORT_FILE_TOO_LARGE', {
@@ -885,7 +945,9 @@ export function createSpineApp(context: SpineContext) {
     }
   });
 
-  if (sandboxSecret !== null && verifier.kind === 'sandbox-hmac') {
+  const allowSandboxAuth =
+    process.env['NODE_ENV'] !== 'production' && process.env['ALLOW_SANDBOX_AUTH'] !== 'false';
+  if (allowSandboxAuth && sandboxSecret !== null && verifier.kind === 'sandbox-hmac') {
     app.post('/api/session/sandbox-token', (req: Request, res: Response, next: NextFunction) => {
       try {
         const body = parseBody(SandboxTokenRequestSchema, req.body);
@@ -917,6 +979,8 @@ export function createSpineApp(context: SpineContext) {
       if (user === null) {
         const empty: SessionWorkspaceResponse = SessionWorkspaceResponseSchema.parse({
           authenticated: true,
+          userId: null,
+          userRole: null,
           identity: { email: identity.email, displayName: identity.displayName },
           companies: [],
           workspace: null,
@@ -928,8 +992,11 @@ export function createSpineApp(context: SpineContext) {
       const companies = await listActorCompanies(db, user.id);
       const selected = companies[0];
       const workspace = selected === undefined ? null : await getCompanyWorkspace(db, selected.id);
+      const userRole = selected === undefined ? null : await getActorCompanyRole(db, selected.id, user.id);
       const payload: SessionWorkspaceResponse = SessionWorkspaceResponseSchema.parse({
         authenticated: true,
+        userId: user.id,
+        userRole,
         identity: { email: identity.email, displayName: identity.displayName },
         companies,
         workspace,
@@ -1065,6 +1132,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may import a chart of accounts.',
+        );
         const body = parseBody(ChartImportRequestSchema, req.body);
         const result = await db.transaction((tx) =>
           importChart(tx, {
@@ -1110,6 +1184,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may commit CoA mappings.',
+        );
         const body = parseBody(CoaMappingCommitRequestSchema, req.body);
         const asOfDate = new Date().toISOString().slice(0, 10);
         const result = await db.transaction((tx) =>
@@ -1165,6 +1246,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may import budgets.',
+        );
         const body = parseBody(BudgetImportRequestSchema, req.body);
         const result = await db.transaction((tx) =>
           importBudget(tx, {
@@ -1188,12 +1276,13 @@ export function createSpineApp(context: SpineContext) {
     requireAuth,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        const { companyId } = await requireCompanyActor(req);
+        const { companyId, userId } = await requireCompanyActor(req);
         const period = readPeriodQuery(req.query['period']);
         const fiscalYear = readFiscalYearQuery(req.query['year']);
         const includeArchived = readBooleanQuery(req.query['includeArchived'], 'includeArchived');
         const report = await getTrialBalance(db, {
           companyId,
+          actorId: userId,
           ...(period === null ? {} : { throughPeriodCode: period }),
           ...(fiscalYear === null ? {} : { fiscalYear }),
           ...(includeArchived ? { includeArchived: true } : {}),
@@ -1210,7 +1299,7 @@ export function createSpineApp(context: SpineContext) {
     requireAuth,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        const { companyId } = await requireCompanyActor(req);
+        const { companyId, userId } = await requireCompanyActor(req);
         const period = readPeriodQuery(req.query['period']);
         const fiscalYear = readFiscalYearQuery(req.query['year']);
         const offset = readIntQuery(req.query['offset'], 'offset', 0, 10_000_000, 0);
@@ -1226,6 +1315,7 @@ export function createSpineApp(context: SpineContext) {
         const search = typeof rawSearch === 'string' ? rawSearch.trim().slice(0, 120) : '';
         const report = await getPagedTrialBalance(db, {
           companyId,
+          actorId: userId,
           offset,
           limit,
           search,
@@ -1250,7 +1340,7 @@ export function createSpineApp(context: SpineContext) {
     requireAuth,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        const { companyId } = await requireCompanyActor(req);
+        const { companyId, userId } = await requireCompanyActor(req);
         const period = readPeriodQuery(req.query['period']);
         if (period === null) {
           throw new AppError('VALIDATION_FAILED', {
@@ -1261,6 +1351,7 @@ export function createSpineApp(context: SpineContext) {
         const fiscalYear = readFiscalYearQuery(req.query['year']);
         const report = await getBvaReport(db, {
           companyId,
+          actorId: userId,
           throughPeriodCode: period,
           fiscalYear,
         });
@@ -1326,7 +1417,7 @@ export function createSpineApp(context: SpineContext) {
     requireAuth,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        const { companyId } = await requireCompanyActor(req);
+        const { companyId, userId } = await requireCompanyActor(req);
         const period = readPeriodQuery(req.query['period']);
         if (period === null) {
           throw new AppError('VALIDATION_FAILED', {
@@ -1338,6 +1429,7 @@ export function createSpineApp(context: SpineContext) {
         const includeArchived = readBooleanQuery(req.query['includeArchived'], 'includeArchived');
         const statements = await getFinancialStatements(db, {
           companyId,
+          actorId: userId,
           throughPeriodCode: period,
           ...(fiscalYear === null ? {} : { fiscalYear }),
           ...(includeArchived ? { includeArchived: true } : {}),
@@ -1358,7 +1450,7 @@ export function createSpineApp(context: SpineContext) {
     requireAuth,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        const { companyId } = await requireCompanyActor(req);
+        const { companyId, userId } = await requireCompanyActor(req);
         const period = readPeriodQuery(req.query['period']);
         if (period === null) {
           throw new AppError('VALIDATION_FAILED', {
@@ -1369,6 +1461,7 @@ export function createSpineApp(context: SpineContext) {
         const fiscalYear = readFiscalYearQuery(req.query['year']);
         const report = await buildBoardPackReport(db, {
           companyId,
+          actorId: userId,
           throughPeriodCode: period,
           ...(fiscalYear === null ? {} : { fiscalYear }),
         });
@@ -1384,7 +1477,7 @@ export function createSpineApp(context: SpineContext) {
     requireAuth,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        const { companyId } = await requireCompanyActor(req);
+        const { companyId, userId } = await requireCompanyActor(req);
         const period = readPeriodQuery(req.query['period']);
         if (period === null) {
           throw new AppError('VALIDATION_FAILED', {
@@ -1402,6 +1495,7 @@ export function createSpineApp(context: SpineContext) {
         const fiscalYear = readFiscalYearQuery(req.query['year']);
         const report = await buildBoardPackReport(db, {
           companyId,
+          actorId: userId,
           throughPeriodCode: period,
           ...(fiscalYear === null ? {} : { fiscalYear }),
         });
@@ -1462,6 +1556,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may commit driver plans.',
+        );
         const body = parseBody(DriverPlanCommitRequestSchema, req.body);
         const result = await db.transaction((tx) =>
           commitDriverPlan(tx, {
@@ -1716,6 +1817,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may modify workforce positions.',
+        );
         const body = parseBody(WorkforceSavePositionsRequestSchema, req.body);
         const workspace = await db.transaction((tx) =>
           saveWorkforcePositions(tx, {
@@ -1757,6 +1865,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may commit workforce plans.',
+        );
         const body = parseBody(WorkforceCommitRequestSchema, req.body);
         const result = await db.transaction((tx) =>
           commitWorkforcePlan(tx, {
@@ -1999,6 +2114,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may apply industry packs.',
+        );
         const rawKey = req.params['packKey'];
         const keyStr = Array.isArray(rawKey) ? (rawKey[0] ?? '') : (rawKey ?? '');
         const parsedKey = IndustryPackKeySchema.safeParse(keyStr);
@@ -2046,6 +2168,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may create connectors.',
+        );
         const body = parseBody(CreateConnectorRequestSchema, req.body);
         const created = await db.transaction((tx) =>
           createConnectorConfig(tx, {
@@ -2083,6 +2212,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may run connector syncs.',
+        );
         const connectorId = readEntityUuidParam(req.params['connectorId'], 'connectorId');
         const body = parseBody(SyncConnectorRequestSchema, req.body);
         const result = await db.transaction((tx) =>
@@ -2122,6 +2258,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may configure connector feed mappings.',
+        );
         const connectorId = readEntityUuidParam(req.params['connectorId'], 'connectorId');
         const body = parseBody(UpsertFeedMappingRequestSchema, req.body);
         const created = await db.transaction((tx) =>
@@ -2180,6 +2323,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may configure ERP company-code mappings.',
+        );
         const body = parseBody(UpsertErpCompanyCodeMapRequestSchema, req.body);
         const saved = await db.transaction((tx) =>
           upsertErpCompanyCodeMap(tx, {
@@ -2474,6 +2624,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may create consolidation entities.',
+        );
         const body = parseBody(CreateEntityRequestSchema, req.body);
         const created = await createCompanyEntity(db, {
           companyId,
@@ -2494,6 +2651,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may update entity ownership.',
+        );
         const body = parseBody(UpsertEntityOwnershipRequestSchema, req.body);
         const saved = await upsertEntityOwnership(db, {
           companyId,
@@ -2514,6 +2678,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may upsert FX rates.',
+        );
         const body = parseBody(UpsertFxRateRequestSchema, req.body);
         const saved = await upsertFxRate(db, {
           companyId,
@@ -2534,6 +2705,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may create intercompany rules.',
+        );
         const body = parseBody(CreateIntercompanyRuleRequestSchema, req.body);
         const saved = await createIntercompanyRule(db, {
           companyId,
@@ -2572,6 +2750,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may execute consolidation runs.',
+        );
         const body = parseBody(RunConsolidationRequestSchema, req.body);
         const run = await executeConsolidationRun(db, {
           companyId,
@@ -2699,6 +2884,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may update sales quotas.',
+        );
         const body = parseBody(SaveSalesQuotasRequestSchema, req.body);
         const saved = await db.transaction((tx) =>
           upsertSalesQuotas(tx, {
@@ -2721,6 +2913,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may update commission tiers.',
+        );
         const body = parseBody(SaveCommissionTiersRequestSchema, req.body);
         const saved = await db.transaction((tx) =>
           upsertCommissionTiers(tx, {
@@ -2743,6 +2942,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may commit sales plans.',
+        );
         const body = parseBody(SalesCommitRequestSchema, req.body);
         const result = await db.transaction((tx) =>
           commitSalesPlan(tx, {
@@ -2793,6 +2999,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may update SaaS cohorts.',
+        );
         const body = parseBody(SaveSaasCohortsRequestSchema, req.body);
         const saved = await db.transaction((tx) =>
           upsertSaasCohorts(tx, {
@@ -2847,6 +3060,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may update profitability allocation rules.',
+        );
         const body = parseBody(SaveProfitabilityRulesRequestSchema, req.body);
         const saved = await db.transaction((tx) =>
           upsertAllocationRules(tx, {
@@ -2913,6 +3133,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may modify long-range plans.',
+        );
         const body = parseBody(SaveLrpRequestSchema, req.body);
         const saved = await db.transaction((tx) =>
           upsertLongRangePlan(tx, {
@@ -2935,6 +3162,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'reviewer'],
+          'Only workspace owners and reviewers may approve or lock long-range plans.',
+        );
         const planIdParam = req.params['planId'];
         const planId = typeof planIdParam === 'string' ? planIdParam.trim() : '';
         if (!planId) {
@@ -3045,24 +3279,25 @@ export function createSpineApp(context: SpineContext) {
           throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Viewers cannot generate AI commentary' });
         }
         const body = parseBody(GenerateCommentaryRequestSchema, req.body);
-        const policy = await getAiPolicyConfig(db, companyId);
-        const currentRequestCount = await countAiEgressLastHour(db, companyId);
-        if (currentRequestCount >= policy.max_requests_per_hour) {
-          await db.transaction((tx) =>
-            logAiEgressAudit(tx, companyId, userId || null, {
-              feature: 'variance_commentary',
-              endpoint: req.originalUrl,
-              modelUsed: 'gemini-2.5-flash',
-              mode: 'deterministic_fallback',
-              promptBytes: 0,
-              redactionCount: 0,
-              fallbackReason: 'RATE_LIMITED',
-              promptHash: 'rate_limited',
-            }),
-          );
+        const preRedacted = redactSensitiveText(body.basis ?? '');
+        const slot = await db.transaction((tx) =>
+          reserveAiEgressSlot(tx, companyId, userId || null, {
+            feature: 'variance_commentary',
+            endpoint: req.originalUrl,
+            modelUsed: 'gemini-2.5-flash',
+            plannedMode: 'deterministic_fallback',
+            promptBytes: Buffer.byteLength(preRedacted.redactedText, 'utf8'),
+            redactionCount: preRedacted.redactionCount,
+            promptHash: sha256Hex(`variance_commentary:${body.periodCode}:${body.statementLineKey}:${preRedacted.redactedText}`),
+          }),
+        );
+        if (!slot.reserved) {
           throw new AppError('RATE_LIMITED', {
             retryAfterMs: 60_000,
-            details: { currentRequestCount, maxRequestsPerHour: policy.max_requests_per_hour },
+            details: {
+              currentRequestCount: slot.currentRequestCount,
+              maxRequestsPerHour: slot.policy.max_requests_per_hour,
+            },
           });
         }
 
@@ -3075,7 +3310,11 @@ export function createSpineApp(context: SpineContext) {
         }
         const periodId = periodRes.rows[0]!.id;
 
-        const statements = await getFinancialStatements(db, { companyId, throughPeriodCode: body.periodCode });
+        const statements = await getFinancialStatements(db, {
+          companyId,
+          actorId: userId,
+          throughPeriodCode: body.periodCode,
+        });
         const primaryFact = resolveStatementFact(
           statements,
           body.statementLineKey,
@@ -3088,24 +3327,11 @@ export function createSpineApp(context: SpineContext) {
           companyId,
           actorId: userId,
           feature: 'variance_commentary',
-          aiEnabled: policy.ai_enabled,
-          maxRequestsPerHour: policy.max_requests_per_hour,
-          currentRequestCount,
+          aiEnabled: slot.policy.ai_enabled,
+          maxRequestsPerHour: slot.policy.max_requests_per_hour,
+          currentRequestCount: slot.currentRequestCount,
           untrustedUserText: body.basis ?? '',
           facts,
-        });
-
-        await db.transaction(async (tx) => {
-          await logAiEgressAudit(tx, companyId, userId || null, {
-            feature: 'variance_commentary',
-            endpoint: req.originalUrl,
-            modelUsed: chokepointResult.modelUsed,
-            mode: chokepointResult.mode,
-            promptBytes: chokepointResult.promptBytes,
-            redactionCount: chokepointResult.redactionCount,
-            ...(chokepointResult.fallbackReason ? { fallbackReason: chokepointResult.fallbackReason } : {}),
-            promptHash: chokepointResult.promptHash,
-          });
         });
 
         const sentences =
@@ -3198,24 +3424,25 @@ export function createSpineApp(context: SpineContext) {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
         const body = parseBody(NlqRequestSchema, req.body);
-        const policy = await getAiPolicyConfig(db, companyId);
-        const currentRequestCount = await countAiEgressLastHour(db, companyId);
-        if (currentRequestCount >= policy.max_requests_per_hour) {
-          await db.transaction((tx) =>
-            logAiEgressAudit(tx, companyId, userId || null, {
-              feature: 'nlq_query',
-              endpoint: req.originalUrl,
-              modelUsed: 'gemini-2.5-flash',
-              mode: 'deterministic_fallback',
-              promptBytes: 0,
-              redactionCount: 0,
-              fallbackReason: 'RATE_LIMITED',
-              promptHash: 'rate_limited',
-            }),
-          );
+        const preRedacted = redactSensitiveText(body.question);
+        const slot = await db.transaction((tx) =>
+          reserveAiEgressSlot(tx, companyId, userId || null, {
+            feature: 'nlq_query',
+            endpoint: req.originalUrl,
+            modelUsed: 'gemini-2.5-flash',
+            plannedMode: 'deterministic_fallback',
+            promptBytes: Buffer.byteLength(preRedacted.redactedText, 'utf8'),
+            redactionCount: preRedacted.redactionCount,
+            promptHash: sha256Hex(`nlq_query:${preRedacted.redactedText}`),
+          }),
+        );
+        if (!slot.reserved) {
           throw new AppError('RATE_LIMITED', {
             retryAfterMs: 60_000,
-            details: { currentRequestCount, maxRequestsPerHour: policy.max_requests_per_hour },
+            details: {
+              currentRequestCount: slot.currentRequestCount,
+              maxRequestsPerHour: slot.policy.max_requests_per_hour,
+            },
           });
         }
 
@@ -3229,25 +3456,12 @@ export function createSpineApp(context: SpineContext) {
           companyId,
           actorId: userId,
           feature: 'nlq_query',
-          aiEnabled: policy.ai_enabled,
-          maxRequestsPerHour: policy.max_requests_per_hour,
-          currentRequestCount,
+          aiEnabled: slot.policy.ai_enabled,
+          maxRequestsPerHour: slot.policy.max_requests_per_hour,
+          currentRequestCount: slot.currentRequestCount,
           untrustedUserText: body.question,
           facts: [],
           ...(availablePeriods.length > 0 ? { availablePeriods } : {}),
-        });
-
-        await db.transaction(async (tx) => {
-          await logAiEgressAudit(tx, companyId, userId || null, {
-            feature: 'nlq_query',
-            endpoint: req.originalUrl,
-            modelUsed: chokepointResult.modelUsed,
-            mode: chokepointResult.mode,
-            promptBytes: chokepointResult.promptBytes,
-            redactionCount: chokepointResult.redactionCount,
-            ...(chokepointResult.fallbackReason ? { fallbackReason: chokepointResult.fallbackReason } : {}),
-            promptHash: chokepointResult.promptHash,
-          });
         });
 
         const plan = chokepointResult.parsedNlq;
@@ -3319,24 +3533,26 @@ export function createSpineApp(context: SpineContext) {
           throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Viewers cannot evaluate guarded formulas' });
         }
         const body = parseBody(FormulaEvalRequestSchema, req.body);
-        const policy = await getAiPolicyConfig(db, companyId);
-        const currentRequestCount = await countAiEgressLastHour(db, companyId);
-        if (currentRequestCount >= policy.max_requests_per_hour) {
-          await db.transaction((tx) =>
-            logAiEgressAudit(tx, companyId, userId || null, {
-              feature: 'formula_builder',
-              endpoint: req.originalUrl,
-              modelUsed: 'gemini-2.5-flash',
-              mode: 'deterministic_fallback',
-              promptBytes: 0,
-              redactionCount: 0,
-              fallbackReason: 'RATE_LIMITED',
-              promptHash: 'rate_limited',
-            }),
-          );
+        const redaction = redactSensitiveText(body.expression);
+        const preReservedPromptHash = sha256Hex(`formula_builder:${body.periodCode}:${redaction.redactedText}`);
+        const slot = await db.transaction((tx) =>
+          reserveAiEgressSlot(tx, companyId, userId || null, {
+            feature: 'formula_builder',
+            endpoint: req.originalUrl,
+            modelUsed: 'gemini-2.5-flash',
+            plannedMode: 'deterministic_fallback',
+            promptBytes: Buffer.byteLength(redaction.redactedText, 'utf8'),
+            redactionCount: redaction.redactionCount,
+            promptHash: preReservedPromptHash,
+          }),
+        );
+        if (!slot.reserved) {
           throw new AppError('RATE_LIMITED', {
             retryAfterMs: 60_000,
-            details: { currentRequestCount, maxRequestsPerHour: policy.max_requests_per_hour },
+            details: {
+              currentRequestCount: slot.currentRequestCount,
+              maxRequestsPerHour: slot.policy.max_requests_per_hour,
+            },
           });
         }
 
@@ -3349,28 +3565,13 @@ export function createSpineApp(context: SpineContext) {
           resolveStatementFact(statements, 'bs.totalAssets', body.periodCode, 'YTD'),
         ];
         const factRecord = buildAllStatementFormulaFacts(statements, body.periodCode);
-        const redaction = redactSensitiveText(body.expression);
-        const prompt = buildFactsOnlyPrompt({
+        buildFactsOnlyPrompt({
           feature: 'formula_builder',
           facts,
           untrustedUserText: redaction.redactedText,
         });
-        const promptBytes = Buffer.byteLength(prompt.systemInstruction + prompt.delimitedUserContext, 'utf8');
 
         const evaluated = evaluateGuardedFormula(body.expression, factRecord, body.currencyScale);
-
-        await db.transaction(async (tx) => {
-          await logAiEgressAudit(tx, companyId, userId || null, {
-            feature: 'formula_builder',
-            endpoint: req.originalUrl,
-            modelUsed: 'gemini-2.5-flash',
-            mode: 'deterministic_fallback',
-            promptBytes,
-            redactionCount: redaction.redactionCount,
-            ...(evaluated.errorCode ? { fallbackReason: evaluated.errorCode } : {}),
-            promptHash: prompt.promptHash,
-          });
-        });
 
         res.status(200).json(
           FormulaEvalResponseSchema.parse({
@@ -3477,6 +3678,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may push spreadsheet edits.',
+        );
         const rawSource = req.params['source'];
         if (rawSource !== 'excel' && rawSource !== 'sheets') {
           throw new AppError('NOT_FOUND');
@@ -3507,6 +3715,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may run Monte Carlo simulations.',
+        );
         const body = parseBody(MonteCarloRunRequestSchema, req.body);
         const idempotencyKey = req.header('Idempotency-Key') ?? req.header('idempotency-key') ?? '';
         const result = await db.transaction(async (tx) =>
@@ -3705,17 +3920,32 @@ export function createSpineApp(context: SpineContext) {
   app.post(
     '/api/companies/:companyId/distributions/schedules/:scheduleId/dispatch',
     requireAuth,
+    standardJson,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
         const scheduleId = readEntityUuidParam(req.params['scheduleId'], 'scheduleId');
         const idempotencyKey = req.header('Idempotency-Key') ?? '';
+        const periodCode =
+          req.body && typeof (req.body as { periodCode?: unknown }).periodCode === 'string'
+            ? (req.body as { periodCode: string }).periodCode
+            : undefined;
         const result = await db.transaction((tx) =>
-          dispatchSchedule(tx, companyId, userId, scheduleId, idempotencyKey, new Date().toISOString()),
+          dispatchSchedule(
+            tx,
+            companyId,
+            userId,
+            scheduleId,
+            idempotencyKey,
+            new Date().toISOString(),
+            periodCode,
+          ),
         );
         res.status(200).json({
           schedule: ReportScheduleRecordSchema.parse(result.schedule),
           dispatched: result.dispatched,
+          deliveryStatus: result.deliveryStatus,
+          periodCode: result.periodCode,
         });
       } catch (error) {
         next(error);
@@ -4055,14 +4285,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
-        const memRes = await db.query<{ role: string }>(
-          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
-          [companyId, userId],
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'reviewer'],
+          'Only company owners and reviewers may attest SOX controls.',
         );
-        const role = memRes.rows[0]?.role || 'viewer';
-        if (role !== 'owner' && role !== 'approver') {
-          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners and approvers may attest SOX controls.' });
-        }
         const body = parseBody(CreateControlAttestationSchema, req.body);
         const attestation = await db.transaction(async (tx) => {
           return createControlAttestation(tx, companyId, userId, body, new Date().toISOString());
@@ -4080,20 +4309,21 @@ export function createSpineApp(context: SpineContext) {
     standardJson,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        const { companyId } = await requireCompanyActor(req);
+        const { companyId, userId } = await requireCompanyActor(req);
+        const actorRole = await getActorCompanyRole(db, companyId, userId);
         const body = z.object({
           actionKind: z.string(),
           amount: z.string(),
           preparerId: z.string(),
-          approverId: z.string(),
-          approverRole: z.enum(['viewer', 'editor', 'approver', 'owner']),
+          approverId: z.string().optional(),
+          approverRole: z.enum(['viewer', 'editor', 'reviewer', 'approver', 'owner']).optional(),
         }).parse(req.body);
 
         const rules = await listSoxRules(db, companyId);
         const evaluation = evaluateSoxApproval({
           preparerId: body.preparerId,
-          approverId: body.approverId,
-          approverRole: body.approverRole,
+          approverId: userId,
+          approverRole: actorRole,
           actionKind: body.actionKind,
           amount: body.amount,
           rules,
@@ -4102,7 +4332,7 @@ export function createSpineApp(context: SpineContext) {
         if (!evaluation.allowed) {
           throw new AppError('TENANT_FORBIDDEN', {
             userMessage: `SOX approval denied: ${evaluation.code}`,
-            details: { code: evaluation.code ?? 'SOX_SOD_VIOLATION', requiredRole: evaluation.requiredRole ?? 'approver' },
+            details: { code: evaluation.code ?? 'SOX_SOD_VIOLATION', requiredRole: evaluation.requiredRole ?? 'reviewer' },
           });
         }
 
@@ -4165,23 +4395,28 @@ export function createSpineApp(context: SpineContext) {
   app.post(
     '/api/companies/:companyId/dsr/:id/execute',
     requireAuth,
+    standardJson,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
-        const memRes = await db.query<{ role: string }>(
-          `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2`,
-          [companyId, userId],
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner'],
+          'Only company owners can execute Data Subject Rights (DSR) requests.',
         );
-        const role = memRes.rows[0]?.role || 'viewer';
-        if (role !== 'owner') {
-          throw new AppError('TENANT_FORBIDDEN', { userMessage: 'Only company owners can execute Data Subject Rights (DSR) requests.' });
-        }
         const rawId = req.params['id'];
         const requestId = typeof rawId === 'string' ? rawId : Array.isArray(rawId) ? rawId[0] : undefined;
         if (!requestId) throw new AppError('VALIDATION_FAILED', { userMessage: 'Missing DSR request ID.' });
 
+        const execPayload =
+          req.body === undefined || req.body === null
+            ? undefined
+            : parseBody(ExecuteDsrRequestSchema, req.body);
+
         const executed = await db.transaction(async (tx) => {
-          return executeDsrRequest(tx, companyId, userId, requestId, new Date().toISOString());
+          return executeDsrRequest(tx, companyId, userId, requestId, new Date().toISOString(), execPayload);
         });
         res.status(200).json(DsrRequestSchema.parse(executed));
       } catch (error) {
@@ -4286,8 +4521,16 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const signatureHeader = req.headers['stripe-signature'] as string | undefined;
-        const secret = process.env['STRIPE_WEBHOOK_SECRET'] ?? 'whsec_test_secret';
-        const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {});
+        const envSecret = process.env['STRIPE_WEBHOOK_SECRET']?.trim();
+        if (process.env['NODE_ENV'] === 'production' && !envSecret) {
+          throw new AppError('INTERNAL_ERROR', {
+            userMessage: 'Stripe webhook signing secret is not configured in production.',
+          });
+        }
+        const secret = envSecret || 'whsec_test_secret';
+        const rawBody =
+          (req as RawBodyRequest).rawBody?.toString('utf8') ??
+          (typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}));
 
         const verification = verifyStripeWebhookSignature({
           rawBody,
@@ -4299,37 +4542,38 @@ export function createSpineApp(context: SpineContext) {
           throw new AppError('TOKEN_INVALID', { userMessage: 'Invalid Stripe webhook signature.' });
         }
 
-        const event = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-        const eventType = event?.type;
+        const event = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as {
+          id?: unknown;
+          created?: unknown;
+          type?: unknown;
+          data?: { object?: Record<string, unknown> };
+        };
+        const eventType = typeof event?.type === 'string' ? event.type : '';
         const dataObj = event?.data?.object;
+        const eventId = typeof event?.id === 'string' && event.id.length > 0 ? event.id : null;
+        const eventCreated =
+          typeof event?.created === 'number' && Number.isFinite(event.created)
+            ? event.created
+            : Math.floor(Date.now() / 1000);
 
-        if (eventType === 'customer.subscription.updated' || eventType === 'customer.subscription.deleted') {
-          const customerId = dataObj?.customer;
-          const subscriptionId = dataObj?.id;
-          const status = dataObj?.status === 'active' ? 'active' : dataObj?.status === 'past_due' ? 'past_due' : dataObj?.status === 'canceled' ? 'canceled' : 'active';
-          const cancelAtPeriodEnd = Boolean(dataObj?.cancel_at_period_end);
-
-          if (customerId) {
-            const companyRes = await db.query<{ company_id: string }>(
-              `SELECT company_id FROM subscription_state WHERE stripe_customer_id = $1`,
-              [customerId],
-            );
-            const companyId = companyRes.rows[0]?.company_id;
-            if (companyId) {
-              await db.transaction(async (tx) => {
-                await upsertSubscriptionState(tx, companyId, 'system-stripe-webhook', {
-                  tier: 'growth',
-                  status,
-                  stripeCustomerId: customerId,
-                  stripeSubscriptionId: subscriptionId,
-                  cancelAtPeriodEnd,
-                }, new Date().toISOString());
-              });
-            }
-          }
+        let result: Record<string, unknown> = { received: true };
+        if (
+          (eventType === 'customer.subscription.updated' || eventType === 'customer.subscription.deleted') &&
+          dataObj &&
+          eventId
+        ) {
+          result = await db.transaction((tx) =>
+            applyStripeWebhookEvent(tx, {
+              eventId,
+              eventCreated,
+              eventType,
+              dataObj,
+              occurredAt: new Date().toISOString(),
+            }),
+          );
         }
 
-        res.status(200).json({ received: true });
+        res.status(200).json(result);
       } catch (error) {
         next(error);
       }
@@ -4513,19 +4757,28 @@ export function createSpineApp(context: SpineContext) {
     },
   );
 
-  async function requireApiKeyActor(req: Request): Promise<{ readonly companyId: string; readonly scopes: readonly string[] }> {
+  async function requireApiKeyActor(
+    req: Request,
+    requiredScope?: string,
+  ): Promise<{ readonly companyId: string; readonly scopes: readonly string[] }> {
     const apiKeyHeader = req.headers['x-api-key'];
     const token = typeof apiKeyHeader === 'string' ? apiKeyHeader.trim() : '';
     const auth = await verifyApiKey(db, token);
     if (!auth) {
       throw new AppError('TOKEN_INVALID', { userMessage: 'Invalid or revoked X-API-Key.' });
     }
+    if (requiredScope !== undefined && !auth.scopes.includes(requiredScope)) {
+      throw new AppError('TENANT_FORBIDDEN', {
+        userMessage: `This API key is missing the required scope (${requiredScope}).`,
+        details: { requiredScope },
+      });
+    }
     return auth;
   }
 
   app.get('/v1/trial-balance', standardJson, async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { companyId } = await requireApiKeyActor(req);
+      const { companyId } = await requireApiKeyActor(req, 'read:trial_balance');
       const period = readPeriodQuery(req.query['period']);
       const report = await getTrialBalance(db, {
         companyId,
@@ -4539,7 +4792,7 @@ export function createSpineApp(context: SpineContext) {
 
   app.get('/v1/statements', standardJson, async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { companyId } = await requireApiKeyActor(req);
+      const { companyId } = await requireApiKeyActor(req, 'read:statements');
       const period = readPeriodQuery(req.query['period']) ?? 'P01';
       const statements = await getFinancialStatements(db, {
         companyId,
@@ -4553,7 +4806,7 @@ export function createSpineApp(context: SpineContext) {
 
   app.get('/v1/webhooks', standardJson, async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { companyId } = await requireApiKeyActor(req);
+      const { companyId } = await requireApiKeyActor(req, 'read:webhooks');
       const subscriptions = await listWebhookSubscriptions(db, companyId);
       res.status(200).json({ subscriptions });
     } catch (error) {
@@ -4563,7 +4816,7 @@ export function createSpineApp(context: SpineContext) {
 
   app.get('/v1/flags', standardJson, async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { companyId } = await requireApiKeyActor(req);
+      const { companyId } = await requireApiKeyActor(req, 'read:flags');
       const flags = await getFeatureFlags(db, companyId);
       res.status(200).json({ flags });
     } catch (error) {
@@ -4581,24 +4834,20 @@ export function createSpineApp(context: SpineContext) {
 
   app.get('/v1/bi/exports/:dataset', standardJson, async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { companyId, scopes } = await requireApiKeyActor(req);
-      if (!scopes.includes('read:bi-exports')) {
-        throw new AppError('TENANT_FORBIDDEN', {
-          userMessage: 'This API key is not authorized for BI exports (requires the read:bi-exports scope).',
-          details: { requiredScope: 'read:bi-exports' },
-        });
-      }
+      const { companyId } = await requireApiKeyActor(req, 'read:bi-exports');
       const dataset = String(req.params['dataset'] ?? '');
       const parsedDataset = BiDatasetNameSchema.safeParse(dataset);
       if (!parsedDataset.success) {
         throw new AppError('VALIDATION_FAILED', { userMessage: `Invalid BI dataset: ${dataset}` });
       }
       const actorId = await resolveCompanyActorId(companyId);
-      const result = await exportBiDataset(db, {
-        companyId,
-        actorId,
-        datasetName: parsedDataset.data,
-      });
+      const result = await db.transaction((tx) =>
+        exportBiDataset(tx, {
+          companyId,
+          actorId,
+          datasetName: parsedDataset.data,
+        }),
+      );
       res.status(200).json({
         dataset: parsedDataset.data,
         rowCount: result.manifest.rowCount,
@@ -4648,6 +4897,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may record M&A transactions.',
+        );
         const body = parseBody(CreateMaTransactionRequestSchema, req.body);
         const created = await db.transaction((tx) =>
           createMaTransaction(tx, {
@@ -4685,6 +4941,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may record equity rounds.',
+        );
         const body = parseBody(CreateEquityRoundRequestSchema, req.body);
         const created = await db.transaction((tx) =>
           createEquityRound(tx, {
@@ -4739,12 +5002,24 @@ export function createSpineApp(context: SpineContext) {
       try {
         const timestamp = req.headers['x-slack-request-timestamp'] as string | undefined;
         const signature = req.headers['x-slack-signature'] as string | undefined;
-        if (!timestamp || !signature) {
-          throw new AppError('OMNI_SIGNATURE_INVALID');
+        if (!timestamp || !signature || !isSlackTimestampFresh(timestamp)) {
+          throw new AppError('OMNI_SIGNATURE_INVALID', {
+            userMessage: 'Slack request signature or timestamp (+/- 300s) is invalid.',
+          });
         }
-        const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {});
+        const envSlackSecret =
+          process.env['ONEFPA_SLACK_SIGNING_SECRET']?.trim() ||
+          process.env['SLACK_SIGNING_SECRET']?.trim();
+        if (process.env['NODE_ENV'] === 'production' && !envSlackSecret) {
+          throw new AppError('INTERNAL_ERROR', {
+            userMessage: 'Slack signing secret is not configured in production.',
+          });
+        }
+        const secret = envSlackSecret || 'onefpa-dev-slack-secret';
+        const rawBody =
+          (req as RawBodyRequest).rawBody?.toString('utf8') ??
+          (typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}));
         const baseString = buildSlackSignatureBaseString(timestamp, rawBody);
-        const secret = process.env.ONEFPA_SLACK_SIGNING_SECRET ?? 'onefpa-dev-slack-secret';
         const expectedSig = 'v0=' + createHmac('sha256', secret).update(baseString).digest('hex');
         let expectedBuf: Buffer;
         let providedBuf: Buffer;
@@ -4801,8 +5076,18 @@ export function createSpineApp(context: SpineContext) {
         if (!signature) {
           throw new AppError('OMNI_SIGNATURE_INVALID');
         }
-        const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {});
-        const secret = process.env.ONEFPA_TEAMS_SIGNING_SECRET ?? 'onefpa-dev-teams-secret';
+        const envTeamsSecret =
+          process.env['ONEFPA_TEAMS_SIGNING_SECRET']?.trim() ||
+          process.env['TEAMS_WEBHOOK_SECRET']?.trim();
+        if (process.env['NODE_ENV'] === 'production' && !envTeamsSecret) {
+          throw new AppError('INTERNAL_ERROR', {
+            userMessage: 'Teams webhook signing secret is not configured in production.',
+          });
+        }
+        const secret = envTeamsSecret || 'onefpa-dev-teams-secret';
+        const rawBody =
+          (req as RawBodyRequest).rawBody?.toString('utf8') ??
+          (typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}));
         const expectedSig = createHmac('sha256', secret).update(rawBody).digest('hex');
         let expectedBuf: Buffer;
         let providedBuf: Buffer;
@@ -5208,6 +5493,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may evaluate plugins.',
+        );
         const rawId = req.params['listingId'];
         const listingId = Array.isArray(rawId) ? rawId[0] : rawId;
         if (!listingId) {
@@ -5255,6 +5547,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may create AI copilot proposals.',
+        );
         const body = parseBody(CopilotStressProposalRequestSchema, req.body);
         const outcome = await db.transaction((tx) =>
           proposeCopilotStress(tx, {
@@ -5277,6 +5576,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may apply AI copilot proposals.',
+        );
         const rawId = req.params['sessionId'];
         const sessionId = Array.isArray(rawId) ? rawId[0] : rawId;
         if (!sessionId) {
@@ -5319,6 +5625,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner'],
+          'Only company owners may register marketplace publishers.',
+        );
         const body = parseBody(CreatePublisherRequestSchema, req.body);
         const publisher = await db.transaction((tx) =>
           createPublisher(tx, {
@@ -5341,6 +5654,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner'],
+          'Only company owners may revoke marketplace publishers.',
+        );
         const rawId = req.params['publisherId'];
         const publisherId = Array.isArray(rawId) ? rawId[0] : rawId;
         if (!publisherId) {
@@ -5385,6 +5705,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner'],
+          'Only company owners may disburse marketplace payouts.',
+        );
         const body = parseBody(CreateMarketplacePayoutRequestSchema, req.body);
         const created = await db.transaction((tx) =>
           createMarketplacePayout(tx, {
@@ -5423,6 +5750,13 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner'],
+          'Only company owners may ingest licensed partner benchmark feeds.',
+        );
         const body = parseBody(IngestPartnerBenchmarkFeedRequestSchema, req.body);
         const feed = await db.transaction((tx) =>
           ingestPartnerBenchmarkFeed(tx, {
@@ -5463,14 +5797,20 @@ export function createSpineApp(context: SpineContext) {
         if (company === undefined) {
           throw new AppError('NOT_FOUND', { userMessage: 'That company workspace does not exist.' });
         }
-        const tipRes = await db.query<{ entry_hash: string; count: string }>(
-          `SELECT entry_hash, COUNT(*)::text AS count FROM audit_log
-            WHERE company_id = $1 GROUP BY entry_hash, occurred_at
-            ORDER BY occurred_at DESC LIMIT 1`,
+        const countRes = await db.query<{ count: string | number }>(
+          `SELECT COUNT(*)::int AS count FROM audit_log WHERE company_id = $1`,
+          [companyId],
+        );
+        const tipRes = await db.query<{ entry_hash: string }>(
+          `SELECT entry_hash
+             FROM audit_log
+            WHERE company_id = $1
+            ORDER BY occurred_at DESC, created_at DESC, id DESC
+            LIMIT 1`,
           [companyId],
         );
         const auditTipHash = tipRes.rows[0]?.entry_hash ?? null;
-        const auditEntryCount = Number(tipRes.rows[0]?.count ?? '0');
+        const auditEntryCount = Number(countRes.rows[0]?.count ?? '0');
         const exportedAt = new Date().toISOString();
         const snapshotSha256 = sha256Hex(
           JSON.stringify({

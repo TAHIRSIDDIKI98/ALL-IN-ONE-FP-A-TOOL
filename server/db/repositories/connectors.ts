@@ -240,7 +240,8 @@ export async function listConnectorsOverview(
             last_synced_at, created_at, updated_at
        FROM connector_config
       WHERE company_id = $1
-      ORDER BY created_at ASC, id ASC`,
+      ORDER BY created_at ASC, id ASC
+      LIMIT 200`,
     [companyId],
   );
 
@@ -269,11 +270,13 @@ export async function listConnectorsOverview(
 
 export async function listConnectorRuns(
   db: SqlExecutor,
-  params: { readonly companyId: string; readonly connectorId: string },
+  params: { readonly companyId: string; readonly connectorId: string; readonly limit?: number; readonly offset?: number },
 ): Promise<ConnectorRunsResponse> {
   const baseCurrency = await requireCompanyCurrency(db, params.companyId);
   const scale = scaleForCurrency(baseCurrency);
   const connectorRow = await loadCompanyConnector(db, params.companyId, params.connectorId);
+  const limit = Math.min(500, Math.max(1, Math.trunc(params.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
 
   const runsRes = await db.query<SyncRunDbRow>(
     `SELECT r.id, r.company_id, r.connector_id, c.source_system, c.name AS connector_name,
@@ -285,8 +288,9 @@ export async function listConnectorRuns(
        FROM sync_run r
        JOIN connector_config c ON c.company_id = r.company_id AND c.id = r.connector_id
       WHERE r.company_id = $1 AND r.connector_id = $2
-      ORDER BY r.started_at DESC, r.id DESC`,
-    [params.companyId, params.connectorId],
+      ORDER BY r.started_at DESC, r.id DESC
+      LIMIT $3 OFFSET $4`,
+    [params.companyId, params.connectorId, limit, offset],
   );
 
   return {
@@ -685,15 +689,18 @@ function mapFeedMappingRow(row: ConnectorFeedMappingDbRow): ConnectorFeedMapping
 
 export async function listFeedMappings(
   db: SqlExecutor,
-  params: { readonly companyId: string; readonly connectorId: string },
+  params: { readonly companyId: string; readonly connectorId: string; readonly limit?: number; readonly offset?: number },
 ): Promise<readonly ConnectorFeedMapping[]> {
   await loadCompanyConnector(db, params.companyId, params.connectorId);
+  const limit = Math.min(500, Math.max(1, Math.trunc(params.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
   const res = await db.query<ConnectorFeedMappingDbRow>(
     `SELECT id, company_id, connector_id, feed_kind, target_module, source_field, target_account_code, created_at
        FROM connector_feed_mapping
       WHERE company_id = $1 AND connector_id = $2
-      ORDER BY created_at ASC, id ASC`,
-    [params.companyId, params.connectorId],
+      ORDER BY created_at ASC, id ASC
+      LIMIT $3 OFFSET $4`,
+    [params.companyId, params.connectorId, limit, offset],
   );
   return res.rows.map(mapFeedMappingRow);
 }
@@ -781,16 +788,19 @@ function mapErpCompanyCodeRow(row: ErpCompanyCodeMapDbRow): ErpCompanyCodeMap {
  */
 export async function listErpCompanyCodeMaps(
   db: SqlExecutor,
-  params: { readonly companyId: string; readonly provider?: ErpCompanyCodeProvider },
+  params: { readonly companyId: string; readonly provider?: ErpCompanyCodeProvider; readonly limit?: number; readonly offset?: number },
 ): Promise<readonly ErpCompanyCodeMap[]> {
   await requireCompanyCurrency(db, params.companyId);
   const provider = params.provider ?? null;
+  const limit = Math.min(500, Math.max(1, Math.trunc(params.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(params.offset ?? 0));
   const res = await db.query<ErpCompanyCodeMapDbRow>(
     `SELECT id, company_id, provider, external_company_code, entity_id, created_at
        FROM erp_company_code_map
       WHERE company_id = $1 AND ($2::text IS NULL OR provider = $2)
-      ORDER BY provider ASC, external_company_code ASC, id ASC`,
-    [params.companyId, provider],
+      ORDER BY provider ASC, external_company_code ASC, id ASC
+      LIMIT $3 OFFSET $4`,
+    [params.companyId, provider, limit, offset],
   );
   return res.rows.map(mapErpCompanyCodeRow);
 }

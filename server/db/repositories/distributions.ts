@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { appendAuditLog } from '../../audit/index.js';
+import { buildBoardPackReport } from '../../export/boardPack.js';
 import { money, serialize, STORAGE_SCALE } from '../../../core/money/index.js';
 import {
   validateCronExpression,
@@ -97,13 +98,20 @@ function mapAlert(row: AlertDbRow): AlertRuleRecord {
   };
 }
 
-export async function listReportSchedules(db: SqlExecutor, companyId: string): Promise<readonly ReportScheduleRecord[]> {
+export async function listReportSchedules(
+  db: SqlExecutor,
+  companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
+): Promise<readonly ReportScheduleRecord[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const res = await db.query<ScheduleDbRow>(
     `SELECT id, company_id, name, report_kind, cron_expression, channel, target, status, created_by, last_dispatched_at, created_at, updated_at
        FROM report_schedule
       WHERE company_id = $1
-      ORDER BY created_at DESC`,
-    [companyId],
+      ORDER BY created_at DESC
+      LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
   return res.rows.map(mapSchedule);
 }
@@ -217,7 +225,13 @@ export async function dispatchSchedule(
   scheduleId: string,
   idempotencyKey: string,
   occurredAt: string,
-): Promise<{ readonly schedule: ReportScheduleRecord; readonly dispatched: boolean }> {
+  requestedPeriodCode?: string,
+): Promise<{
+  readonly schedule: ReportScheduleRecord;
+  readonly dispatched: boolean;
+  readonly deliveryStatus: 'simulated';
+  readonly periodCode: string;
+}> {
   const roleRes = await tx.query<RoleRow>(
     `SELECT role FROM membership WHERE company_id = $1 AND user_id = $2 LIMIT 1`,
     [companyId, actorId],
@@ -242,6 +256,26 @@ export async function dispatchSchedule(
     throw new AppError('NOT_FOUND', { userMessage: 'Report schedule not found.' });
   }
 
+  const periodRes = await tx.query<{ fiscal_year: number; code: string }>(
+    `SELECT fiscal_year, code
+       FROM fiscal_period
+      WHERE company_id = $1 AND NOT is_adjustment
+      ORDER BY CASE WHEN lock_status = 'open' THEN 0 ELSE 1 END ASC, fiscal_year DESC, period_no DESC
+      LIMIT 1`,
+    [companyId],
+  );
+  const activePeriod = periodRes.rows[0];
+  const periodLabel = requestedPeriodCode?.trim()
+    ? requestedPeriodCode.trim()
+    : activePeriod
+      ? `${activePeriod.fiscal_year}-${activePeriod.code}`
+      : `${new Date(occurredAt).getUTCFullYear()}-P01`;
+  const reportPeriodCode = requestedPeriodCode?.trim()
+    ? (requestedPeriodCode.trim().includes('-')
+        ? requestedPeriodCode.trim().split('-').pop()!
+        : requestedPeriodCode.trim())
+    : (activePeriod?.code ?? 'P01');
+
   const namespacedJobKey = `dist:${scheduleId}:${trimmedKey}`;
   const existingJobRes = await tx.query<{ id: string }>(
     `SELECT id FROM job WHERE company_id = $1 AND kind = 'export.board_pack' AND idempotency_key = $2 LIMIT 1`,
@@ -249,24 +283,71 @@ export async function dispatchSchedule(
   );
 
   if (existingJobRes.rows.length > 0) {
-    return { schedule: mapSchedule(schedRow), dispatched: false };
+    return {
+      schedule: mapSchedule(schedRow),
+      dispatched: false,
+      deliveryStatus: 'simulated',
+      periodCode: periodLabel,
+    };
   }
+
+  let reportArtifactSummary: {
+    readonly periodCode: string;
+    readonly rowCount: number;
+    readonly generatedAt: string;
+  } | null = null;
+  if (activePeriod !== undefined || requestedPeriodCode !== undefined) {
+    try {
+      const report = await buildBoardPackReport(tx, {
+        companyId,
+        actorId,
+        throughPeriodCode: reportPeriodCode,
+        ...(activePeriod ? { fiscalYear: activePeriod.fiscal_year } : {}),
+      });
+      reportArtifactSummary = {
+        periodCode: periodLabel,
+        rowCount: report.rows.length,
+        generatedAt: occurredAt,
+      };
+    } catch {
+      reportArtifactSummary = {
+        periodCode: reportPeriodCode,
+        rowCount: 0,
+        generatedAt: occurredAt,
+      };
+    }
+  }
+
+  const redacted = buildRedactedNotificationPayload({
+    channel: schedRow.channel as DistributionChannel,
+    periodCode: periodLabel,
+    alertCode: `schedule_${schedRow.report_kind}`,
+    metricKey: schedRow.report_kind,
+    rawNote: `Scheduled report dispatch (${schedRow.name}) queued in simulated outbox.`,
+  });
+
+  const outboxArtifact = {
+    deliveryStatus: 'simulated' as const,
+    channel: schedRow.channel,
+    periodCode: periodLabel,
+    reportKind: schedRow.report_kind,
+    reportSummary: reportArtifactSummary,
+    redactedPayload: redacted,
+  };
 
   const jobRes = await tx.query<{ id: string }>(
     `INSERT INTO job (company_id, kind, idempotency_key, status, attempts, payload, created_by, created_at, completed_at)
      VALUES ($1, 'export.board_pack', $2, 'completed', 1, $3::jsonb, $4, $5::timestamptz, $5::timestamptz)
      RETURNING id`,
-    [companyId, namespacedJobKey, JSON.stringify({ scheduleId, reportKind: schedRow.report_kind }), actorId, occurredAt],
+    [
+      companyId,
+      namespacedJobKey,
+      JSON.stringify({ scheduleId, ...outboxArtifact }),
+      actorId,
+      occurredAt,
+    ],
   );
   const jobId = jobRes.rows[0]!.id;
-
-  const redacted = buildRedactedNotificationPayload({
-    channel: schedRow.channel as DistributionChannel,
-    periodCode: '2026-P01',
-    alertCode: `schedule_${schedRow.report_kind}`,
-    metricKey: schedRow.report_kind,
-    rawNote: `Scheduled report dispatch for ${schedRow.name} to ${schedRow.target} by user ${actorId}`,
-  });
 
   await tx.query(
     `UPDATE report_schedule
@@ -288,20 +369,32 @@ export async function dispatchSchedule(
     targetTable: 'report_schedule',
     targetId: scheduleId,
     oldPayload: null,
-    newPayload: { jobId, scheduleId, redactedPayload: redacted },
+    newPayload: { jobId, scheduleId, deliveryStatus: 'simulated', periodCode: periodLabel, outboxArtifact },
     occurredAt,
   });
 
-  return { schedule: mapSchedule(updatedSchedRes.rows[0]!), dispatched: true };
+  return {
+    schedule: mapSchedule(updatedSchedRes.rows[0]!),
+    dispatched: true,
+    deliveryStatus: 'simulated',
+    periodCode: periodLabel,
+  };
 }
 
-export async function listAlertRules(db: SqlExecutor, companyId: string): Promise<readonly AlertRuleRecord[]> {
+export async function listAlertRules(
+  db: SqlExecutor,
+  companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
+): Promise<readonly AlertRuleRecord[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const res = await db.query<AlertDbRow>(
     `SELECT id, company_id, rule_key, metric_key, operator, threshold_value, channel, target, status, created_by, created_at, updated_at
        FROM alert_rule
       WHERE company_id = $1
-      ORDER BY created_at DESC`,
-    [companyId],
+      ORDER BY created_at DESC
+      LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
   return res.rows.map(mapAlert);
 }
@@ -432,12 +525,17 @@ export async function evaluateCompanyAlerts(
   );
 
   const triggered: TriggeredAlertRecord[] = [];
+  const skippedRuleKeys: string[] = [];
+  let evaluatedCount = 0;
+
   for (const dbRule of rulesRes.rows) {
     const rule = mapAlert(dbRule);
     const observedValue = req.observedMetrics[rule.metricKey];
     if (observedValue === undefined) {
+      skippedRuleKeys.push(rule.ruleKey);
       continue;
     }
+    evaluatedCount += 1;
     const isTriggered = evaluateAlertRule(
       {
         operator: rule.operator,
@@ -472,12 +570,21 @@ export async function evaluateCompanyAlerts(
     targetTable: 'alert_rule',
     targetId: companyId,
     oldPayload: null,
-    newPayload: { periodCode: req.periodCode, evaluatedCount: rulesRes.rows.length, triggeredCount: triggered.length, triggered },
+    newPayload: {
+      periodCode: req.periodCode,
+      deliveryStatus: 'simulated',
+      evaluatedCount,
+      skippedRuleKeys,
+      triggeredCount: triggered.length,
+      triggered,
+    },
     occurredAt,
   });
 
   return {
-    evaluatedCount: rulesRes.rows.length,
+    evaluatedCount,
+    skippedRuleKeys,
+    deliveryStatus: 'simulated',
     triggered,
   };
 }

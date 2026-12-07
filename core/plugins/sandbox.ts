@@ -110,13 +110,13 @@ function evaluateNode(
         `Identifier "${name}" is forbidden inside the plugin sandbox.`,
       );
     }
-    const raw = inputs[name];
-    if (raw === undefined) {
+    if (!Object.hasOwn(inputs, name)) {
       throw new SandboxAbort(
         'PLUGIN_UNKNOWN_VARIABLE',
         `Identifier "${name}" was not supplied as a plugin input.`,
       );
     }
+    const raw = inputs[name]!;
     return money(raw);
   }
 
@@ -166,8 +166,17 @@ export function evaluatePluginAst(params: EvaluatePluginParams): PluginEvaluatio
   const fuelLimit = Math.max(1, Math.min(requested, MAX_PLUGIN_FUEL));
   const state: FuelState = { remaining: fuelLimit, used: 0 };
 
+  const safeScope = Object.create(null) as Record<string, string>;
+  if (params.inputs) {
+    for (const [k, v] of Object.entries(params.inputs)) {
+      if (!FORBIDDEN_IDENTIFIERS.has(k)) {
+        safeScope[k] = v;
+      }
+    }
+  }
+
   try {
-    const value = evaluateNode(params.program, params.inputs ?? {}, state);
+    const value = evaluateNode(params.program, safeScope, state);
     return {
       status: 'ok',
       value: value === null ? null : value.toFixed(2),

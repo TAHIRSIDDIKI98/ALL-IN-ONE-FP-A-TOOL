@@ -96,4 +96,26 @@ describe('Core Import & Messy CSV Parser (§5.2, §7.6, C6)', () => {
       expect(serialize(res.totalCredits, 2)).toBe(manifest.tb_credits);
     }
   });
+
+  it('FIX-06: parses 3-decimal dot amounts (10.001 / 10.002) in KWD currency without false ambiguity or duplicate collision', () => {
+    const kwdCsv = [
+      'entry_ref,date,account_code,description,debit,credit',
+      'JE-KWD-1,2026-01-15,1000,KWD debit 1,10.001,',
+      'JE-KWD-1,2026-01-15,1000,KWD debit 2,10.002,',
+      'JE-KWD-1,2026-01-15,4000,KWD credit,,20.003',
+    ].join('\n');
+
+    const res = evaluateMessyGlCsv({
+      csvText: kwdCsv,
+      knownAccountCodes: new Set(['1000', '4000']),
+      locale: 'unknown',
+      currency: 'KWD',
+    });
+
+    expect(res.quarantined).toEqual([]);
+    expect(res.duplicatesDetected).toBe(0);
+    expect(res.imported).toHaveLength(3);
+    expect(serialize(res.totalDebits, 3)).toBe('20.003');
+    expect(serialize(res.totalCredits, 3)).toBe('20.003');
+  });
 });

@@ -22,7 +22,7 @@ export interface BenchmarkCohortOutput {
 }
 
 export function computeBenchmarkCohort(params: ComputeCohortParams): BenchmarkCohortOutput {
-  const minCohortSize = params.minCohortSize ?? 5;
+  const minCohortSize = Math.max(5, params.minCohortSize ?? 5);
   const rawSamples = params.samples;
   const n = rawSamples.length;
 

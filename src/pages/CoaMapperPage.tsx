@@ -545,7 +545,7 @@ export function IndustryPackCatalogPanel(props: {
  * mapping, an explicit typed quarantine, or navigates to the import wizard.
  */
 export default function CoaMapperPage({ onNavigate, forcedState }: SpinePageProps): ReactElement {
-  const { company, authToken } = useWorkspaceStore();
+  const { company, authToken, userRole } = useWorkspaceStore();
   const companyId = company?.id ?? null;
 
   const [chart, setChart] = useState<ChartOfAccountsPayload | null>(null);
@@ -971,7 +971,7 @@ export default function CoaMapperPage({ onNavigate, forcedState }: SpinePageProp
       <MarketplaceDrawer
         client={createApiClient({ getToken: () => authToken })}
         companyId={companyId}
-        isOwner={true}
+        isOwner={userRole === 'owner'}
       />
       <div className="space-y-2">
         <label htmlFor="chart-csv-more" className="block text-sm font-medium text-slate-700">

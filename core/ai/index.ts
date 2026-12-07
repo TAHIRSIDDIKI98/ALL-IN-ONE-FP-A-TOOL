@@ -88,6 +88,15 @@ export function redactSensitiveText(input: string): RedactionResult {
     });
   }
 
+  const ofpaLiveRegex = /\bofpa_live_[0-9a-f]{64}\b/gi;
+  if (ofpaLiveRegex.test(text)) {
+    text = text.replace(ofpaLiveRegex, () => {
+      count++;
+      foundCategories.add('secret');
+      return '[REDACTED:secret]';
+    });
+  }
+
   const bearerRegex = /\bBearer\s+([A-Za-z0-9._-]+)\b/g;
   if (bearerRegex.test(text)) {
     text = text.replace(bearerRegex, () => {

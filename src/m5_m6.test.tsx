@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { App } from './App.js';
 import type { ApiClient } from './api/client.js';
 import { AiIntelligencePanel } from './components/AiIntelligencePanel.js';
 import { BenchmarksPanel } from './components/BenchmarksPanel.js';
@@ -146,12 +147,20 @@ describe('M5-A07 M5 panel render guards & DEC-015 taste rules', () => {
         activeAlertsCount: 1,
       }),
     );
+    expect(populated).toContain('Mobile Companion Readiness');
+    expect(populated).not.toContain('Secure Keystore Active');
     expect(populated).toContain('12.5');
     expect(populated).toContain(' mo');
     expect(populated).not.toContain('18.5');
     // A populated bar must not render a placeholder em dash for a real value.
     expect(populated).not.toContain('—');
     expectNoRoundedFullPills(populated);
+  });
+
+  it('FIX-04: App shell renders Enterprise FP&A Suite copy instead of stale M2 milestone copy', () => {
+    const markup = html(createElement(App, { initialPath: '/sign-in' }));
+    expect(markup).toContain('Enterprise FP&amp;A Suite');
+    expect(markup).not.toContain('M2 Planning Suite Shell');
   });
 
   it('ConnectorsPanel exposes the M5 feed and enterprise ERP provider options', () => {

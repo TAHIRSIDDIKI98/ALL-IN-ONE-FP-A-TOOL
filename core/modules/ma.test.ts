@@ -121,4 +121,22 @@ describe('WI-0089A M&A purchase accounting & cap-table dilution core', () => {
     expect(dilutive.accretionStatus).toBe('dilutive');
     expect(Number(dilutive.epsDelta)).toBeLessThan(0);
   });
+
+  it('FIX-06: handles safePrincipal=0 without division-by-zero and rejects out-of-range taxRate', () => {
+    const noSafe = evaluateEquityRoundDilution({
+      preMoneyShares: '1000000',
+      preMoneyValuation: '10000000.00',
+      newMoneyInvested: '2500000.00',
+      safePrincipal: '0.00',
+      safeValuationCap: '0.00',
+      safeDiscountPct: '0.00',
+    });
+    expect(noSafe.safeShares).toBe('0');
+    expect(noSafe.safeHolderOwnershipPct).toBe('0.00');
+    expect(noSafe.totalOwnershipPct).toBe('100.00');
+
+    const base = maOracle.acquisitionCase.inputs;
+    expect(() => evaluateAcquisitionProForma({ ...base, taxRate: '1.25' })).toThrowError(MaError);
+    expect(() => evaluateAcquisitionProForma({ ...base, taxRate: '-0.05' })).toThrowError(MaError);
+  });
 });

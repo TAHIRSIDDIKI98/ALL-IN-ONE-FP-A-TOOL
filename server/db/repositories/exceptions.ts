@@ -233,7 +233,8 @@ async function buildWorkspacePayload(
        FROM membership m
        JOIN app_user u ON u.id = m.user_id
       WHERE m.company_id = $1
-      ORDER BY u.display_name ASC, u.email ASC`,
+      ORDER BY u.display_name ASC, u.email ASC
+      LIMIT 500`,
     [params.companyId],
   );
   const memberById = new Map(membersRes.rows.map((m) => [m.user_id, m]));
@@ -249,7 +250,8 @@ async function buildWorkspacePayload(
       ORDER BY
         CASE severity WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END ASC,
         detected_at DESC,
-        finding_key ASC`,
+        finding_key ASC
+      LIMIT 500`,
     [params.companyId, params.selectedPeriod.id],
   );
 
@@ -412,6 +414,7 @@ export async function scanCompanyExceptions(
     readonly actorId: string;
     readonly occurredAt: string;
     readonly input: ExceptionScanRequest;
+    readonly loadBvaReport?: typeof getBvaReport;
   },
 ): Promise<ExceptionWorkspaceResponse> {
   const actorRole = await requireActorRole(db, params.companyId, params.actorId);
@@ -541,11 +544,13 @@ export async function scanCompanyExceptions(
   }
 
   let bvaRows: ExceptionBvaFact[] = [];
+  let bvaLoadErrorMessage: string | null = null;
   const statementLineByAccount = new Map(
     glLines.map((l) => [l.accountCode, l.statementLineKey] as const),
   );
+  const fetchBva = params.loadBvaReport ?? getBvaReport;
   try {
-    const bva = await getBvaReport(db, {
+    const bva = await fetchBva(db, {
       companyId: params.companyId,
       throughPeriodCode: selectedPeriod.code,
       fiscalYear: selectedPeriod.fiscal_year,
@@ -568,8 +573,9 @@ export async function scanCompanyExceptions(
         });
       }
     }
-  } catch {
+  } catch (err) {
     bvaRows = [];
+    bvaLoadErrorMessage = err instanceof Error ? err.message : 'BvA report evaluation failed.';
   }
 
   // Detect postings committed into the selected period after a soft_close event
@@ -620,6 +626,21 @@ export async function scanCompanyExceptions(
     bvaRows,
     softCloseWrites,
   });
+
+  const skippedRules = bvaLoadErrorMessage !== null ? (['EXC-017', 'EXC-018'] as const) : [];
+  const skippedRuleSet = new Set<string>(skippedRules);
+  const effectiveEvaluatedRuleIds =
+    skippedRuleSet.size === 0
+      ? evaluation.evaluatedRuleIds
+      : evaluation.evaluatedRuleIds.filter((id) => !skippedRuleSet.has(id));
+  const effectiveNotRunRules =
+    bvaLoadErrorMessage === null
+      ? [...evaluation.notRunRules]
+      : [
+          ...evaluation.notRunRules,
+          { ruleId: 'EXC-017', reason: `BvA query failed during scan: ${bvaLoadErrorMessage}` },
+          { ruleId: 'EXC-018', reason: `BvA query failed during scan: ${bvaLoadErrorMessage}` },
+        ];
 
   const counts = await db.transaction(async (tx) => {
     const existingRes = await tx.query<{
@@ -743,7 +764,9 @@ export async function scanCompanyExceptions(
       oldPayload: null,
       newPayload: {
         periodCode: selectedPeriod.code,
-        evaluatedRuleCount: evaluation.evaluatedRuleIds.length,
+        evaluatedRuleCount: effectiveEvaluatedRuleIds.length,
+        incomplete: bvaLoadErrorMessage !== null,
+        ...(skippedRules.length > 0 ? { skippedRules: [...skippedRules] } : {}),
         newFindingsCount,
         existingFindingsCount,
         resurfacedWaiversCount,
@@ -760,8 +783,11 @@ export async function scanCompanyExceptions(
     selectedPeriod,
     periods,
     lastScan: {
-      evaluatedRuleCount: evaluation.evaluatedRuleIds.length,
-      notRunRules: [...evaluation.notRunRules],
+      evaluatedRuleCount: effectiveEvaluatedRuleIds.length,
+      notRunRules: effectiveNotRunRules,
+      ...(bvaLoadErrorMessage !== null
+        ? { incomplete: true, skippedRules: [...skippedRules] }
+        : {}),
       ...counts,
     },
   });

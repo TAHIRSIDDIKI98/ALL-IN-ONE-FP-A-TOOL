@@ -62,7 +62,7 @@ export default function SignInPage({ onNavigate, forcedState }: SpinePageProps):
           periodCount: workspace.periods.length,
         });
       }
-      signInSuccess(session.identity.email);
+      signInSuccess(session.identity.email, session.userId ?? null, session.userRole ?? null);
       onNavigate(serverCompany === undefined ? '/setup' : '/import');
     } catch (error) {
       if (error instanceof ApiClientError) {
@@ -245,8 +245,9 @@ export default function SignInPage({ onNavigate, forcedState }: SpinePageProps):
 
         <form onSubmit={handleSsoSignIn} className="mt-4 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700">Company UUID</label>
+            <label htmlFor="sso-signin-company-id" className="block text-sm font-medium text-slate-700">Company UUID</label>
             <input
+              id="sso-signin-company-id"
               type="text"
               value={ssoCompanyIdInput}
               onChange={(e) => setSsoCompanyIdInput(e.target.value)}
@@ -256,8 +257,9 @@ export default function SignInPage({ onNavigate, forcedState }: SpinePageProps):
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700">Corporate Email</label>
+            <label htmlFor="sso-signin-email" className="block text-sm font-medium text-slate-700">Corporate Email</label>
             <input
+              id="sso-signin-email"
               type="email"
               value={ssoEmailInput}
               onChange={(e) => setSsoEmailInput(e.target.value)}
@@ -267,8 +269,9 @@ export default function SignInPage({ onNavigate, forcedState }: SpinePageProps):
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700">IdP Issuer URL</label>
+            <label htmlFor="sso-signin-issuer" className="block text-sm font-medium text-slate-700">IdP Issuer URL</label>
             <input
+              id="sso-signin-issuer"
               type="url"
               value={ssoIssuerInput}
               onChange={(e) => setSsoIssuerInput(e.target.value)}

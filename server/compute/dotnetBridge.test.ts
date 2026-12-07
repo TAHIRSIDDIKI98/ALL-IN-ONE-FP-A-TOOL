@@ -2,16 +2,10 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDotnetComputeBridge, roundHalfUpTs } from './dotnetBridge.js';
+import { BridgeInvalidResponseError, createDotnetComputeBridge, parseBridgeResponseLine, roundHalfUpTs } from './dotnetBridge.js';
 
 /**
  * NDJSON bridge to the `.NET` accelerator (`WI-0098B`).
- *
- * Slice 1 carries the real `allocateLargestRemainder` parity: the falling-back engine must reproduce
- * every recorded `allocationParityVectors` expectation exactly. `roundHalfUp` and `summarizeGlRows`
- * are explicitly **slice 2** (see `docs/handover/H-024.md`): they exist and are covered here, but
- * they do not yet have their own oracle vectors, so parity for them is only internal
- * (TS path vs. documented rounding rule), never claimed against the C#.
  */
 
 interface AllocationVector {
@@ -64,7 +58,7 @@ describe('WI-0098B dotnet bridge', () => {
     expect(round).toEqual({ engine: 'ts_fallback', value: '2.35' });
   });
 
-  it('uses a responsive native binary and reports the native engine', async () => {
+  it('uses a responsive native binary and reports the native engine for allocate, round_half_up, and summarize_gl_rows', async () => {
     const binary = mockBinary(
       'mock-compute-native',
       `
@@ -74,8 +68,10 @@ describe('WI-0098B dotnet bridge', () => {
         const request = JSON.parse(line);
         if (request.op === 'allocate') {
           process.stdout.write(JSON.stringify({ id: request.id, ok: true, allocated: ['33.34', '33.33', '33.33'], sum: '100.00' }) + '\\n');
-        } else if (request.op === 'round') {
+        } else if (request.op === 'round_half_up' || request.op === 'round') {
           process.stdout.write(JSON.stringify({ id: request.id, ok: true, value: '2.35' }) + '\\n');
+        } else if (request.op === 'summarize_gl_rows') {
+          process.stdout.write(JSON.stringify({ id: request.id, ok: true, totalDebit: '192500.50', totalCredit: '192500.50', balanced: true }) + '\\n');
         } else {
           process.stdout.write(JSON.stringify({ id: request.id, ok: false, error: 'BRIDGE_UNKNOWN_OP' }) + '\\n');
         }
@@ -95,9 +91,40 @@ describe('WI-0098B dotnet bridge', () => {
 
     const rounding = await bridge.roundHalfUp('2.345', 2);
     expect(rounding).toEqual({ engine: 'dotnet_native', value: '2.35' });
+
+    const glSummary = await bridge.summarizeGlRows(
+      [
+        { debit: '192500.50', credit: '0.00' },
+        { debit: '0.00', credit: '192500.50' },
+      ],
+      2,
+    );
+    expect(glSummary).toEqual({
+      engine: 'dotnet_native',
+      totalDebit: '192500.50',
+      totalCredit: '192500.50',
+      balanced: true,
+    });
   });
 
-  it('rejects a malformed or float-bearing native response instead of trusting it', async () => {
+  it('rejects a malformed, non-JSON, or float-bearing native response instead of crashing or trusting it', async () => {
+    expect(() => parseBridgeResponseLine('not-valid-json')).toThrow(BridgeInvalidResponseError);
+    expect(() => parseBridgeResponseLine('not-valid-json')).toThrow(/BRIDGE_INVALID_RESPONSE/);
+
+    const nonJsonBinary = mockBinary(
+      'mock-compute-garbage',
+      `
+      const readline = require('node:readline');
+      const rl = readline.createInterface({ input: process.stdin });
+      rl.on('line', () => {
+        process.stdout.write('CORRUPT_NON_JSON_OUTPUT\\n');
+      });
+      `,
+    );
+    const nonJsonBridge = createDotnetComputeBridge({ binaryPath: nonJsonBinary });
+    const recovered = await nonJsonBridge.roundHalfUp('2.345', 2);
+    expect(recovered).toEqual({ engine: 'ts_fallback', value: '2.35' });
+
     const floatBinary = mockBinary(
       'mock-compute-float',
       `
@@ -145,6 +172,7 @@ describe('WI-0098B dotnet bridge', () => {
 
     expect(script).toContain('dotnet publish');
     expect(script).toContain('npm ci');
+    expect(script).toContain('SHASUMS256.txt');
     expect(script).toContain('STATUS=BUILT_UNSIGNED');
     expect(script).toContain('signtool sign');
     expect(script).toContain('This script has NOT signed anything');
@@ -181,6 +209,6 @@ describe('WI-0098B dotnet bridge', () => {
     expect(roundHalfUpTs('2.345', 2)).toBe('2.35');
     expect(roundHalfUpTs('-2.345', 2)).toBe('-2.35');
     expect(roundHalfUpTs('166.5', 0)).toBe('167');
-    expect(() => roundHalfUpTs('1.5', 13)).toThrow(/INVALID_ROUNDING_SCALE/);
+    expect(() => roundHalfUpTs('1.5', 7)).toThrow(/INVALID_ROUNDING_SCALE/);
   });
 });

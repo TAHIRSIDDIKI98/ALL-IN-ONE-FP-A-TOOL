@@ -18,6 +18,21 @@ export function buildSlackSignatureBaseString(timestamp: string, rawBody: string
   return `v0:${timestamp}:${rawBody}`;
 }
 
+export function isSlackTimestampFresh(
+  timestamp: string,
+  nowEpochSeconds: number = Math.floor(Date.now() / 1000),
+  maxSkewSeconds: number = 300,
+): boolean {
+  if (!/^\d+$/.test(timestamp.trim())) {
+    return false;
+  }
+  const ts = Number.parseInt(timestamp.trim(), 10);
+  if (!Number.isSafeInteger(ts) || ts <= 0) {
+    return false;
+  }
+  return Math.abs(nowEpochSeconds - ts) <= maxSkewSeconds;
+}
+
 export function parseOmniApprovalAction(payload: unknown): OmniApprovalAction {
   if (typeof payload !== 'object' || payload === null) {
     throw new Error('Invalid omni approval action payload');

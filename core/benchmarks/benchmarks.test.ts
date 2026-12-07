@@ -44,6 +44,18 @@ describe('Public Benchmarks v1 k-Anonymity Engine', () => {
     expect(res.errorCode).toBe('INSUFFICIENT_COHORT_SIZE');
     expect(res.p25).toBeNull();
   });
+
+  it('FIX-08: clamps minCohortSize < 5 up to 5 to enforce k-anonymity floor', () => {
+    const res = computeBenchmarkCohort({
+      metricKey: 'small_bypass_attempt',
+      vertical: 'saas',
+      samples: ['10.00', '20.00', '30.00', '40.00'],
+      minCohortSize: 2,
+    });
+    expect(res.status).toBe('suppressed');
+    expect(res.errorCode).toBe('INSUFFICIENT_COHORT_SIZE');
+    expect(res.p50).toBeNull();
+  });
 });
 
 describe('WI-0093A licensed partner benchmark feed validation', () => {

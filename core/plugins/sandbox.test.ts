@@ -141,4 +141,16 @@ describe('WI-0090A sandboxed deterministic plugin VM core', () => {
     if (result.status !== 'ok') throw new Error('expected an ok evaluation');
     expect(result.value).toBeNull();
   });
+
+  it('FIX-08: blocks Object.prototype property lookups such as toString and valueOf cleanly', () => {
+    for (const protoKey of ['toString', 'valueOf', 'hasOwnProperty']) {
+      const result = evaluatePluginAst({
+        program: { var: protoKey },
+        inputs: {},
+      });
+      expect(result.status, protoKey).toBe('error');
+      if (result.status !== 'error') throw new Error('expected error');
+      expect(result.errorCode, protoKey).toBe('PLUGIN_UNKNOWN_VARIABLE');
+    }
+  });
 });

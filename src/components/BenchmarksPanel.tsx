@@ -146,8 +146,9 @@ export function BenchmarksPanel({ client, companyId, isOwner }: BenchmarksPanelP
             <h3 className="text-sm font-medium text-slate-800">Publish Cohort Sample</h3>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Vertical</label>
+                <label htmlFor="benchmarks-vertical" className="block text-xs font-medium text-slate-700 mb-1">Vertical</label>
                 <input
+                  id="benchmarks-vertical"
                   type="text"
                   value={vertical}
                   onChange={(e) => setVertical(e.target.value)}
@@ -156,8 +157,9 @@ export function BenchmarksPanel({ client, companyId, isOwner }: BenchmarksPanelP
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Metric Key</label>
+                <label htmlFor="benchmarks-metric-key" className="block text-xs font-medium text-slate-700 mb-1">Metric Key</label>
                 <input
+                  id="benchmarks-metric-key"
                   type="text"
                   value={metricKey}
                   onChange={(e) => setMetricKey(e.target.value)}
@@ -167,8 +169,9 @@ export function BenchmarksPanel({ client, companyId, isOwner }: BenchmarksPanelP
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Samples (comma separated)</label>
+              <label htmlFor="benchmarks-samples" className="block text-xs font-medium text-slate-700 mb-1">Samples (comma separated)</label>
               <input
+                id="benchmarks-samples"
                 type="text"
                 value={samplesInput}
                 onChange={(e) => setSamplesInput(e.target.value)}

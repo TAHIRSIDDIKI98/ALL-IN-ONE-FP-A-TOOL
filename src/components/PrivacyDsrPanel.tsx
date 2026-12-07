@@ -119,8 +119,9 @@ export function PrivacyDsrPanel(props: PrivacyDsrPanelProps): ReactElement {
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-700">Submit New DSR Request</h3>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-medium text-slate-700">Request Kind</label>
+                <label htmlFor="dsr-request-kind" className="block text-xs font-medium text-slate-700">Request Kind</label>
                 <select
+                  id="dsr-request-kind"
                   value={requestKind}
                   onChange={(e) => setRequestKind(e.target.value as 'access' | 'rectify' | 'port' | 'erase')}
                   className="mt-1 w-full rounded border border-slate-300 px-3 py-1.5 text-xs"
@@ -132,8 +133,9 @@ export function PrivacyDsrPanel(props: PrivacyDsrPanelProps): ReactElement {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">Subject Email</label>
+                <label htmlFor="dsr-subject-email" className="block text-xs font-medium text-slate-700">Subject Email</label>
                 <input
+                  id="dsr-subject-email"
                   type="email"
                   value={subjectEmail}
                   onChange={(e) => setSubjectEmail(e.target.value)}
@@ -147,10 +149,11 @@ export function PrivacyDsrPanel(props: PrivacyDsrPanelProps): ReactElement {
             {requestKind === 'erase' && (
               <div className="rounded border border-amber-200 bg-amber-50 p-3 space-y-2 text-xs text-amber-900">
                 <p className="font-semibold">Destructive Action Warning:</p>
-                <p>
+                <label htmlFor="dsr-confirm-company" className="block">
                   Executing an erasure request will scrub PII display names and author comments across this tenant while preserving tamper-evident audit logs. Type company name <strong>{companyName}</strong> to confirm:
-                </p>
+                </label>
                 <input
+                  id="dsr-confirm-company"
                   type="text"
                   value={confirmCompanyName}
                   onChange={(e) => setConfirmCompanyName(e.target.value)}

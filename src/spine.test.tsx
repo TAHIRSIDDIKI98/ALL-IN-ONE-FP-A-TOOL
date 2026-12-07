@@ -1339,6 +1339,164 @@ describe('7-Screen Spine Inventory, Landmarks & Five-State Honesty (U1–U3, §9
     const swText = readFileSync(join(process.cwd(), 'public/sw.js'), 'utf8');
     expect(swText).toContain("request.method !== 'GET'");
   });
+
+  it('FIX-02: tracks real session userRole/userId in workspaceStore and renders non-owner read-only UI without hardcoded isOwner={true}', async () => {
+    const { useWorkspaceStore } = await import('./state/workspaceStore.js');
+    const { BenchmarksPanel } = await import('./components/BenchmarksPanel.js');
+
+    useWorkspaceStore
+      .getState()
+      .signInSuccess('viewer@company.test', '11111111-1111-4111-8111-111111111111', 'viewer');
+    expect(useWorkspaceStore.getState().userId).toBe('11111111-1111-4111-8111-111111111111');
+    expect(useWorkspaceStore.getState().userRole).toBe('viewer');
+
+    for (const file of [
+      'src/pages/SetupWizardPage.tsx',
+      'src/pages/StatementsPage.tsx',
+      'src/pages/CoaMapperPage.tsx',
+      'src/pages/ModelGridPage.tsx',
+    ]) {
+      const source = readFileSync(join(process.cwd(), file), 'utf8');
+      expect(source).not.toContain('isOwner={true}');
+      expect(source).not.toContain('currentUserId={company.id}');
+    }
+
+    const mockClient = {
+      listDimensionPolicies: async () => [],
+      getSsoConfig: async () => null,
+      listDsrRequests: async () => [],
+      listBenchmarkSeries: async () => [],
+      listMaTransactions: async () => [],
+      listEquityRounds: async () => [],
+      listMarketplaceListings: async () => [],
+      listMarketplaceInstalls: async () => [],
+    } as unknown as ApiClient;
+
+    const rbacHtml = renderToStaticMarkup(
+      createElement(DimensionRbacPanel, {
+        companyId: '22222222-2222-4222-8222-222222222222',
+        client: mockClient,
+        isOwner: false,
+        currentUserId: '11111111-1111-4111-8111-111111111111',
+      }),
+    );
+    expect(rbacHtml).not.toContain('+ Add Policy');
+
+    const benchHtml = renderToStaticMarkup(
+      createElement(BenchmarksPanel, {
+        companyId: '22222222-2222-4222-8222-222222222222',
+        client: mockClient,
+        isOwner: false,
+      }),
+    );
+    expect(benchHtml).not.toContain('Ingest Partner Feed');
+
+    const syncHtml = renderToStaticMarkup(
+      createElement(DesktopSyncPanel, {
+        companyId: '22222222-2222-4222-8222-222222222222',
+        client: mockClient,
+        isOwner: false,
+        initialStatus: {
+          companyId: '22222222-2222-4222-8222-222222222222',
+          firstSync: true,
+          checkpoint: null,
+          evaluation: { state: 'in_sync', action: 'noop' },
+          conflictNotice: null,
+        },
+      }),
+    );
+    expect(syncHtml).toContain('Read-only: only owners and editors may run a sync.');
+
+    useWorkspaceStore.getState().signOut();
+    expect(useWorkspaceStore.getState().userId).toBeNull();
+    expect(useWorkspaceStore.getState().userRole).toBeNull();
+  });
+
+  it('FIX-10 (NEON-027..NEON-030): enforces unique form labels, blank SSO secret preservation, and accessible modal dialog/tablist attributes', () => {
+    const noop = () => {};
+    const companyId = '00000000-0000-4000-8000-000000000001';
+    const mockClient = {
+      listReportSchedules: async () => [],
+      listAlertRules: async () => [],
+    } as unknown as ApiClient;
+
+    // 1. SsoConfigPanel never submits a hardcoded 'placeholder-secret' when preserving existing secrets.
+    const ssoSource = readFileSync(join(process.cwd(), 'src/components/SsoConfigPanel.tsx'), 'utf8');
+    expect(ssoSource).not.toContain('placeholder-secret');
+    expect(ssoSource).toContain('trimmedSecret.length > 0 ? { clientSecret: trimmedSecret } : {}');
+
+    // 2. Every <label> in enterprise forms binds via htmlFor to a matching control id in the same component.
+    const formFiles = [
+      'src/components/SsoConfigPanel.tsx',
+      'src/pages/SignInPage.tsx',
+      'src/components/SoxControlsPanel.tsx',
+      'src/components/BenchmarksPanel.tsx',
+      'src/components/PrivacyDsrPanel.tsx',
+      'src/components/DimensionRbacPanel.tsx',
+      'src/components/ResidencyPanel.tsx',
+      'src/components/DistributionsDrawer.tsx',
+    ];
+    for (const file of formFiles) {
+      const src = readFileSync(join(process.cwd(), file), 'utf8');
+      const labels = Array.from(src.matchAll(/<label\b([^>]*)>/g));
+      expect(labels.length, `${file} should have labels`).toBeGreaterThan(0);
+      for (const match of labels) {
+        const attrs = match[1] ?? '';
+        const htmlForMatch = /htmlFor="([^"]+)"/.exec(attrs);
+        expect(htmlForMatch, `${file} label missing htmlFor: ${match[0]}`).not.toBeNull();
+        const targetId = htmlForMatch![1]!;
+        expect(src, `${file} missing id="${targetId}"`).toContain(`id="${targetId}"`);
+      }
+    }
+
+    // 3. SignInPage & SoxControlsPanel rendered HTML include matching for/id pairs.
+    const signInHtml = renderToStaticMarkup(createElement(SignInPage, { onNavigate: noop }));
+    expect(signInHtml).toContain('for="sso-signin-company-id"');
+    expect(signInHtml).toContain('id="sso-signin-company-id"');
+    expect(signInHtml).toContain('for="sso-signin-email"');
+    expect(signInHtml).toContain('id="sso-signin-email"');
+    expect(signInHtml).toContain('for="sso-signin-issuer"');
+    expect(signInHtml).toContain('id="sso-signin-issuer"');
+
+    const soxHtml = renderToStaticMarkup(
+      createElement(SoxControlsPanel, {
+        companyId,
+        authToken: 'tok-sox',
+        onNavigate: noop,
+        initialRules: [],
+        initialAttestations: [],
+      }),
+    );
+    expect(soxHtml).toContain('for="sox-rule-action-kind"');
+    expect(soxHtml).toContain('id="sox-rule-action-kind"');
+    expect(soxHtml).toContain('for="sox-att-period-code"');
+    expect(soxHtml).toContain('id="sox-att-period-code"');
+
+    // 4. DistributionsDrawer renders accessible dialog + WAI-ARIA tablist and Escape/focus-trap handlers.
+    const drawerHtml = renderToStaticMarkup(
+      createElement(DistributionsDrawer, {
+        companyId,
+        client: mockClient,
+        onClose: noop,
+      }),
+    );
+    expect(drawerHtml).toContain('role="dialog"');
+    expect(drawerHtml).toContain('aria-modal="true"');
+    expect(drawerHtml).toContain('aria-labelledby="distributions-drawer-title"');
+    expect(drawerHtml).toContain('id="distributions-drawer-title"');
+    expect(drawerHtml).toContain('role="tablist"');
+    expect(drawerHtml).toContain('role="tab"');
+    expect(drawerHtml).toContain('aria-controls="dist-panel-schedules"');
+    expect(drawerHtml).toContain('tabindex="0"');
+    expect(drawerHtml).toContain('tabindex="-1"');
+    expect(drawerHtml).toContain('role="tabpanel"');
+    expect(drawerHtml).toContain('aria-labelledby="dist-tab-schedules"');
+
+    const drawerSource = readFileSync(join(process.cwd(), 'src/components/DistributionsDrawer.tsx'), 'utf8');
+    expect(drawerSource).toContain("event.key === 'Escape'");
+    expect(drawerSource).toContain("event.key === 'Tab'");
+    expect(drawerSource).toContain('previousFocus?.focus?.()');
+  });
 });
 
 

@@ -1,9 +1,68 @@
 import { randomUUID } from 'node:crypto';
 import type { SqlExecutor } from '../migrate.js';
 import { appendAuditLog } from '../../audit/index.js';
-import type { SubscriptionState, UpsertSubscriptionRequest } from '../../../shared/billing.js';
+import { TierSchema, type SubscriptionState, type SubscriptionStatus, type Tier, type UpsertSubscriptionRequest } from '../../../shared/billing.js';
 import { evaluateEntitlement } from '../../../core/ops/billing.js';
 import { AppError } from '../../../shared/errors.js';
+
+export const STRIPE_WEBHOOK_SYSTEM_USER_ID = '00000000-0000-4000-8000-000000000001';
+
+export async function ensureStripeWebhookSystemUser(db: SqlExecutor): Promise<string> {
+  await db.query(
+    `INSERT INTO app_user (id, firebase_uid, email, display_name)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (firebase_uid) DO NOTHING`,
+    [
+      STRIPE_WEBHOOK_SYSTEM_USER_ID,
+      'system:stripe-webhook',
+      'system-stripe@onefpa.internal',
+      'Stripe Billing Webhook',
+    ],
+  );
+  return STRIPE_WEBHOOK_SYSTEM_USER_ID;
+}
+
+export function mapStripeSubscriptionStatus(rawStatus: unknown): SubscriptionStatus {
+  switch (rawStatus) {
+    case 'trialing':
+      return 'trialing';
+    case 'active':
+      return 'active';
+    case 'past_due':
+    case 'unpaid':
+    case 'incomplete':
+    case 'paused':
+      return 'past_due';
+    case 'canceled':
+    case 'incomplete_expired':
+    default:
+      return 'canceled';
+  }
+}
+
+export function resolveStripeTier(dataObj: Record<string, unknown> | undefined, fallbackTier: Tier): Tier {
+  const metadata = (dataObj?.['metadata'] as Record<string, unknown> | undefined) ?? undefined;
+  const items = (dataObj?.['items'] as { data?: Array<{ price?: { lookup_key?: unknown; metadata?: Record<string, unknown> } }> } | undefined)?.data;
+  const firstPrice = items?.[0]?.price;
+  const planMeta = (dataObj?.['plan'] as { metadata?: Record<string, unknown>; nickname?: unknown } | undefined)?.metadata;
+
+  const candidates = [
+    metadata?.['tier'],
+    firstPrice?.metadata?.['tier'],
+    planMeta?.['tier'],
+    firstPrice?.lookup_key,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string') continue;
+    const normalized = candidate.trim().toLowerCase();
+    const parsed = TierSchema.safeParse(normalized);
+    if (parsed.success) return parsed.data;
+    if (normalized.includes('enterprise')) return 'enterprise';
+    if (normalized.includes('growth')) return 'growth';
+    if (normalized.includes('starter')) return 'starter';
+  }
+  return fallbackTier;
+}
 
 export async function getSubscriptionState(db: SqlExecutor, companyId: string): Promise<SubscriptionState | null> {
   const res = await db.query(
@@ -154,4 +213,85 @@ export async function assertCompanyEntitled(db: SqlExecutor, companyId: string, 
       details: { tier, status, feature, code: res.code },
     });
   }
+}
+
+export async function applyStripeWebhookEvent(
+  db: SqlExecutor,
+  params: {
+    readonly eventId: string;
+    readonly eventCreated: number;
+    readonly eventType: string;
+    readonly dataObj: Record<string, unknown>;
+    readonly occurredAt: string;
+  },
+): Promise<{
+  readonly received: true;
+  readonly applied: boolean;
+  readonly deduplicated?: boolean;
+  readonly staleIgnored?: boolean;
+  readonly status?: SubscriptionStatus;
+  readonly tier?: Tier;
+}> {
+  const customerId = typeof params.dataObj['customer'] === 'string' ? params.dataObj['customer'] : null;
+  const subscriptionId = typeof params.dataObj['id'] === 'string' ? params.dataObj['id'] : null;
+  if (!customerId) {
+    return { received: true, applied: false };
+  }
+
+  const subRes = await db.query<{
+    company_id: string;
+    tier: Tier;
+    last_stripe_event_id: string | null;
+    last_stripe_event_created: string | number | null;
+  }>(
+    `SELECT company_id, tier, last_stripe_event_id, last_stripe_event_created
+       FROM subscription_state
+      WHERE stripe_customer_id = $1
+      FOR UPDATE`,
+    [customerId],
+  );
+  const row = subRes.rows[0];
+  if (!row) {
+    return { received: true, applied: false };
+  }
+
+  if (row.last_stripe_event_id === params.eventId) {
+    return { received: true, applied: false, deduplicated: true };
+  }
+  const prevCreated = row.last_stripe_event_created !== null ? Number(row.last_stripe_event_created) : null;
+  if (prevCreated !== null && Number.isFinite(prevCreated) && params.eventCreated < prevCreated) {
+    return { received: true, applied: false, staleIgnored: true };
+  }
+
+  const systemUserId = await ensureStripeWebhookSystemUser(db);
+  const status: SubscriptionStatus =
+    params.eventType === 'customer.subscription.deleted'
+      ? 'canceled'
+      : mapStripeSubscriptionStatus(params.dataObj['status']);
+  const tier = resolveStripeTier(params.dataObj, row.tier ?? 'starter');
+  const cancelAtPeriodEnd = Boolean(params.dataObj['cancel_at_period_end']);
+
+  await upsertSubscriptionState(
+    db,
+    row.company_id,
+    systemUserId,
+    {
+      tier,
+      status,
+      stripeCustomerId: customerId,
+      stripeSubscriptionId: subscriptionId,
+      cancelAtPeriodEnd,
+    },
+    params.occurredAt,
+  );
+
+  await db.query(
+    `UPDATE subscription_state
+        SET last_stripe_event_id = $1,
+            last_stripe_event_created = $2
+      WHERE company_id = $3`,
+    [params.eventId, params.eventCreated, row.company_id],
+  );
+
+  return { received: true, applied: true, status, tier };
 }

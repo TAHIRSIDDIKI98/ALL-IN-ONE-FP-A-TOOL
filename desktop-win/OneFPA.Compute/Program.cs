@@ -61,12 +61,35 @@ public static class Program
             switch (op)
             {
                 case "round":
+                case "round_half_up":
                     {
                         string value = root.GetProperty("value").GetString() ?? "0";
                         int scale = root.GetProperty("scale").GetInt32();
                         return Ok(id, writer =>
                         {
                             writer.WriteString("value", DecimalEngine.RoundHalfUp(value, scale));
+                        });
+                    }
+
+                case "summarize_gl_rows":
+                    {
+                        int scale = root.GetProperty("scale").GetInt32();
+                        List<string> debits = new List<string>();
+                        List<string> credits = new List<string>();
+                        foreach (JsonElement row in root.GetProperty("rows").EnumerateArray())
+                        {
+                            debits.Add(row.GetProperty("debit").GetString() ?? "0");
+                            credits.Add(row.GetProperty("credit").GetString() ?? "0");
+                        }
+
+                        string totalDebit = DecimalEngine.Sum(debits, scale);
+                        string totalCredit = DecimalEngine.Sum(credits, scale);
+                        bool balanced = DecimalEngine.Equal(totalDebit, totalCredit);
+                        return Ok(id, writer =>
+                        {
+                            writer.WriteString("totalDebit", totalDebit);
+                            writer.WriteString("totalCredit", totalCredit);
+                            writer.WriteBoolean("balanced", balanced);
                         });
                     }
 

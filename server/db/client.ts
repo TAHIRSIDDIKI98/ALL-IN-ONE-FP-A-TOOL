@@ -51,6 +51,8 @@ export function withTransactions(
   executor: SqlExecutor,
   close: () => Promise<void>,
 ): DatabaseHandle {
+  let txTail: Promise<void> = Promise.resolve();
+
   return {
     driver,
     close,
@@ -58,8 +60,16 @@ export function withTransactions(
     query: (sql: string, params?: readonly unknown[]) => executor.query(sql, params),
 
     async transaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
-      await executor.exec('BEGIN');
+      let releaseLock!: () => void;
+      const nextLock = new Promise<void>((resolve) => {
+        releaseLock = resolve;
+      });
+      const currentTail = txTail;
+      txTail = nextLock;
+
+      await currentTail;
       try {
+        await executor.exec('BEGIN');
         const value = await fn(executor);
         await executor.exec('COMMIT');
         return value;
@@ -80,6 +90,8 @@ export function withTransactions(
           });
         }
         throw error;
+      } finally {
+        releaseLock();
       }
     },
   };

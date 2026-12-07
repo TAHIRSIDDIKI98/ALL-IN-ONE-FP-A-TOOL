@@ -34,6 +34,12 @@ describe('WI-0048A: AI Intelligence & Governance Kernel (Slice A)', () => {
         expect(res.categories).toContain(cat);
       }
     }
+
+    const token = `ofpa_live_${'a1b2c3d4'.repeat(8)}`;
+    const liveKeyRes = redactSensitiveText(`Export using key ${token} for webhook sync`);
+    expect(liveKeyRes.redactedText).toBe('Export using key [REDACTED:secret] for webhook sync');
+    expect(liveKeyRes.redactionCount).toBe(1);
+    expect(liveKeyRes.categories).toContain('secret');
   });
 
   it('AI4 & PINJ3: buildFactsOnlyPrompt whitelists facts, wraps untrusted text, neutralizes delimiter spoofing, and computes SHA-256 promptHash', () => {

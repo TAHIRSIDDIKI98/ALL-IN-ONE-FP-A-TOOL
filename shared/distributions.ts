@@ -92,6 +92,8 @@ export type TriggeredAlertRecord = z.infer<typeof TriggeredAlertRecordSchema>;
 
 export const EvaluateAlertsResponseSchema = z.object({
   evaluatedCount: z.number().int().nonnegative(),
+  skippedRuleKeys: z.array(z.string()).optional(),
+  deliveryStatus: z.enum(['simulated', 'delivered']).optional(),
   triggered: z.array(TriggeredAlertRecordSchema),
 });
 export type EvaluateAlertsResponse = z.infer<typeof EvaluateAlertsResponseSchema>;

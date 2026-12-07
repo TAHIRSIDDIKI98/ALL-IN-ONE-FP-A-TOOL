@@ -183,6 +183,7 @@ export interface ConsolidationResult {
   readonly totalCta: string;
   readonly totalRevenue: string;
   readonly totalExpenses: string;
+  readonly equityMethodIncome: string;
   readonly consolidatedNetIncome: string;
   readonly controllingNetIncome: string;
   readonly nciNetIncome: string;
@@ -352,6 +353,13 @@ export function consolidateGroup(input: ConsolidationInput): ConsolidationResult
     if (rel.parentEntityId === rel.childEntityId) {
       throw new ConsolidationError('INVALID_OWNERSHIP', 'Parent and child entity cannot be identical.');
     }
+    const existing = ownershipByChild.get(rel.childEntityId);
+    if (existing !== undefined && existing.parentEntityId !== rel.parentEntityId) {
+      throw new ConsolidationError(
+        'MULTIPLE_PARENTS',
+        `Child entity ${rel.childEntityId} cannot have competing parent ownership links.`,
+      );
+    }
     const pct = parsePositiveDecimal(rel.ownershipPct, 'INVALID_OWNERSHIP_PCT', 'ownershipPct');
     if (compare(pct, money('100')) > 0) {
       throw new ConsolidationError('INVALID_OWNERSHIP_PCT', 'Ownership percentage cannot exceed 100.');
@@ -414,6 +422,7 @@ export function consolidateGroup(input: ConsolidationInput): ConsolidationResult
   let groupTotalOpeningEquity = money('0');
   let groupTotalRevenue = money('0');
   let groupTotalExpenses = money('0');
+  let groupEquityMethodIncome = money('0');
   let groupTotalCta = money('0');
   let groupNciTotal = money('0');
   let groupNciNetIncome = money('0');
@@ -618,7 +627,7 @@ export function consolidateGroup(input: ConsolidationInput): ConsolidationResult
       const ownerFraction = div(ownershipPctDec, money('100'), 12, 'HALF_UP') ?? money('0');
       const equityPickup = round(mul(translatedNetIncome, ownerFraction), scale, 'HALF_UP');
       groupTotalAssets = add(groupTotalAssets, equityPickup);
-      groupTotalRevenue = add(groupTotalRevenue, equityPickup);
+      groupEquityMethodIncome = add(groupEquityMethodIncome, equityPickup);
       if (!equityPickup.isZero()) {
         addTbLeg({
           accountCode: '1850',
@@ -630,8 +639,8 @@ export function consolidateGroup(input: ConsolidationInput): ConsolidationResult
           isElimination: false,
         });
         addTbLeg({
-          accountCode: '4850',
-          accountName: `Equity Method Earnings (${entity.entityCode})`,
+          accountCode: '4910',
+          accountName: `Equity Method Income (${entity.entityCode})`,
           accountType: 'revenue',
           normalSide: 'credit',
           debit: equityPickup.isNegative() ? negate(equityPickup) : money('0'),
@@ -808,7 +817,7 @@ export function consolidateGroup(input: ConsolidationInput): ConsolidationResult
     });
   }
 
-  const consolidatedNetIncome = sub(groupTotalRevenue, groupTotalExpenses);
+  const consolidatedNetIncome = add(sub(groupTotalRevenue, groupTotalExpenses), groupEquityMethodIncome);
   const controllingNetIncome = sub(consolidatedNetIncome, groupNciNetIncome);
   const totalEquityBeforeNci = add(groupTotalOpeningEquity, consolidatedNetIncome);
   const totalGroupEquity = add(totalEquityBeforeNci, groupTotalCta);
@@ -840,6 +849,7 @@ export function consolidateGroup(input: ConsolidationInput): ConsolidationResult
     totalCta: serialize(groupTotalCta, scale),
     totalRevenue: serialize(groupTotalRevenue, scale),
     totalExpenses: serialize(groupTotalExpenses, scale),
+    equityMethodIncome: serialize(groupEquityMethodIncome, scale),
     consolidatedNetIncome: serialize(consolidatedNetIncome, scale),
     controllingNetIncome: serialize(controllingNetIncome, scale),
     nciNetIncome: serialize(groupNciNetIncome, scale),

@@ -36,6 +36,12 @@ export async function appendAuditLog(
   tx: SqlExecutor,
   payload: AuditEntryPayload,
 ): Promise<AuditChainRecord> {
+  try {
+    await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`audit:${payload.companyId}`]);
+  } catch {
+    // Advisory locks optional in sandbox PGlite
+  }
+
   const latest = await tx.query<{ entry_hash: string }>(
     `SELECT a.entry_hash
        FROM audit_log a

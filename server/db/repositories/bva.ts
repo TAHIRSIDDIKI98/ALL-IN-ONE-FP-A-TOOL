@@ -44,6 +44,7 @@ interface AccountRow extends Record<string, unknown> {
 
 export interface BvaParams {
   readonly companyId: string;
+  readonly actorId?: string | undefined;
   readonly throughPeriodCode: string;
   readonly fiscalYear?: number | null;
 }
@@ -108,6 +109,7 @@ export async function getBvaReport(db: SqlExecutor, params: BvaParams): Promise<
     getBudget(db, { companyId: params.companyId, fiscalYear: period.fiscal_year }),
     getTrialBalance(db, {
       companyId: params.companyId,
+      ...(params.actorId === undefined ? {} : { actorId: params.actorId }),
       throughPeriodCode: period.code,
       fiscalYear: period.fiscal_year,
     }),

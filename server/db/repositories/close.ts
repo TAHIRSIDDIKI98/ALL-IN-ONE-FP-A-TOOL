@@ -565,7 +565,8 @@ export async function initializeCloseCycle(
   const periodRes = await tx.query<PeriodDbRow>(
     `SELECT id, fiscal_year, period_no, code, label, start_date, end_date, lock_status, lock_updated_at
        FROM fiscal_period
-      WHERE company_id = $1 AND fiscal_year = $2 AND code = $3`,
+      WHERE company_id = $1 AND fiscal_year = $2 AND code = $3
+      FOR UPDATE`,
     [params.companyId, params.fiscalYear, params.periodCode],
   );
   const period = periodRes.rows[0];
@@ -693,7 +694,8 @@ export async function transitionCloseTaskRecord(
     `SELECT c.id, c.period_id, fp.fiscal_year, fp.code, fp.start_date, fp.end_date, fp.lock_status
        FROM close_cycle c
        JOIN fiscal_period fp ON fp.company_id = c.company_id AND fp.id = c.period_id
-      WHERE c.company_id = $1 AND c.id = $2`,
+      WHERE c.company_id = $1 AND c.id = $2
+      FOR UPDATE OF fp`,
     [params.companyId, params.cycleId],
   );
   const cycle = cycleRes.rows[0];
@@ -812,7 +814,8 @@ export async function transitionPeriodLockRecord(
   const periodRes = await tx.query<PeriodDbRow>(
     `SELECT id, fiscal_year, period_no, code, label, start_date, end_date, lock_status, lock_updated_at
        FROM fiscal_period
-      WHERE company_id = $1 AND id = $2`,
+      WHERE company_id = $1 AND id = $2
+      FOR UPDATE`,
     [params.companyId, params.periodId],
   );
   const period = periodRes.rows[0];

@@ -3,7 +3,7 @@
 // mixed vs ambiguous dates, messy amount strings, leading-zero codes, duplicates, and unmapped accounts.
 
 import Decimal from 'decimal.js';
-import { add, money, negate, parse, serialize, sum, type ParseLocale } from '../money/index.js';
+import { add, money, negate, parse, scaleForCurrency, serialize, sum, type ParseLocale } from '../money/index.js';
 import type { MappingResolution } from '../mapping/index.js';
 import { normalizeCode } from '../statements/index.js';
 
@@ -178,6 +178,7 @@ export function evaluateMessyGlCsv(params: {
   readonly csvText: string;
   readonly knownAccountCodes: ReadonlySet<string>;
   readonly locale?: ParseLocale;
+  readonly currency?: string;
   /**
    * Optional versioned source→account resolver (SPEC §3.6f). When the server supplies it, the
    * preview and commit share exactly the same resolution; without it the pure parser keeps the
@@ -187,6 +188,7 @@ export function evaluateMessyGlCsv(params: {
 }): MessyImportResult {
   const grid = parseCsvRecords(params.csvText);
   const locale = params.locale ?? 'unknown';
+  const currencyScale = params.currency !== undefined ? scaleForCurrency(params.currency) : 2;
 
   // Build normalized case-insensitive lookup of CoA codes while preserving canonical leading-zero code
   const canonicalByUpper = new Map<string, string>();
@@ -277,8 +279,8 @@ export function evaluateMessyGlCsv(params: {
     let credit = money('0');
 
     if (idxDebit !== undefined && idxCredit !== undefined) {
-      const parsedDebit = parse(cells[idxDebit], locale);
-      const parsedCredit = parse(cells[idxCredit], locale);
+      const parsedDebit = parse(cells[idxDebit], locale, currencyScale);
+      const parsedCredit = parse(cells[idxCredit], locale, currencyScale);
 
       if (parsedDebit.kind === 'quarantine') {
         quarantined.push({ rowNo: row.rowNo, reason: parsedDebit.reason });
@@ -305,7 +307,7 @@ export function evaluateMessyGlCsv(params: {
         }
       }
     } else if (idxSigned !== undefined) {
-      const parsedSigned = parse(cells[idxSigned], locale);
+      const parsedSigned = parse(cells[idxSigned], locale, currencyScale);
       if (parsedSigned.kind === 'quarantine') {
         quarantined.push({ rowNo: row.rowNo, reason: parsedSigned.reason });
         continue;
@@ -334,8 +336,8 @@ export function evaluateMessyGlCsv(params: {
       dateRes.isoDate,
       entityCode ?? '',
       canonicalCode,
-      serialize(debit, 2),
-      serialize(credit, 2),
+      serialize(debit, currencyScale),
+      serialize(credit, currencyScale),
     ].join('|');
 
     if (seenRowFingerprints.has(fingerprint)) {

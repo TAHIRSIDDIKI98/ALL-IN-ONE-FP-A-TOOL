@@ -526,6 +526,8 @@ export interface CompanyWorkspace {
 export interface SessionWorkspace {
   readonly authenticated: boolean;
   readonly identity: { readonly email: string; readonly displayName: string };
+  readonly userId?: string | null;
+  readonly userRole?: 'owner' | 'editor' | 'reviewer' | 'viewer' | null;
   readonly companies: readonly SessionCompany[];
   readonly workspace: CompanyWorkspace | null;
 }

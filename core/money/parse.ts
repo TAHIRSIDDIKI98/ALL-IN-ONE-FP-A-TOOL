@@ -24,7 +24,11 @@ function validateThreeDigitGroups(intPart: string, sep: string): string | null {
   return groups.join('');
 }
 
-export function parse(raw: string | null | undefined, locale: ParseLocale = 'unknown'): ParsedAmount {
+export function parse(
+  raw: string | null | undefined,
+  locale: ParseLocale = 'unknown',
+  currencyScale?: 0 | 2 | 3,
+): ParsedAmount {
   if (raw === null || raw === undefined) {
     return { kind: 'null' };
   }
@@ -125,14 +129,17 @@ export function parse(raw: string | null | undefined, locale: ParseLocale = 'unk
       }
 
       if (right.length === 3 && /^\d{1,3}$/.test(left) && left !== '0') {
-        // Classic ambiguity: "1,234" or "1.234" — is it 1234 or 1.234?
+        // Classic ambiguity: "1,234" or "1.234" — unless explicit 3-decimal currency uses dot notation
         if (locale === 'unknown') {
-          return {
-            kind: 'quarantine',
-            reason: `AMBIGUOUS_SINGLE_SEPARATOR_3DP:${trimmed}`,
-          };
-        }
-        if ((locale === 'us' && sep === ',') || (locale === 'eu' && sep === '.')) {
+          if (currencyScale === 3 && sep === '.') {
+            normalized = `${left}.${right}`;
+          } else {
+            return {
+              kind: 'quarantine',
+              reason: `AMBIGUOUS_SINGLE_SEPARATOR_3DP:${trimmed}`,
+            };
+          }
+        } else if ((locale === 'us' && sep === ',') || (locale === 'eu' && sep === '.')) {
           normalized = `${left}${right}`;
         } else {
           normalized = `${left}.${right}`;

@@ -43,7 +43,8 @@ export const WebhookSubscriptionRecordSchema = z.object({
 export type WebhookSubscriptionRecordDto = z.infer<typeof WebhookSubscriptionRecordSchema>;
 
 export const WebhookPingResponseSchema = z.object({
-  status: z.enum(['delivered', 'failed']),
+  status: z.enum(['delivered', 'failed', 'preview_signed']),
+  delivered: z.boolean().optional(),
   signature: z.string().min(1),
 });
 export type WebhookPingResponseDto = z.infer<typeof WebhookPingResponseSchema>;

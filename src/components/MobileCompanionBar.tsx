@@ -41,10 +41,10 @@ export function MobileCompanionBar({
     <div className="p-4 bg-slate-900 text-white rounded-lg shadow-md space-y-3 max-w-[375px] mx-auto sm:max-w-none">
       <div className="flex items-center justify-between border-b border-slate-800 pb-2">
         <span className="text-xs font-semibold tracking-wide uppercase text-slate-300">
-          Mobile Companion (iOS/Android Keystore)
+          Mobile Companion
         </span>
-        <span className="px-2 py-0.5 bg-emerald-950 text-emerald-300 text-[10px] font-medium rounded border border-emerald-800">
-          Secure Keystore Active
+        <span className="px-2 py-0.5 bg-slate-800 text-slate-200 text-[10px] font-medium rounded border border-slate-700">
+          Mobile Companion Readiness
         </span>
       </div>
 

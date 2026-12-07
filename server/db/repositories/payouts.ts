@@ -96,13 +96,17 @@ async function requireOwner(db: SqlExecutor, companyId: string, actorId: string)
 export async function listPublishers(
   db: SqlExecutor,
   companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
 ): Promise<readonly PublisherAccountRecord[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const res = await db.query<PublisherRow>(
     `SELECT id, company_id, publisher_key, display_name, kyc_status, status, revoked_at, created_at
        FROM publisher_account
       WHERE company_id = $1
-      ORDER BY created_at DESC, id DESC`,
-    [companyId],
+      ORDER BY created_at DESC, id DESC
+      LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
   return res.rows.map(mapPublisher);
 }
@@ -263,14 +267,18 @@ export async function assertPublisherActive(
 export async function listMarketplacePayouts(
   db: SqlExecutor,
   companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
 ): Promise<readonly MarketplacePayoutRecord[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const res = await db.query<PayoutRow>(
     `SELECT id, company_id, publisher_id, period_code, gross_amount, publisher_amount,
             platform_amount, payout_status, created_at
        FROM marketplace_usage_payout
       WHERE company_id = $1
-      ORDER BY created_at DESC, id DESC`,
-    [companyId],
+      ORDER BY created_at DESC, id DESC
+      LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
   return res.rows.map(mapPayout);
 }

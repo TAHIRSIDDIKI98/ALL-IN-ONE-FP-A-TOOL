@@ -138,8 +138,21 @@ export const DsrRequestSchema = z.object({
 });
 export type DsrRequest = z.infer<typeof DsrRequestSchema>;
 
+export const DsrRectificationPayloadSchema = z.object({
+  displayName: z.string().trim().min(1).max(160),
+});
+
 export const CreateDsrRequestSchema = z.object({
   requestKind: DsrKindSchema,
   subjectEmail: z.string().email(),
+  rectification: DsrRectificationPayloadSchema.optional(),
 });
 export type CreateDsrRequest = z.infer<typeof CreateDsrRequestSchema>;
+
+export const ExecuteDsrRequestSchema = z
+  .object({
+    displayName: z.string().trim().min(1).max(160).optional(),
+    rectification: DsrRectificationPayloadSchema.optional(),
+  })
+  .optional();
+export type ExecuteDsrRequest = z.infer<typeof ExecuteDsrRequestSchema>;

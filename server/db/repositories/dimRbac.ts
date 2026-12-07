@@ -6,14 +6,18 @@ import type { SqlExecutor } from '../migrate.js';
 export async function listDimensionPolicies(
   db: SqlExecutor,
   companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
 ): Promise<DimensionAccessPolicy[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const res = await db.query<Record<string, unknown> & { id: string; companyId: string; userId: string; dimensionKind: DimensionKind; dimensionCode: string; effect: PolicyEffect; createdBy: string; createdAt: string | Date }>(
     `SELECT id, company_id AS "companyId", user_id AS "userId", dimension_kind AS "dimensionKind",
             dimension_code AS "dimensionCode", effect, created_by AS "createdBy", created_at AS "createdAt"
      FROM dimension_access_policy
      WHERE company_id = $1
-     ORDER BY created_at ASC`,
-    [companyId],
+     ORDER BY created_at ASC
+     LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
   return res.rows.map((r) => ({
     id: r.id,
@@ -31,14 +35,18 @@ export async function listDimensionPoliciesForUser(
   db: SqlExecutor,
   companyId: string,
   userId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
 ): Promise<DimensionAccessPolicy[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const res = await db.query<Record<string, unknown> & { id: string; companyId: string; userId: string; dimensionKind: DimensionKind; dimensionCode: string; effect: PolicyEffect; createdBy: string; createdAt: string | Date }>(
     `SELECT id, company_id AS "companyId", user_id AS "userId", dimension_kind AS "dimensionKind",
             dimension_code AS "dimensionCode", effect, created_by AS "createdBy", created_at AS "createdAt"
      FROM dimension_access_policy
      WHERE company_id = $1 AND user_id = $2
-     ORDER BY created_at ASC`,
-    [companyId, userId],
+     ORDER BY created_at ASC
+     LIMIT $3 OFFSET $4`,
+    [companyId, userId, limit, offset],
   );
   return res.rows.map((r) => ({
     id: r.id,

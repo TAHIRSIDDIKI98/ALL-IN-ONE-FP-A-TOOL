@@ -27,7 +27,13 @@ export interface MarketplaceInstallRecord {
   readonly createdAt: string;
 }
 
-export async function listMarketplaceListings(db: SqlExecutor, companyId: string): Promise<readonly MarketplaceListingRecord[]> {
+export async function listMarketplaceListings(
+  db: SqlExecutor,
+  companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
+): Promise<readonly MarketplaceListingRecord[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const res = await db.query<{
     id: string;
     company_id: string;
@@ -42,8 +48,8 @@ export async function listMarketplaceListings(db: SqlExecutor, companyId: string
     created_at: string | Date;
   }>(
     `SELECT id, company_id, slug, name, publisher_key, version, requested_scopes, manifest_sha256, signature_hex, status, created_at
-     FROM marketplace_listing WHERE company_id = $1 ORDER BY created_at DESC`,
-    [companyId],
+     FROM marketplace_listing WHERE company_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
 
   return res.rows.map((r) => ({
@@ -136,7 +142,13 @@ export async function createMarketplaceListing(
   return record;
 }
 
-export async function listMarketplaceInstalls(db: SqlExecutor, companyId: string): Promise<readonly MarketplaceInstallRecord[]> {
+export async function listMarketplaceInstalls(
+  db: SqlExecutor,
+  companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
+): Promise<readonly MarketplaceInstallRecord[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const res = await db.query<{
     id: string;
     company_id: string;
@@ -147,8 +159,8 @@ export async function listMarketplaceInstalls(db: SqlExecutor, companyId: string
     created_at: string | Date;
   }>(
     `SELECT id, company_id, listing_id, granted_scopes, installed_by, status, created_at
-     FROM marketplace_install WHERE company_id = $1 ORDER BY created_at DESC`,
-    [companyId],
+     FROM marketplace_install WHERE company_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
 
   return res.rows.map((r) => ({

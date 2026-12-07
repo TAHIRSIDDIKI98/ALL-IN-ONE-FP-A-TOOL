@@ -167,6 +167,8 @@ export const ExceptionScanSummarySchema = z.object({
   newFindingsCount: z.number().int().min(0),
   existingFindingsCount: z.number().int().min(0),
   resurfacedWaiversCount: z.number().int().min(0),
+  incomplete: z.boolean().optional(),
+  skippedRules: z.array(z.string().regex(/^EXC-\d{3}$/)).optional(),
 });
 
 export const ExceptionWorkspaceResponseSchema = z.object({

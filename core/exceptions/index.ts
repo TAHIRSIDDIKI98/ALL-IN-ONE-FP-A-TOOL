@@ -1415,15 +1415,40 @@ export function evaluateExceptionTransition(params: {
   return { ok: true, nextStatus: 'waived', waiverExpiresAt: expires };
 }
 
+export function sanitizeSpreadsheetText(val: string): string {
+  if (val.length === 0) return val;
+  const trimmed = val.trimStart();
+  const first = val[0] ?? '';
+  const trimmedFirst = trimmed[0] ?? '';
+  if (
+    first === '=' ||
+    first === '+' ||
+    first === '-' ||
+    first === '@' ||
+    first === '\t' ||
+    first === '\r' ||
+    trimmedFirst === '=' ||
+    trimmedFirst === '+' ||
+    trimmedFirst === '-' ||
+    trimmedFirst === '@'
+  ) {
+    return `'${val}`;
+  }
+  return val;
+}
+
 export function buildRectificationCsv(params: {
   readonly entryDate: string;
   readonly entryRef: string;
   readonly lines: readonly RectificationJournalLineSpec[];
 }): string {
   const header = 'date,entry_ref,account_code,debit,credit,memo';
+  const safeRef = sanitizeSpreadsheetText(params.entryRef);
   const rows = params.lines.map((l) => {
-    const safeMemo = `"${l.memo.replace(/"/g, '""')}"`;
-    return `${params.entryDate},${params.entryRef},${l.accountCode},${l.debit},${l.credit},${safeMemo}`;
+    const safeAccount = sanitizeSpreadsheetText(l.accountCode);
+    const sanitizedMemo = sanitizeSpreadsheetText(l.memo);
+    const safeMemo = `"${sanitizedMemo.replace(/"/g, '""')}"`;
+    return `${params.entryDate},${safeRef},${safeAccount},${l.debit},${l.credit},${safeMemo}`;
   });
   return [header, ...rows].join('\n');
 }

@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Spreadsheet;
 
 namespace OneFPA.Compute;
 
@@ -8,7 +11,7 @@ namespace OneFPA.Compute;
 /// Streaming OpenXML general-ledger reader (<c>WI-0096B</c>, <c>DESK3</c>, <c>E10</c>, <c>E2</c>).
 ///
 /// Parity contract with <c>core/montecarlo</c>/GL streaming on the server:
-/// - rows are streamed, never fully materialised, so a large ledger cannot exhaust desktop memory;
+/// - rows are read forward-only via <see cref="OpenXmlReader"/>, never materialising a DOM row list;
 /// - account codes stay <see cref="string"/> end-to-end, so a leading zero (<c>01000</c>) survives;
 /// - totals are <see cref="decimal"/> and reported as canonical strings;
 /// - balanced means total debit equals total credit exactly.
@@ -33,7 +36,7 @@ public static class GlStreamReader
     /// <summary>
     /// Reads a <c>.xlsx</c> workbook sheet with the first row as headers and the columns
     /// <c>entryRef</c>, <c>postingDate</c>, <c>accountCode</c>, <c>debit</c>, <c>credit</c>.
-    /// Only the first worksheet is read; the reader walks the sheet part as a stream.
+    /// Only the first worksheet is read using forward-only SAX <see cref="OpenXmlReader"/> streaming.
     /// </summary>
     public static GlSummary ReadWorkbook(string path, int scale = 2)
     {
@@ -41,15 +44,17 @@ public static class GlStreamReader
         return ReadStream(stream, scale);
     }
 
-    public static GlSummary ReadStream(Stream stream, int scale = 2)
+    public static GlSummary ReadStream(Stream stream, int scale = 2, bool includeRows = false)
     {
-        using var workbook = new DocumentFormat.OpenXml.Packaging.SpreadsheetDocument(
-            DocumentFormat.OpenXml.Packaging.SpreadsheetDocumentType.Workbook,
-            stream,
-            false);
+        if (scale < 0 || scale > 6)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scale), "scale must be between 0 and 6");
+        }
 
-        var sheets = workbook.WorkbookPart?.Workbook.Sheets?.Elements<DocumentFormat.OpenXml.Spreadsheet.Sheet>().ToList()
-            ?? new List<DocumentFormat.OpenXml.Spreadsheet.Sheet>();
+        using var workbook = SpreadsheetDocument.Open(stream, false);
+
+        var sheets = workbook.WorkbookPart?.Workbook.Sheets?.Elements<Sheet>().ToList()
+            ?? new List<Sheet>();
 
         if (sheets.Count == 0)
         {
@@ -59,147 +64,217 @@ public static class GlStreamReader
         string? relationshipId = sheets[0].Id?.Value;
         var worksheetPart = relationshipId is null
             ? null
-            : workbook.WorkbookPart?.GetPartById(relationshipId) as DocumentFormat.OpenXml.Packaging.WorksheetPart;
+            : workbook.WorkbookPart?.GetPartById(relationshipId) as WorksheetPart;
 
-        List<GlRow> rows = new List<GlRow>();
+        SharedStringTable? sharedStrings = workbook.WorkbookPart?.SharedStringTablePart?.SharedStringTable;
+        int rowCount = 0;
+        HashSet<string> accountCodeSet = new HashSet<string>(StringComparer.Ordinal);
         List<string> accountCodes = new List<string>();
+        List<GlRow>? materializedRows = includeRows ? new List<GlRow>() : null;
         decimal totalDebit = 0m;
         decimal totalCredit = 0m;
 
-        if (worksheetPart is not null && worksheetPart.Worksheet is not null)
+        if (worksheetPart is not null)
         {
-            int headerCount = 0;
-            foreach (DocumentFormat.OpenXml.Spreadsheet.Row row in worksheetPart.Worksheet.Descendants<DocumentFormat.OpenXml.Spreadsheet.Row>())
+            using OpenXmlReader reader = OpenXmlReader.Create(worksheetPart);
+            bool headerSeen = false;
+            List<string>? currentCells = null;
+
+            while (reader.Read())
             {
-                List<string> cells = ReadCells(workbook, row);
-                if (cells.Count == 0)
+                if (reader.ElementType == typeof(Row))
                 {
-                    continue;
-                }
+                    if (reader.IsStartElement)
+                    {
+                        currentCells = new List<string>(5);
+                    }
+                    else if (reader.IsEndElement && currentCells is not null)
+                    {
+                        if (currentCells.Count > 0)
+                        {
+                            if (!headerSeen)
+                            {
+                                headerSeen = true;
+                            }
+                            else
+                            {
+                                string entryRef = Get(currentCells, 0);
+                                string postingDate = Get(currentCells, 1);
+                                string accountCode = Get(currentCells, 2);
+                                string debitStr = NormaliseAmount(Get(currentCells, 3), scale);
+                                string creditStr = NormaliseAmount(Get(currentCells, 4), scale);
 
-                if (headerCount == 0)
+                                rowCount++;
+                                if (accountCode.Length > 0 && accountCodeSet.Add(accountCode))
+                                {
+                                    accountCodes.Add(accountCode);
+                                }
+
+                                totalDebit += decimal.Parse(debitStr, NumberStyles.Float, CultureInfo.InvariantCulture);
+                                totalCredit += decimal.Parse(creditStr, NumberStyles.Float, CultureInfo.InvariantCulture);
+
+                                if (materializedRows is not null)
+                                {
+                                    materializedRows.Add(new GlRow(entryRef, postingDate, accountCode, debitStr, creditStr));
+                                }
+                            }
+                        }
+
+                        currentCells = null;
+                    }
+                }
+                else if (currentCells is not null && reader.ElementType == typeof(Cell) && reader.IsStartElement)
                 {
-                    headerCount = cells.Count;
-                    continue;
+                    if (reader.LoadCurrentElement() is Cell cell)
+                    {
+                        int colIndex = ResolveColumnIndex(cell.CellReference?.Value, currentCells.Count);
+                        while (currentCells.Count <= colIndex)
+                        {
+                            currentCells.Add(string.Empty);
+                        }
+
+                        currentCells[colIndex] = ReadCellValue(sharedStrings, cell);
+                    }
                 }
-
-                GlRow glRow = new GlRow(
-                    Get(cells, 0),
-                    Get(cells, 1),
-                    Get(cells, 2),
-                    NormaliseAmount(Get(cells, 3), scale),
-                    NormaliseAmount(Get(cells, 4), scale));
-
-                rows.Add(glRow);
-                if (!accountCodes.Contains(glRow.AccountCode))
-                {
-                    accountCodes.Add(glRow.AccountCode);
-                }
-
-                totalDebit += decimal.Parse(glRow.Debit, NumberStyles.Float, CultureInfo.InvariantCulture);
-                totalCredit += decimal.Parse(glRow.Credit, NumberStyles.Float, CultureInfo.InvariantCulture);
             }
         }
 
         return new GlSummary(
-            rows.Count,
+            rowCount,
             Format(totalDebit, scale),
             Format(totalCredit, scale),
             totalDebit == totalCredit,
             accountCodes,
-            rows);
+            materializedRows is not null ? materializedRows : Array.Empty<GlRow>());
     }
 
     /// <summary>
-    /// Writes the balanced general-ledger summary to a new <c>.xlsx</c> using streaming OpenXML
-    /// writers, so the export side is streaming too (not just the import side).
+    /// Writes the general-ledger rows (Sheet 1, aligned 1:1 with <see cref="ReadWorkbook"/>) and
+    /// summary metrics (Sheet 2) to a new <c>.xlsx</c> using streaming <see cref="OpenXmlWriter"/>.
     /// </summary>
     public static void WriteSummaryWorkbook(string path, GlSummary summary, string currency)
     {
-        using var document = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Create(
-            path,
-            DocumentFormat.OpenXml.SpreadsheetDocumentType.Workbook);
+        using var document = SpreadsheetDocument.Create(path, SpreadsheetDocumentType.Workbook);
 
         var workbookPart = document.AddWorkbookPart();
-        workbookPart.Workbook = new DocumentFormat.OpenXml.Spreadsheet.Workbook();
-        var worksheetPart = workbookPart.AddNewPart<DocumentFormat.OpenXml.Packaging.WorksheetPart>();
-        var sheetData = new DocumentFormat.OpenXml.Spreadsheet.SheetData();
-        worksheetPart.Worksheet = new DocumentFormat.OpenXml.Spreadsheet.Worksheet(sheetData);
+        workbookPart.Workbook = new Workbook();
+        var sheets = workbookPart.Workbook.AppendChild(new Sheets());
 
-        DocumentFormat.OpenXml.Spreadsheet.Sheets sheets = new DocumentFormat.OpenXml.Spreadsheet.Sheets();
-        DocumentFormat.OpenXml.Spreadsheet.Sheet sheet = new DocumentFormat.OpenXml.Spreadsheet.Sheet
+        // Sheet 1: canonical GL rows matching ReadStream column contract.
+        var rowsPart = workbookPart.AddNewPart<WorksheetPart>();
+        sheets.Append(new Sheet
         {
-            Id = workbookPart.GetIdOfPart(worksheetPart),
+            Id = workbookPart.GetIdOfPart(rowsPart),
             SheetId = 1,
-            Name = "GL Summary",
-        };
-        sheets.Append(sheet);
-        workbookPart.Workbook.Append(sheets);
-        workbookPart.Workbook.Save();
+            Name = "GL Rows",
+        });
 
-        AppendRow(sheetData, new[] { "Metric", "Value" });
-        AppendRow(sheetData, new[] { "Currency", currency });
-        AppendRow(sheetData, new[] { "RowCount", summary.RowCount.ToString(CultureInfo.InvariantCulture) });
-        AppendRow(sheetData, new[] { "TotalDebit", summary.TotalDebit });
-        AppendRow(sheetData, new[] { "TotalCredit", summary.TotalCredit });
-        AppendRow(sheetData, new[] { "Balanced", summary.Balanced ? "true" : "false" });
-
-        foreach (GlRow row in summary.Rows)
+        using (OpenXmlWriter writer = OpenXmlWriter.Create(rowsPart))
         {
-            AppendRow(sheetData, new[] { row.EntryRef, row.PostingDate, row.AccountCode, row.Debit, row.Credit });
+            writer.WriteStartElement(new Worksheet());
+            writer.WriteStartElement(new SheetData());
+            WriteInlineRow(writer, new[] { "entryRef", "postingDate", "accountCode", "debit", "credit" });
+            foreach (GlRow row in summary.Rows)
+            {
+                WriteInlineRow(writer, new[] { row.EntryRef, row.PostingDate, row.AccountCode, row.Debit, row.Credit });
+            }
+
+            writer.WriteEndElement();
+            writer.WriteEndElement();
         }
 
-        worksheetPart.Worksheet.Save();
+        // Sheet 2: summary projection metrics.
+        var summaryPart = workbookPart.AddNewPart<WorksheetPart>();
+        sheets.Append(new Sheet
+        {
+            Id = workbookPart.GetIdOfPart(summaryPart),
+            SheetId = 2,
+            Name = "GL Summary",
+        });
+
+        using (OpenXmlWriter writer = OpenXmlWriter.Create(summaryPart))
+        {
+            writer.WriteStartElement(new Worksheet());
+            writer.WriteStartElement(new SheetData());
+            WriteInlineRow(writer, new[] { "Metric", "Value" });
+            WriteInlineRow(writer, new[] { "Currency", currency });
+            WriteInlineRow(writer, new[] { "RowCount", summary.RowCount.ToString(CultureInfo.InvariantCulture) });
+            WriteInlineRow(writer, new[] { "TotalDebit", summary.TotalDebit });
+            WriteInlineRow(writer, new[] { "TotalCredit", summary.TotalCredit });
+            WriteInlineRow(writer, new[] { "Balanced", summary.Balanced ? "true" : "false" });
+            writer.WriteEndElement();
+            writer.WriteEndElement();
+        }
+
+        workbookPart.Workbook.Save();
     }
 
-    private static void AppendRow(DocumentFormat.OpenXml.Spreadsheet.SheetData sheetData, IEnumerable<string> values)
+    private static void WriteInlineRow(OpenXmlWriter writer, IEnumerable<string> values)
     {
-        DocumentFormat.OpenXml.Spreadsheet.Row row = new DocumentFormat.OpenXml.Spreadsheet.Row();
+        writer.WriteStartElement(new Row());
         foreach (string value in values)
         {
-            row.Append(new DocumentFormat.OpenXml.Spreadsheet.Cell
+            writer.WriteElement(new Cell
             {
-                DataType = DocumentFormat.OpenXml.Spreadsheet.CellValues.InlineString,
-                InlineString = new DocumentFormat.OpenXml.Spreadsheet.InlineString(
-                    new DocumentFormat.OpenXml.Spreadsheet.Text(value)),
+                DataType = CellValues.InlineString,
+                InlineString = new InlineString(new Text(value)),
             });
         }
 
-        sheetData.Append(row);
+        writer.WriteEndElement();
     }
 
-    private static List<string> ReadCells(
-        DocumentFormat.OpenXml.Packaging.SpreadsheetDocument document,
-        DocumentFormat.OpenXml.Spreadsheet.Row row)
+    private static string ReadCellValue(SharedStringTable? sharedStrings, Cell cell)
     {
-        List<string> cells = new List<string>();
-        foreach (DocumentFormat.OpenXml.Spreadsheet.Cell cell in row.Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>())
+        if (cell.DataType is not null && cell.DataType.Value == CellValues.InlineString)
         {
-            cells.Add(ReadCellValue(document, cell));
+            return cell.InlineString?.Text?.Text ?? cell.InlineString?.InnerText ?? cell.InnerText;
         }
 
-        return cells;
-    }
-
-    private static string ReadCellValue(
-        DocumentFormat.OpenXml.Packaging.SpreadsheetDocument document,
-        DocumentFormat.OpenXml.Spreadsheet.Cell cell)
-    {
         string raw = cell.CellValue?.Text ?? string.Empty;
         if (cell.DataType is not null
-            && cell.DataType.Value == DocumentFormat.OpenXml.Spreadsheet.CellValues.SharedString
+            && cell.DataType.Value == CellValues.SharedString
             && int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int index))
         {
-            var table = document.WorkbookPart?.SharedStringTablePart?.SharedStringTable;
-            if (table is not null && index >= 0 && index < table.ChildElements.Count)
+            if (sharedStrings is not null && index >= 0 && index < sharedStrings.ChildElements.Count)
             {
-                return table.ChildElements[index].InnerText;
+                return sharedStrings.ChildElements[index].InnerText;
             }
 
             return raw;
         }
 
         return raw;
+    }
+
+    private static int ResolveColumnIndex(string? cellReference, int fallbackIndex)
+    {
+        if (string.IsNullOrWhiteSpace(cellReference))
+        {
+            return fallbackIndex;
+        }
+
+        int index = 0;
+        bool hasLetters = false;
+        foreach (char ch in cellReference)
+        {
+            if (ch >= 'A' && ch <= 'Z')
+            {
+                hasLetters = true;
+                index = (index * 26) + (ch - 'A' + 1);
+            }
+            else if (ch >= 'a' && ch <= 'z')
+            {
+                hasLetters = true;
+                index = (index * 26) + (ch - 'a' + 1);
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return hasLetters && index > 0 ? index - 1 : fallbackIndex;
     }
 
     private static string Get(IReadOnlyList<string> cells, int index) => index < cells.Count ? cells[index] : string.Empty;

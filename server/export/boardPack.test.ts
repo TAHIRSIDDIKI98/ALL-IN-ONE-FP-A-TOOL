@@ -562,4 +562,82 @@ describe('WI-0096A native live XLSX formulas (DESK2, E10)', () => {
     expect(plainWorkbook.getWorksheet('Model Formulas')).toBeTruthy();
     expect(plainWorkbook.getWorksheet('Provenance')).toBeTruthy();
   });
+
+  it('FIX-04: escapes spreadsheet formula-prefixed text in XLSX cells while keeping live Model Formulas intact', async () => {
+    const s = oracle.xlsxFormulaExpectations.statementSample;
+    const v = oracle.xlsxFormulaExpectations.bvaVarianceSample;
+    const maliciousPack = BoardPackReportSchema.parse({
+      ...pack,
+      companyName: '=HYPERLINK("https://evil.example","Click")',
+      basis: '+cmd|calc',
+      disclosure: ' @SUM(1,2)',
+      rows: [
+        {
+          section: 'cover',
+          key: 'statement:pnl.revenue',
+          label: '=1+1',
+          value: '100.00',
+          detail: '-2+3',
+        },
+      ],
+      sources: [
+        {
+          batchId: '6ba7b810-9dad-11d1-80b4-00c04fd430c8',
+          sourceFilename: '@evil.csv',
+          sourceHash: 'a'.repeat(64),
+          importedAt: '2026-11-25T00:00:00.000Z',
+        },
+      ],
+      formulaSheet: {
+        rows: buildFormulaBoardPackSheetData({
+          currency: s.currency,
+          revenue: s.revenue,
+          cogs: s.cogs,
+          opex: s.opex,
+          grossProfitFormula: s.expectedGrossProfitFormula,
+          grossProfitCached: s.expectedGrossProfitCached,
+          operatingIncomeFormula: s.expectedOperatingIncomeFormula,
+          operatingIncomeCached: s.expectedOperatingIncomeCached,
+          grossMarginFormula: s.expectedGrossMarginFormula,
+          grossMarginCached: s.expectedGrossMarginCached,
+          varianceFormula: v.expectedVarianceFormula,
+          varianceCached: v.expectedVarianceCached,
+          variancePctFormula: v.expectedVariancePctFormula,
+          variancePctCached: v.expectedVariancePctCached,
+        }).rows,
+      },
+    });
+
+    const workbook = await loadWorkbook(await renderBoardPack(maliciousPack, 'xlsx'));
+    const textCells: string[] = [];
+    for (const sheet of workbook.worksheets) {
+      if (sheet.name === 'Model Formulas') continue;
+      sheet.eachRow((row) => {
+        const values = row.values as unknown[];
+        for (const cell of Array.isArray(values) ? values : []) {
+          if (typeof cell === 'string') textCells.push(cell);
+        }
+      });
+    }
+
+    expect(textCells).toContain('\'=HYPERLINK("https://evil.example","Click")');
+    expect(textCells).toContain("'+cmd|calc");
+    expect(textCells).toContain("' @SUM(1,2)");
+    expect(textCells).toContain("'=1+1");
+    expect(textCells).toContain("'-2+3");
+    expect(textCells.some((c) => c.startsWith("'@evil.csv"))).toBe(true);
+
+    // Live Model Formulas sheet preserves native formula objects unescaped
+    const formulaSheet = workbook.getWorksheet('Model Formulas');
+    const formulas: string[] = [];
+    formulaSheet?.eachRow((row) => {
+      const values = row.values as unknown[];
+      for (const value of Array.isArray(values) ? values : []) {
+        if (value !== null && typeof value === 'object' && 'formula' in (value as object)) {
+          formulas.push((value as { formula: string }).formula);
+        }
+      }
+    });
+    expect(formulas).toContain(s.expectedGrossProfitFormula);
+  });
 });

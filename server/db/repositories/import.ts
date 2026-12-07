@@ -344,6 +344,7 @@ interface EntityRow extends Record<string, unknown> {
     csvText: params.csvText,
     knownAccountCodes: chartCodes,
     locale: 'unknown',
+    currency,
     // One resolver for preview and commit (K3); the classifier never guesses a source code.
     resolveSourceCode: (sourceCode) =>
       resolveSourceAccountCode({
@@ -394,17 +395,19 @@ interface EntityRow extends Record<string, unknown> {
     });
   }
 
-  // 2. Double-entry & single-entity gate: a journal ref posts only if it balances to the cent
-  //    and belongs to a single entity.
-  const byRef = new Map<string, PostableImportRow[]>();
+  // 2. Double-entry & single-entity gate: a journal (entryRef, postingDate) posts only if it
+  //    balances cleanly and belongs to a single entity. Cross-date offsetting debits/credits quarantine.
+  const byRefDate = new Map<string, PostableImportRow[]>();
   for (const entry of rowsWithPeriod) {
-    const bucket = byRef.get(entry.row.entryRef);
-    if (bucket === undefined) byRef.set(entry.row.entryRef, [entry]);
+    const groupKey = `${entry.row.entryRef}|${entry.row.postingDate}`;
+    const bucket = byRefDate.get(groupKey);
+    if (bucket === undefined) byRefDate.set(groupKey, [entry]);
     else bucket.push(entry);
   }
 
   const postable: PostableGroup[] = [];
-  for (const [ref, rows] of byRef) {
+  for (const [, rows] of byRefDate) {
+    const ref = rows[0]!.row.entryRef;
     const distinctEntities = new Set(rows.map((r) => r.entityId));
     if (distinctEntities.size > 1) {
       for (const entry of rows) {
@@ -488,11 +491,10 @@ export async function commitImport(
 
   const priorBatchId = await loadActiveBatch(tx, params.companyId, params.kind, sourceHash);
 
-  const targetPeriods: PeriodWriteTarget[] = [];
+  const lockIdsSet = new Set<string>();
   for (const group of postable) {
     for (const entry of group.rows) {
-      const target = periodById.get(entry.periodId);
-      if (target !== undefined) targetPeriods.push(target);
+      lockIdsSet.add(entry.periodId);
     }
   }
   if (priorBatchId !== null) {
@@ -501,10 +503,35 @@ export async function commitImport(
       [params.companyId, priorBatchId],
     );
     for (const row of priorPeriodsRes.rows) {
-      const target = periodById.get(row.period_id);
-      if (target !== undefined) targetPeriods.push(target);
+      lockIdsSet.add(row.period_id);
     }
   }
+
+  const lockIds = [...lockIdsSet].sort();
+  const refreshedLockStatus = new Map<string, PeriodLockStatus>();
+  if (lockIds.length > 0) {
+    const lockedRes = await tx.query<{ id: string; lock_status: PeriodLockStatus }>(
+      `SELECT id, lock_status
+         FROM fiscal_period
+        WHERE company_id = $1 AND id = ANY($2::uuid[])
+        ORDER BY id
+        FOR UPDATE`,
+      [params.companyId, lockIds],
+    );
+    for (const row of lockedRes.rows) {
+      refreshedLockStatus.set(row.id, row.lock_status);
+    }
+  }
+
+  const targetPeriods: PeriodWriteTarget[] = [];
+  for (const id of lockIds) {
+    const target = periodById.get(id);
+    if (target !== undefined) {
+      const lockStatus = refreshedLockStatus.get(id) ?? target.lockStatus;
+      targetPeriods.push({ ...target, lockStatus });
+    }
+  }
+
   const writeGuard = evaluatePeriodWriteGuard(targetPeriods);
   if (!writeGuard.allowed) {
     throw new AppError('PERIOD_LOCKED', {
@@ -628,7 +655,10 @@ export async function commitImport(
         userMessage: `Journal entry ${group.ref} could not be persisted.`,
       });
     }
-    entryIdsByRef.set(group.ref, entryId);
+    entryIdsByRef.set(`${group.ref}|${first.row.postingDate}`, entryId);
+    if (!entryIdsByRef.has(group.ref)) {
+      entryIdsByRef.set(group.ref, entryId);
+    }
     entryCreated += 1;
 
     for (const entry of group.rows) {

@@ -18,7 +18,7 @@ const CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'INR', 'KWD'] as const;
 type CurrencyCode = (typeof CURRENCIES)[number];
 
 export default function SetupWizardPage({ onNavigate, forcedState }: SpinePageProps): ReactElement {
-  const { company, authToken, saveCompany } = useWorkspaceStore();
+  const { company, authToken, userId, userRole, saveCompany, setSessionActor } = useWorkspaceStore();
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [companyName, setCompanyName] = useState(company?.name ?? '');
@@ -59,6 +59,12 @@ export default function SetupWizardPage({ onNavigate, forcedState }: SpinePagePr
         calendarYears: previewYears,
         periodCount: workspace.periods.length,
       });
+      try {
+        const refreshed = await client.getSessionWorkspace();
+        setSessionActor(refreshed.userId ?? userId, refreshed.userRole ?? 'owner');
+      } catch {
+        setSessionActor(userId, 'owner');
+      }
       onNavigate('/import');
     } catch (error) {
       if (error instanceof ApiClientError) {
@@ -288,39 +294,39 @@ export default function SetupWizardPage({ onNavigate, forcedState }: SpinePagePr
           <DimensionRbacPanel
             companyId={company.id}
             client={createApiClient({ getToken: () => authToken })}
-            isOwner={true}
-            currentUserId={company.id}
+            isOwner={userRole === 'owner'}
+            currentUserId={userId ?? ''}
           />
           <SsoConfigPanel
             companyId={company.id}
             client={createApiClient({ getToken: () => authToken })}
-            isOwner={true}
+            isOwner={userRole === 'owner'}
           />
           <PrivacyDsrPanel
             companyId={company.id}
             companyName={company.name}
             client={createApiClient({ getToken: () => authToken })}
-            isOwner={true}
+            isOwner={userRole === 'owner'}
           />
           <ResidencyPanel
             companyId={company.id}
             client={createApiClient({ getToken: () => authToken })}
-            isOwner={true}
+            isOwner={userRole === 'owner'}
           />
           <BillingPanel
             companyId={company.id}
             client={createApiClient({ getToken: () => authToken })}
-            isOwner={true}
+            isOwner={userRole === 'owner'}
           />
           <ApiWebhooksPanel
             companyId={company.id}
             client={createApiClient({ getToken: () => authToken })}
-            isOwner={true}
+            isOwner={userRole === 'owner'}
           />
           <DesktopSyncPanel
             client={createApiClient({ getToken: () => authToken })}
             companyId={company.id}
-            isOwner={true}
+            isOwner={userRole === 'owner'}
           />
           <BiServingPanel
             companyId={company.id}

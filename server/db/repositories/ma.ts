@@ -117,7 +117,10 @@ function asValidationError(error: unknown): AppError {
 export async function listMaTransactions(
   db: SqlExecutor,
   companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
 ): Promise<readonly MaTransactionRecord[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const res = await db.query<MaTransactionRow>(
     `SELECT id, company_id, deal_name, purchase_price::text AS purchase_price,
             cash_consideration::text AS cash_consideration,
@@ -126,8 +129,9 @@ export async function listMaTransactions(
             accretion_status, created_at
        FROM ma_transaction
       WHERE company_id = $1
-      ORDER BY created_at DESC, id DESC`,
-    [companyId],
+      ORDER BY created_at DESC, id DESC
+      LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
   return res.rows.map(mapMaTransaction);
 }
@@ -203,7 +207,10 @@ export async function createMaTransaction(
 export async function listEquityRounds(
   db: SqlExecutor,
   companyId: string,
+  options?: { readonly limit?: number; readonly offset?: number },
 ): Promise<readonly EquityRoundRecord[]> {
+  const limit = Math.min(500, Math.max(1, Math.trunc(options?.limit ?? 200)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
   const res = await db.query<EquityRoundRow>(
     `SELECT id, company_id, round_name, pre_money_valuation::text AS pre_money_valuation,
             new_money_invested::text AS new_money_invested,
@@ -211,8 +218,9 @@ export async function listEquityRounds(
             founder_ownership_pct::text AS founder_ownership_pct, created_at
        FROM equity_round_instrument
       WHERE company_id = $1
-      ORDER BY created_at DESC, id DESC`,
-    [companyId],
+      ORDER BY created_at DESC, id DESC
+      LIMIT $2 OFFSET $3`,
+    [companyId, limit, offset],
   );
   return res.rows.map(mapEquityRound);
 }

@@ -22,7 +22,7 @@ export const UpsertSsoConfigRequestSchema = z.object({
   allowedDomains: z.array(z.string().min(1)).min(1),
   certificateFingerprint: z.string().min(1),
   clientId: z.string().min(1),
-  clientSecret: z.string().min(1),
+  clientSecret: z.string().min(1).optional(),
   enforced: z.boolean(),
 });
 

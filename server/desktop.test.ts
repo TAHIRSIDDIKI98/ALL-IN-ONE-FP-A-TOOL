@@ -148,6 +148,30 @@ describe('WI-0095A Desktop loopback & local backup', () => {
     const unauthenticated = await fetch(`${base}/backup`, { method: 'POST' });
     expect(unauthenticated.status).toBe(401);
 
+    // Seed a viewer membership before backup so audit_log has >1 entries and COUNT(*) is not conflated with LIMIT 1.
+    const viewerIdentity: VerifiedIdentity = {
+      firebaseUid: 'sandbox:desktop-viewer@onefpa.test',
+      email: 'desktop-viewer@onefpa.test',
+      displayName: 'Desktop Viewer',
+    };
+    const added = await fetch(`${baseUrl}/api/companies/${fixture.companyId}/members`, {
+      method: 'POST',
+      headers: fixture.ownerHeaders,
+      body: JSON.stringify({
+        email: viewerIdentity.email,
+        displayName: viewerIdentity.displayName,
+        role: 'viewer',
+      }),
+    });
+    expect(added.status).toBe(201);
+
+    const preBackupCountRes = await db.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count FROM audit_log WHERE company_id = $1`,
+      [fixture.companyId],
+    );
+    const expectedAuditCount = Number(preBackupCountRes.rows[0]?.count ?? 0);
+    expect(expectedAuditCount).toBeGreaterThan(1);
+
     const backupRes = await fetch(`${base}/backup`, { method: 'POST', headers: fixture.ownerHeaders });
     expect(backupRes.status).toBe(200);
     const backup = (await backupRes.json()) as {
@@ -166,6 +190,7 @@ describe('WI-0095A Desktop loopback & local backup', () => {
     expect(backup.envelope.companyId).toBe(fixture.companyId);
     expect(backup.envelope.companyName).toBe('Desktop Local Co');
     expect(backup.envelope.baseCurrency).toBe('USD');
+    expect(backup.envelope.auditEntryCount).toBe(expectedAuditCount);
     expect(backup.envelope.snapshotSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(backup.fileSuggestedName.endsWith('.backup.json')).toBe(true);
     // No credentials or secret hashes ever leave in a backup envelope (`SEC4`).
@@ -212,21 +237,6 @@ describe('WI-0095A Desktop loopback & local backup', () => {
     expect(foreignRestore.status).toBe(422);
 
     // A viewer can never export or restore.
-    const viewerIdentity: VerifiedIdentity = {
-      firebaseUid: 'sandbox:desktop-viewer@onefpa.test',
-      email: 'desktop-viewer@onefpa.test',
-      displayName: 'Desktop Viewer',
-    };
-    const added = await fetch(`${baseUrl}/api/companies/${fixture.companyId}/members`, {
-      method: 'POST',
-      headers: fixture.ownerHeaders,
-      body: JSON.stringify({
-        email: viewerIdentity.email,
-        displayName: viewerIdentity.displayName,
-        role: 'viewer',
-      }),
-    });
-    expect(added.status).toBe(201);
     const viewerBackup = await fetch(`${base}/backup`, {
       method: 'POST',
       headers: bearer(viewerIdentity),

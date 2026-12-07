@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import type { SpineRoutePath } from '../../shared/spine.js';
 import type {
   DriverPlanCommitResponse,
@@ -849,6 +849,7 @@ export function PlanningView(props: {
   readonly fiscalYear: number;
   readonly periodCount: number;
   readonly currency: string;
+  readonly isOwner?: boolean;
   readonly onNavigate: (path: SpineRoutePath) => void;
   readonly forcedState?: 'loading' | 'empty' | 'error';
 }): ReactElement {
@@ -1798,7 +1799,7 @@ export function PlanningView(props: {
       <PluginStudioPanel
         client={createApiClient({ getToken: () => authToken })}
         companyId={companyId}
-        isOwner={true}
+        isOwner={props.isOwner === true}
       />
 
       <SpreadsheetAddinPanel
@@ -1835,7 +1836,7 @@ export default function ModelGridPage({
   forcedState,
   initialView,
 }: ModelGridPageProps): ReactElement {
-  const { company, authToken } = useWorkspaceStore();
+  const { company, authToken, userRole } = useWorkspaceStore();
 
   const [view, setView] = useState<GridView>(() => {
     if (initialView !== undefined) return initialView;
@@ -1856,6 +1857,30 @@ export default function ModelGridPage({
     }
   };
 
+  const tabRefs = useRef<Partial<Record<GridView, HTMLButtonElement | null>>>({});
+
+  const gridTabs: ReadonlyArray<{ readonly id: GridView; readonly label: string }> = [
+    { id: 'actuals', label: 'Actuals view' },
+    { id: 'planning', label: 'Planning view' },
+    { id: 'close', label: 'Close view' },
+    { id: 'exceptions', label: 'Exceptions view' },
+  ];
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const idx = gridTabs.findIndex((t) => t.id === view);
+    if (idx < 0) return;
+    let nextIdx: number | null = null;
+    if (event.key === 'ArrowRight') nextIdx = (idx + 1) % gridTabs.length;
+    else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + gridTabs.length) % gridTabs.length;
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = gridTabs.length - 1;
+    if (nextIdx === null) return;
+    event.preventDefault();
+    const nextTab = gridTabs[nextIdx]!;
+    selectView(nextTab.id);
+    tabRefs.current[nextTab.id]?.focus();
+  };
+
   const companyId = company?.id ?? null;
 
   return (
@@ -1868,20 +1893,24 @@ export default function ModelGridPage({
             amount on this screen is computed in the browser.
           </p>
         </div>
-        <div role="tablist" aria-label="Model Grid Views" className="flex flex-wrap gap-2">
-          {(
-            [
-              { id: 'actuals', label: 'Actuals' },
-              { id: 'planning', label: 'Planning' },
-              { id: 'close', label: 'Close' },
-              { id: 'exceptions', label: 'Exceptions' },
-            ] as const
-          ).map((tab) => (
+        <div
+          role="tablist"
+          aria-label="Model Grid Views"
+          onKeyDown={handleTabKeyDown}
+          className="flex flex-wrap gap-2"
+        >
+          {gridTabs.map((tab) => (
             <button
               key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              id={`model-grid-tab-${tab.id}`}
               type="button"
               role="tab"
               aria-selected={view === tab.id}
+              aria-controls={`model-grid-panel-${tab.id}`}
+              tabIndex={view === tab.id ? 0 : -1}
               onClick={() => selectView(tab.id)}
               className={`rounded px-3 py-1.5 text-sm font-medium ${
                 view === tab.id
@@ -1896,16 +1925,10 @@ export default function ModelGridPage({
       </div>
 
       <div
+        id={`model-grid-panel-${view}`}
         role="tabpanel"
-        aria-label={
-          view === 'actuals'
-            ? 'Actuals view'
-            : view === 'planning'
-              ? 'Planning view'
-              : view === 'close'
-                ? 'Close view'
-                : 'Exceptions view'
-        }
+        aria-label={gridTabs.find((t) => t.id === view)?.label}
+        aria-labelledby={`model-grid-tab-${view}`}
       >
         {view === 'actuals' ? (
           <ActualsGrid
@@ -1924,6 +1947,7 @@ export default function ModelGridPage({
             fiscalYear={company?.fiscalYear ?? new Date().getFullYear()}
             periodCount={company?.periodCount ?? 12}
             currency={company?.currency ?? 'USD'}
+            isOwner={userRole === 'owner'}
             onNavigate={onNavigate}
             {...(forcedState !== undefined ? { forcedState } : {})}
           />

@@ -70,4 +70,35 @@ describe('WI-0095A persistent desktop PGLite store', () => {
     expect(mem.driver).toBe('pglite');
     await mem.close();
   });
+
+  it('FIX-01: serializes concurrent transactions so TX2 rollback does not abort TX1', async () => {
+    const db = await openSandboxDatabase();
+    await applyMigrations(db);
+
+    const tx1 = db.transaction(async (tx) => {
+      await tx.query(
+        `INSERT INTO company (name, base_currency) VALUES ('Concurrent Co A', 'USD')`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      await tx.query(
+        `INSERT INTO company (name, base_currency) VALUES ('Concurrent Co B', 'USD')`,
+      );
+      return 'tx1-ok';
+    });
+
+    const tx2 = db.transaction(async (tx) => {
+      await tx.query(
+        `INSERT INTO company (name, base_currency) VALUES ('Concurrent Co C', 'USD')`,
+      );
+      throw new Error('intentional TX2 failure');
+    });
+
+    const [res1, res2] = await Promise.allSettled([tx1, tx2]);
+    expect(res1.status).toBe('fulfilled');
+    expect(res2.status).toBe('rejected');
+
+    const rows = await db.query<{ name: string }>(`SELECT name FROM company ORDER BY name ASC`);
+    expect(rows.rows.map((r) => r.name)).toEqual(['Concurrent Co A', 'Concurrent Co B']);
+    await db.close();
+  }, 60_000);
 });

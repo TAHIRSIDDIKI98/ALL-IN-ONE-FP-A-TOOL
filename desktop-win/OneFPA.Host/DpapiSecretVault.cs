@@ -107,9 +107,16 @@ public sealed class DpapiSecretVault
             return new Dictionary<string, string>(StringComparer.Ordinal);
         }
 
-        Dictionary<string, string>? parsed =
-            JsonSerializer.Deserialize<Dictionary<string, string>>(json);
-        return parsed ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            Dictionary<string, string>? parsed =
+                JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+            return parsed ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException($"VAULT_CORRUPT: secret vault '{vaultPath}' is not valid JSON.", ex);
+        }
     }
 
     private void Persist(Dictionary<string, string> secrets)
@@ -121,6 +128,8 @@ public sealed class DpapiSecretVault
         }
 
         string json = JsonSerializer.Serialize(secrets);
-        File.WriteAllText(vaultPath, json);
+        string tempPath = $"{vaultPath}.{Guid.NewGuid():N}.tmp";
+        File.WriteAllText(tempPath, json);
+        File.Move(tempPath, vaultPath, overwrite: true);
     }
 }

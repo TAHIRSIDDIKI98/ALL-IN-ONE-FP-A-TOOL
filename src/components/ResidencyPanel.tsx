@@ -135,8 +135,9 @@ export function ResidencyPanel({ client, companyId, isOwner }: ResidencyPanelPro
           <form onSubmit={handleEgressCheck} className="p-4 border border-slate-200 rounded bg-slate-50 space-y-3">
             <h3 className="text-sm font-medium text-slate-800">Simulate Egress Check (GEO2)</h3>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Target Region</label>
+              <label htmlFor="residency-target-region" className="block text-xs font-medium text-slate-700 mb-1">Target Region</label>
               <select
+                id="residency-target-region"
                 value={targetRegion}
                 onChange={(e) => setTargetRegion(e.target.value as DataRegion)}
                 className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs bg-white"
@@ -147,8 +148,9 @@ export function ResidencyPanel({ client, companyId, isOwner }: ResidencyPanelPro
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Explicit Override Reason (Optional)</label>
+              <label htmlFor="residency-override-reason" className="block text-xs font-medium text-slate-700 mb-1">Explicit Override Reason (Optional)</label>
               <input
+                id="residency-override-reason"
                 type="text"
                 value={overrideReason}
                 onChange={(e) => setOverrideReason(e.target.value)}

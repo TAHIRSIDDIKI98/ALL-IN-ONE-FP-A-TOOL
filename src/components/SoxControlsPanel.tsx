@@ -179,8 +179,9 @@ export function SoxControlsPanel(props: SoxControlsPanelProps): ReactElement {
           <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-700">Add Approval Matrix Rule (Owner)</h4>
           <div className="grid gap-3 sm:grid-cols-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700">Action Kind</label>
+              <label htmlFor="sox-rule-action-kind" className="block text-xs font-medium text-slate-700">Action Kind</label>
               <select
+                id="sox-rule-action-kind"
                 value={actionKind}
                 onChange={(e) => setActionKind(e.target.value as 'plan_approval' | 'period_unlock' | 'rectification')}
                 className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs"
@@ -191,8 +192,9 @@ export function SoxControlsPanel(props: SoxControlsPanelProps): ReactElement {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Min Amount</label>
+              <label htmlFor="sox-rule-min-amount" className="block text-xs font-medium text-slate-700">Min Amount</label>
               <input
+                id="sox-rule-min-amount"
                 type="text"
                 value={minAmount}
                 onChange={(e) => setMinAmount(e.target.value)}
@@ -201,8 +203,9 @@ export function SoxControlsPanel(props: SoxControlsPanelProps): ReactElement {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Max Amount (optional)</label>
+              <label htmlFor="sox-rule-max-amount" className="block text-xs font-medium text-slate-700">Max Amount (optional)</label>
               <input
+                id="sox-rule-max-amount"
                 type="text"
                 value={maxAmount}
                 onChange={(e) => setMaxAmount(e.target.value)}
@@ -211,8 +214,9 @@ export function SoxControlsPanel(props: SoxControlsPanelProps): ReactElement {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Required Role</label>
+              <label htmlFor="sox-rule-required-role" className="block text-xs font-medium text-slate-700">Required Role</label>
               <select
+                id="sox-rule-required-role"
                 value={requiredRole}
                 onChange={(e) => setRequiredRole(e.target.value as 'approver' | 'owner')}
                 className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs"
@@ -267,8 +271,9 @@ export function SoxControlsPanel(props: SoxControlsPanelProps): ReactElement {
           <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-700">Record Control Attestation</h4>
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700">Fiscal Period Code</label>
+              <label htmlFor="sox-att-period-code" className="block text-xs font-medium text-slate-700">Fiscal Period Code</label>
               <input
+                id="sox-att-period-code"
                 type="text"
                 value={fiscalPeriodCode}
                 onChange={(e) => setFiscalPeriodCode(e.target.value)}
@@ -277,8 +282,9 @@ export function SoxControlsPanel(props: SoxControlsPanelProps): ReactElement {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Control Key</label>
+              <label htmlFor="sox-att-control-key" className="block text-xs font-medium text-slate-700">Control Key</label>
               <input
+                id="sox-att-control-key"
                 type="text"
                 value={controlKey}
                 onChange={(e) => setControlKey(e.target.value)}
@@ -287,8 +293,9 @@ export function SoxControlsPanel(props: SoxControlsPanelProps): ReactElement {
               />
             </div>
             <div className="sm:col-span-3">
-              <label className="block text-xs font-medium text-slate-700">Control Effectiveness Statement</label>
+              <label htmlFor="sox-att-statement" className="block text-xs font-medium text-slate-700">Control Effectiveness Statement</label>
               <textarea
+                id="sox-att-statement"
                 value={statementText}
                 onChange={(e) => setStatementText(e.target.value)}
                 placeholder="I attest that financial control was operating effectively..."

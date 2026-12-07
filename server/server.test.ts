@@ -23,6 +23,7 @@ import {
   getDashboardSummaryWithMeta,
   invalidateDashboardCacheForTests,
 } from './db/repositories/dashboards.js';
+import { scanCompanyExceptions } from './db/repositories/exceptions.js';
 import workforceOracle from '../fixtures/oracles/workforce/workforce_oracle.json' with { type: 'json' };
 import fluxPvmOracle from '../fixtures/oracles/variance/flux_pvm_oracle.json' with { type: 'json' };
 import googleSheetsFixture from '../fixtures/oracles/connectors/google_sheets_gl.json' with { type: 'json' };
@@ -4313,6 +4314,25 @@ describe('M1 Express spine API (/server/app.ts)', () => {
       'PERIOD_LOCKED',
     );
 
+    // FIX-01: Direct SQL gl_entry insert into hard-closed P02 is also rejected at DB trigger level
+    const batchForTrig = await db.query<{ id: string }>(
+      `SELECT id FROM import_batch WHERE company_id = $1 LIMIT 1`,
+      [companyId],
+    );
+    const entForTrig = await db.query<{ id: string }>(
+      `SELECT id FROM entity WHERE company_id = $1 LIMIT 1`,
+      [companyId],
+    );
+    if (batchForTrig.rows[0] && entForTrig.rows[0]) {
+      await expect(
+        db.query(
+          `INSERT INTO gl_entry (company_id, batch_id, period_id, entity_id, entry_date, source_ref, currency, total_debit, total_credit)
+           VALUES ($1, $2, $3, $4, '2026-02-20', 'JE-TRIG-TEST', 'USD', 100.00, 100.00)`,
+          [companyId, batchForTrig.rows[0].id, p02Id, entForTrig.rows[0].id],
+        ),
+      ).rejects.toThrow(/GL_HARD_CLOSED_PERIOD/);
+    }
+
     // Reviewer cannot unlock hard-closed P02 (403); Owner unlocks with audited reason & import succeeds
     expect(
       (
@@ -8550,7 +8570,10 @@ describe('M1 Express spine API (/server/app.ts)', () => {
     const createKeyRes = await fetch(`${baseUrl}/api/companies/${companyId}/developer/keys`, {
       method: 'POST',
       headers: { ...bearer(owner), 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'CI Key', scopes: ['read:statements'] }),
+      body: JSON.stringify({
+        name: 'CI Key',
+        scopes: ['read:statements', 'read:trial_balance', 'read:webhooks', 'read:flags'],
+      }),
     });
     expect(createKeyRes.status).toBe(201);
     const keyData = (await createKeyRes.json()) as { record: { id: string }; rawToken: string };
@@ -8580,8 +8603,9 @@ describe('M1 Express spine API (/server/app.ts)', () => {
       headers: bearer(owner),
     });
     expect(pingRes.status).toBe(200);
-    const pingBody = (await pingRes.json()) as { status: string; signature: string };
-    expect(pingBody.status).toBe('delivered');
+    const pingBody = (await pingRes.json()) as { status: string; delivered: boolean; signature: string };
+    expect(pingBody.status).toBe('preview_signed');
+    expect(pingBody.delivered).toBe(false);
     expect(pingBody.signature).toMatch(/^t=\d+,v1=[0-9a-f]{64}$/);
 
     const setFlagRes = await fetch(`${baseUrl}/api/companies/${companyId}/developer/flags`, {
@@ -8933,5 +8957,1252 @@ describe('M1 Express spine API (/server/app.ts)', () => {
     expect(goodSlackJson.notification.channel).toBe('#finance-approvals');
   }, 45_000);
 });
+
+describe('FIX-02: Core Write-Path RBAC, Dimension Policies & SOX Server Enforcement', () => {
+  it('blocks viewer/reviewer writes with 403, enforces dimension_access_policy on /statements, and derives SOX role server-side', async () => {
+    const ownerId: VerifiedIdentity = {
+      firebaseUid: 'sandbox:fix02-owner@onefpa.test',
+      email: 'fix02-owner@onefpa.test',
+      displayName: 'FIX02 Owner',
+    };
+    const viewerId: VerifiedIdentity = {
+      firebaseUid: 'sandbox:fix02-viewer@onefpa.test',
+      email: 'fix02-viewer@onefpa.test',
+      displayName: 'FIX02 Viewer',
+    };
+    const reviewerId: VerifiedIdentity = {
+      firebaseUid: 'sandbox:fix02-reviewer@onefpa.test',
+      email: 'fix02-reviewer@onefpa.test',
+      displayName: 'FIX02 Reviewer',
+    };
+
+    const createRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(ownerId),
+      body: JSON.stringify({
+        companyName: 'FIX02 Guard Corp',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'HQ',
+        entityName: 'Headquarters',
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { companyId: string };
+    const companyId = created.companyId;
+
+    const addViewerRes = await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+      method: 'POST',
+      headers: bearer(ownerId),
+      body: JSON.stringify({ email: viewerId.email, displayName: viewerId.displayName, role: 'viewer' }),
+    });
+    expect(addViewerRes.status).toBe(201);
+    const { userId: viewerUserId } = (await addViewerRes.json()) as { userId: string };
+
+    const addReviewerRes = await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+      method: 'POST',
+      headers: bearer(ownerId),
+      body: JSON.stringify({ email: reviewerId.email, displayName: reviewerId.displayName, role: 'reviewer' }),
+    });
+    expect(addReviewerRes.status).toBe(201);
+    const { userId: reviewerUserId } = (await addReviewerRes.json()) as { userId: string };
+
+    // Session workspace exposes server-side userId & userRole
+    const viewerSessRes = await fetch(`${baseUrl}/api/session/workspace`, {
+      headers: bearer(viewerId),
+    });
+    expect(viewerSessRes.status).toBe(200);
+    const viewerSess = (await viewerSessRes.json()) as { userId: string | null; userRole: string | null };
+    expect(viewerSess.userId).toBe(viewerUserId);
+    expect(viewerSess.userRole).toBe('viewer');
+
+    // Viewer must receive 403 TENANT_FORBIDDEN on core write paths
+    const forbiddenCalls: Array<Promise<Response>> = [
+      fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+        method: 'POST',
+        headers: bearer(viewerId),
+        body: JSON.stringify({
+          kind: 'actuals',
+          sourceFilename: 'viewer.csv',
+          csvText: 'date,entry_ref,account_code,debit,credit,memo\n2026-01-15,JE-1,1000,10.00,0.00,x\n2026-01-15,JE-1,4000,0.00,10.00,x',
+        }),
+      }),
+      fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+        method: 'POST',
+        headers: bearer(viewerId),
+        body: JSON.stringify({
+          csvText: 'code,name,type,normal_side,statement_line_key\n1000,Cash,asset,debit,bs.asset.cash',
+        }),
+      }),
+      fetch(`${baseUrl}/api/companies/${companyId}/budget/import`, {
+        method: 'POST',
+        headers: bearer(viewerId),
+        body: JSON.stringify({
+          fiscalYear: 2026,
+          scenarioName: 'Viewer Budget',
+          sourceFilename: 'b.csv',
+          csvText: 'period,account_code,amount\nP01,4000,100.00',
+        }),
+      }),
+      fetch(`${baseUrl}/api/companies/${companyId}/planning/drivers/commit`, {
+        method: 'POST',
+        headers: bearer(viewerId),
+        body: JSON.stringify({
+          fiscalYear: 2026,
+          scenarioName: 'Viewer Drivers',
+          scenarioKind: 'budget',
+          periods: ['P01'],
+          drivers: [{ kind: 'fixed', driverKey: 'rev', accountCode: '4000', assumptionLabel: 'x', amount: '100.00' }],
+        }),
+      }),
+      fetch(`${baseUrl}/api/companies/${companyId}/consolidation/entities`, {
+        method: 'POST',
+        headers: bearer(viewerId),
+        body: JSON.stringify({ code: 'SUB-V', name: 'Viewer Sub', currency: 'USD' }),
+      }),
+    ];
+    for (const req of forbiddenCalls) {
+      const res = await req;
+      expect(res.status).toBe(403);
+      const body = (await res.json()) as { error: { code: string } };
+      expect(body.error.code).toBe('TENANT_FORBIDDEN');
+    }
+
+    // Reviewer is also blocked from GL import commits
+    const reviewerImportRes = await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+      method: 'POST',
+      headers: bearer(reviewerId),
+      body: JSON.stringify({
+        kind: 'actuals',
+        sourceFilename: 'rev.csv',
+        csvText: 'date,entry_ref,account_code,debit,credit,memo\n2026-01-15,JE-1,1000,10.00,0.00,x\n2026-01-15,JE-1,4000,0.00,10.00,x',
+      }),
+    });
+    expect(reviewerImportRes.status).toBe(403);
+
+    // Seed chart + second entity (SUB) + GL entries on both entities so dimension policy filtering is tested
+    const chartRes = await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+      method: 'POST',
+      headers: bearer(ownerId),
+      body: JSON.stringify({
+        csvText: [
+          'code,name,type,normal_side,statement_line_key',
+          '1000,Cash,asset,debit,bs.asset.cash',
+          '4000,Revenue,revenue,credit,pl.revenue.product',
+        ].join('\n'),
+      }),
+    });
+    expect(chartRes.status).toBe(201);
+    const subEntityRes = await fetch(`${baseUrl}/api/companies/${companyId}/consolidation/entities`, {
+      method: 'POST',
+      headers: bearer(ownerId),
+      body: JSON.stringify({ code: 'SUB', name: 'Subsidiary East', currency: 'USD' }),
+    });
+    expect(subEntityRes.status).toBe(201);
+
+    const hqImport = await fetch(`${baseUrl}/api/companies/${companyId}/import/commit`, {
+      method: 'POST',
+      headers: bearer(ownerId),
+      body: JSON.stringify({
+        kind: 'actuals',
+        sourceFilename: 'hq_actuals.csv',
+        csvText: [
+          'date,entry_ref,account_code,debit,credit,memo,entity_code',
+          '2026-01-15,JE-HQ-1,1000,500.00,0.00,HQ Cash,HQ',
+          '2026-01-15,JE-HQ-1,4000,0.00,500.00,HQ Rev,HQ',
+          '2026-01-15,JE-SUB-1,1000,300.00,0.00,SUB Cash,SUB',
+          '2026-01-15,JE-SUB-1,4000,0.00,300.00,SUB Rev,SUB',
+        ].join('\n'),
+      }),
+    });
+    expect(hqImport.status).toBe(201);
+
+    // Before deny policy, viewer sees combined revenue = 800.00
+    const beforeDimRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/statements?period=P01&fiscalYear=2026`,
+      { headers: bearer(viewerId) },
+    );
+    expect(beforeDimRes.status).toBe(200);
+    const beforeStmt = (await beforeDimRes.json()) as { pnl: { revenue: string } };
+    expect(beforeStmt.pnl.revenue).toBe('800.00');
+
+    // Deny entity:SUB for viewer -> GET /statements excludes SUB (revenue = 500.00)
+    const denySubRes = await fetch(`${baseUrl}/api/companies/${companyId}/dimension-policies`, {
+      method: 'POST',
+      headers: bearer(ownerId),
+      body: JSON.stringify({
+        userId: viewerUserId,
+        dimensionKind: 'entity',
+        dimensionCode: 'SUB',
+        effect: 'deny',
+      }),
+    });
+    expect(denySubRes.status).toBe(201);
+
+    const partialDimRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/statements?period=P01&fiscalYear=2026`,
+      { headers: bearer(viewerId) },
+    );
+    expect(partialDimRes.status).toBe(200);
+    const partialStmt = (await partialDimRes.json()) as { pnl: { revenue: string } };
+    expect(partialStmt.pnl.revenue).toBe('500.00');
+
+    // Also deny entity:HQ -> all entities denied -> 403 TENANT_FORBIDDEN
+    const denyHqRes = await fetch(`${baseUrl}/api/companies/${companyId}/dimension-policies`, {
+      method: 'POST',
+      headers: bearer(ownerId),
+      body: JSON.stringify({
+        userId: viewerUserId,
+        dimensionKind: 'entity',
+        dimensionCode: 'HQ',
+        effect: 'deny',
+      }),
+    });
+    expect(denyHqRes.status).toBe(201);
+
+    const allDeniedRes = await fetch(
+      `${baseUrl}/api/companies/${companyId}/statements?period=P01&fiscalYear=2026`,
+      { headers: bearer(viewerId) },
+    );
+    expect(allDeniedRes.status).toBe(403);
+    const allDeniedErr = (await allDeniedRes.json()) as { error: { code: string } };
+    expect(allDeniedErr.error.code).toBe('TENANT_FORBIDDEN');
+
+    // SOX: Create reviewer-required matrix rule (uses migration 0040 'reviewer' enum)
+    const soxRuleRes = await fetch(`${baseUrl}/api/companies/${companyId}/sox/rules`, {
+      method: 'POST',
+      headers: bearer(ownerId),
+      body: JSON.stringify({
+        actionKind: 'plan_approval',
+        minAmount: '100.00',
+        maxAmount: '10000.00',
+        requiredRole: 'reviewer',
+      }),
+    });
+    expect(soxRuleRes.status).toBe(201);
+
+    // Viewer attempts to spoof approverRole='owner' and approverId='different-actor' -> rejected 403!
+    const spoofEvalRes = await fetch(`${baseUrl}/api/companies/${companyId}/sox/evaluate`, {
+      method: 'POST',
+      headers: bearer(viewerId),
+      body: JSON.stringify({
+        actionKind: 'plan_approval',
+        amount: '500.00',
+        preparerId: reviewerUserId,
+        approverId: '00000000-0000-4000-8000-000000000000',
+        approverRole: 'owner',
+      }),
+    });
+    expect(spoofEvalRes.status).toBe(403);
+
+    // Reviewer (not maker) passes server-derived role evaluation and can create attestation
+    const reviewerEvalRes = await fetch(`${baseUrl}/api/companies/${companyId}/sox/evaluate`, {
+      method: 'POST',
+      headers: bearer(reviewerId),
+      body: JSON.stringify({
+        actionKind: 'plan_approval',
+        amount: '500.00',
+        preparerId: viewerUserId,
+      }),
+    });
+    expect(reviewerEvalRes.status).toBe(200);
+    const reviewerEval = (await reviewerEvalRes.json()) as { allowed: boolean; requiredRole?: string };
+    expect(reviewerEval.allowed).toBe(true);
+    expect(reviewerEval.requiredRole).toBe('reviewer');
+
+    const reviewerAttestRes = await fetch(`${baseUrl}/api/companies/${companyId}/sox/attestations`, {
+      method: 'POST',
+      headers: bearer(reviewerId),
+      body: JSON.stringify({
+        fiscalPeriodCode: 'P01',
+        controlKey: 'CLOSE-01',
+        statementText: 'Period Close Tie-Out Verified',
+        attestedAt: new Date().toISOString(),
+      }),
+    });
+    expect(reviewerAttestRes.status).toBe(201);
+  }, 45_000);
+});
+
+describe('FIX-03: GDPR DSR Multi-Identity Erase, Real Export Fulfillment & PII Minimization', () => {
+  it('erases all matching firebase_uid identities sharing one email, strips plaintext subjectEmail from audit_log, exports real counts, and enforces rectification payloads', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:fix03-owner@onefpa.test',
+      email: 'fix03-owner@onefpa.test',
+      displayName: 'FIX03 Owner',
+    };
+    const subjectEmail = 'alice.shared@onefpa.test';
+    const subjectPrimary: VerifiedIdentity = {
+      firebaseUid: 'fb-alice-sso',
+      email: subjectEmail,
+      displayName: 'Alice SSO',
+    };
+    const subjectSecondary: VerifiedIdentity = {
+      firebaseUid: 'fb-alice-mobile',
+      email: subjectEmail,
+      displayName: 'Alice Mobile',
+    };
+
+    const createRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'FIX03 Privacy Corp',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'HQ',
+        entityName: 'Headquarters',
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const { companyId } = (await createRes.json()) as { companyId: string };
+
+    // Insert 2 distinct firebase_uid users sharing the exact same email into this company
+    const user1Res = await db.query<{ id: string }>(
+      `INSERT INTO app_user (firebase_uid, email, display_name) VALUES ($1, $2, $3) RETURNING id`,
+      [subjectPrimary.firebaseUid, subjectEmail, subjectPrimary.displayName],
+    );
+    const user2Res = await db.query<{ id: string }>(
+      `INSERT INTO app_user (firebase_uid, email, display_name) VALUES ($1, $2, $3) RETURNING id`,
+      [subjectSecondary.firebaseUid, subjectEmail.toUpperCase(), subjectSecondary.displayName],
+    );
+    const u1 = user1Res.rows[0]!.id;
+    const u2 = user2Res.rows[0]!.id;
+    await db.query(
+      `INSERT INTO membership (company_id, user_id, role) VALUES ($1, $2, 'editor'), ($1, $3, 'viewer')`,
+      [companyId, u1, u2],
+    );
+
+    // Commit a real driver plan so plan_version FK exists for workflow comments
+    await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        csvText: 'code,name,type,normal_side,statement_line_key\n4000,Revenue,revenue,credit,pl.revenue.product',
+      }),
+    });
+    const planRes = await fetch(`${baseUrl}/api/companies/${companyId}/planning/drivers/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        fiscalYear: 2026,
+        scenarioName: 'Privacy Budget',
+        scenarioKind: 'budget',
+        periods: ['P01'],
+        drivers: [{ kind: 'fixed', driverKey: 'rev', accountCode: '4000', assumptionLabel: 'x', amount: '100.00' }],
+      }),
+    });
+    expect(planRes.status).toBe(201);
+    const { planVersionId } = (await planRes.json()) as { planVersionId: string };
+
+    // Seed comments authored by both identities sharing subjectEmail
+    await db.query(
+      `INSERT INTO comment (company_id, plan_version_id, anchor_kind, anchor_key, author_id, body)
+       VALUES ($1, $2, 'version', 'version', $3, 'First note from Alice SSO'),
+              ($1, $2, 'version', 'version', $4, 'Second note from Alice Mobile')`,
+      [companyId, planVersionId, u1, u2],
+    );
+
+    // 1. Access request -> real count & real export bundle (not fake 12) + no plaintext email in audit_log
+    const accessCreateRes = await fetch(`${baseUrl}/api/companies/${companyId}/dsr`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ requestKind: 'access', subjectEmail }),
+    });
+    expect(accessCreateRes.status).toBe(201);
+    const accessReq = (await accessCreateRes.json()) as { id: string; resultSummaryJson: Record<string, unknown> };
+    expect(accessReq.resultSummaryJson['subjectEmail']).toBeUndefined();
+    expect(accessReq.resultSummaryJson['emailMasked']).toBe('a***@onefpa.test');
+
+    const accessExecRes = await fetch(`${baseUrl}/api/companies/${companyId}/dsr/${accessReq.id}/execute`, {
+      method: 'POST',
+      headers: bearer(owner),
+    });
+    expect(accessExecRes.status).toBe(200);
+    const accessExec = (await accessExecRes.json()) as {
+      status: string;
+      resultSummaryJson: {
+        recordsExported: number;
+        matchedUsers: number;
+        exportBundle: { profiles: unknown[]; comments: unknown[]; dsrRequests: unknown[] };
+      };
+    };
+    expect(accessExec.status).toBe('completed');
+    expect(accessExec.resultSummaryJson.matchedUsers).toBe(2);
+    // 2 profiles + 2 comments + 1 dsr_request = 5 real records (never hardcoded 12)
+    expect(accessExec.resultSummaryJson.recordsExported).toBe(5);
+    expect(accessExec.resultSummaryJson.exportBundle.profiles).toHaveLength(2);
+    expect(accessExec.resultSummaryJson.exportBundle.comments).toHaveLength(2);
+
+    // Verify audit_log rows for DSR contain zero plaintext subjectEmail
+    const auditRes = await db.query<{ action: string; old_payload: unknown; new_payload: unknown }>(
+      `SELECT action, old_payload, new_payload FROM audit_log WHERE company_id = $1 AND target_table = 'dsr_request'`,
+      [companyId],
+    );
+    expect(auditRes.rows.length).toBeGreaterThanOrEqual(2);
+    for (const row of auditRes.rows) {
+      expect(JSON.stringify(row)).not.toContain(subjectEmail);
+    }
+
+    // 2. Rectification request without displayName fails 422; with displayName rectifies matching users
+    const rectifyCreateRes = await fetch(`${baseUrl}/api/companies/${companyId}/dsr`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ requestKind: 'rectify', subjectEmail }),
+    });
+    expect(rectifyCreateRes.status).toBe(201);
+    const rectifyReq = (await rectifyCreateRes.json()) as { id: string };
+
+    const missingRectifyRes = await fetch(`${baseUrl}/api/companies/${companyId}/dsr/${rectifyReq.id}/execute`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({}),
+    });
+    expect(missingRectifyRes.status).toBe(422);
+
+    const applyRectifyRes = await fetch(`${baseUrl}/api/companies/${companyId}/dsr/${rectifyReq.id}/execute`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ displayName: 'Alice Rectified' }),
+    });
+    expect(applyRectifyRes.status).toBe(200);
+    const rectifiedNames = await db.query<{ display_name: string }>(
+      `SELECT display_name FROM app_user WHERE id = ANY($1::uuid[])`,
+      [[u1, u2]],
+    );
+    expect(rectifiedNames.rows.map((r) => r.display_name)).toEqual(['Alice Rectified', 'Alice Rectified']);
+
+    // 3. Erase request scrubs BOTH identities + ALL their comments inside one transaction
+    const eraseCreateRes = await fetch(`${baseUrl}/api/companies/${companyId}/dsr`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ requestKind: 'erase', subjectEmail }),
+    });
+    expect(eraseCreateRes.status).toBe(201);
+    const eraseReq = (await eraseCreateRes.json()) as { id: string };
+
+    const eraseExecRes = await fetch(`${baseUrl}/api/companies/${companyId}/dsr/${eraseReq.id}/execute`, {
+      method: 'POST',
+      headers: bearer(owner),
+    });
+    expect(eraseExecRes.status).toBe(200);
+    const eraseExec = (await eraseExecRes.json()) as {
+      resultSummaryJson: { matchedUsers: number; redactedComments: number };
+    };
+    expect(eraseExec.resultSummaryJson.matchedUsers).toBe(2);
+    expect(eraseExec.resultSummaryJson.redactedComments).toBe(2);
+
+    const postEraseUsers = await db.query<{ display_name: string }>(
+      `SELECT display_name FROM app_user WHERE id = ANY($1::uuid[])`,
+      [[u1, u2]],
+    );
+    expect(postEraseUsers.rows.every((r) => r.display_name === `[REDACTED-DSR-${eraseReq.id}]`)).toBe(true);
+
+    const postEraseComments = await db.query<{ body: string }>(
+      `SELECT body FROM comment WHERE company_id = $1`,
+      [companyId],
+    );
+    expect(postEraseComments.rows.every((r) => r.body === `[REDACTED-DSR-${eraseReq.id}]`)).toBe(true);
+  }, 45_000);
+});
+
+describe('FIX-06: KWD 3dp Import Precision, Cross-Date Grouping & Consolidation Guards', () => {
+  it('imports KWD 3dp amounts cleanly, quarantines cross-date offsetting entryRefs, rejects multi-parent ownerships (422), preserves ownership history, and separates equity-method pickup into 4910', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:fix06-owner@onefpa.test',
+      email: 'fix06-owner@onefpa.test',
+      displayName: 'FIX06 Controller',
+    };
+
+    const kwdCreateRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'FIX06 KWD Corp',
+        baseCurrency: 'KWD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'ENT-KW',
+        entityName: 'Kuwait HQ',
+      }),
+    });
+    expect(kwdCreateRes.status).toBe(201);
+    const { companyId: kwdCompanyId } = (await kwdCreateRes.json()) as { companyId: string };
+
+    const kwdCoaRes = await fetch(`${baseUrl}/api/companies/${kwdCompanyId}/chart/import`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        csvText: [
+          'code,name,type,normal_side,statement_line_key',
+          '1000,Cash KWD,asset,debit,bs.asset.cash',
+          '4000,Sales KWD,revenue,credit,pl.revenue.product',
+        ].join('\n'),
+      }),
+    });
+    expect(kwdCoaRes.status).toBe(201);
+
+    const kwdCsv = [
+      'entry_ref,posting_date,account_code,debit,credit,memo',
+      'KWD-OK,2026-01-10,1000,10.001,0,Cash leg 1',
+      'KWD-OK,2026-01-10,1000,10.002,0,Cash leg 2',
+      'KWD-OK,2026-01-10,4000,0,20.003,Revenue credit',
+      'SPLIT-DATE,2026-01-11,1000,50.000,0,Debit day 1',
+      'SPLIT-DATE,2026-01-12,4000,0,50.000,Credit day 2 (cross-date must quarantine)',
+    ].join('\n');
+
+    const kwdCommitRes = await fetch(`${baseUrl}/api/companies/${kwdCompanyId}/import/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        kind: 'actuals',
+        csvText: kwdCsv,
+        sourceFilename: 'kwd-gl.csv',
+      }),
+    });
+    expect(kwdCommitRes.status).toBe(201);
+    const kwdCommit = (await kwdCommitRes.json()) as {
+      importedCount: number;
+      quarantinedCount: number;
+      entryCount: number;
+    };
+    expect(kwdCommit.importedCount).toBe(3);
+    expect(kwdCommit.entryCount).toBe(1);
+    expect(kwdCommit.quarantinedCount).toBe(2);
+
+    // Consolidation ownership guards & equity-method 4910 separation
+    const grpRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'FIX06 Group Corp',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'ENT-US',
+        entityName: 'US Parent',
+      }),
+    });
+    expect(grpRes.status).toBe(201);
+    const { companyId: grpId } = (await grpRes.json()) as { companyId: string };
+
+    const grpCoaRes = await fetch(`${baseUrl}/api/companies/${grpId}/chart/import`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        csvText: [
+          'code,name,type,normal_side,statement_line_key',
+          '1000,Cash,asset,debit,bs.asset.cash',
+          '3000,Common Stock,equity,credit,bs.equity.common_stock',
+          '4000,Product Revenue,revenue,credit,pl.revenue.product',
+          '5000,COGS,expense,debit,pl.cogs.direct',
+        ].join('\n'),
+      }),
+    });
+    expect(grpCoaRes.status).toBe(201);
+
+    await fetch(`${baseUrl}/api/companies/${grpId}/consolidation/entities`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ code: 'ENT-HOLD', name: 'HoldCo', currency: 'USD', parentEntityCode: 'ENT-US' }),
+    });
+    await fetch(`${baseUrl}/api/companies/${grpId}/consolidation/entities`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ code: 'ENT-ASSOC', name: 'Associate Co', currency: 'USD', parentEntityCode: 'ENT-US' }),
+    });
+
+    // Historical ownerships with two effective dates on same parent->child both persist
+    const own1 = await fetch(`${baseUrl}/api/companies/${grpId}/consolidation/ownerships`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        parentEntityCode: 'ENT-US',
+        childEntityCode: 'ENT-ASSOC',
+        ownershipPct: '25',
+        method: 'equity',
+        effectiveFrom: '2026-01-01',
+      }),
+    });
+    expect(own1.status).toBe(201);
+
+    const own2 = await fetch(`${baseUrl}/api/companies/${grpId}/consolidation/ownerships`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        parentEntityCode: 'ENT-US',
+        childEntityCode: 'ENT-ASSOC',
+        ownershipPct: '30',
+        method: 'equity',
+        effectiveFrom: '2026-02-01',
+      }),
+    });
+    expect(own2.status).toBe(201);
+
+    // Competing second parent for ENT-ASSOC must be rejected with 422
+    const competingRes = await fetch(`${baseUrl}/api/companies/${grpId}/consolidation/ownerships`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        parentEntityCode: 'ENT-HOLD',
+        childEntityCode: 'ENT-ASSOC',
+        ownershipPct: '40',
+        method: 'equity',
+        effectiveFrom: '2026-02-01',
+      }),
+    });
+    expect(competingRes.status).toBe(422);
+
+    const wsCheckRes = await fetch(`${baseUrl}/api/companies/${grpId}/consolidation`, {
+      headers: bearer(owner),
+    });
+    expect(wsCheckRes.status).toBe(200);
+    const wsCheck = (await wsCheckRes.json()) as {
+      ownerships: Array<{ parentEntityCode: string; childEntityCode: string; ownershipPct: string; effectiveFrom: string }>;
+    };
+    const assocHistory = wsCheck.ownerships.filter((o) => o.childEntityCode === 'ENT-ASSOC');
+    expect(assocHistory).toHaveLength(2);
+    expect(assocHistory.map((o) => `${o.effectiveFrom}:${o.ownershipPct}`)).toEqual([
+      '2026-02-01:30.000000',
+      '2026-01-01:25.000000',
+    ]);
+
+    // Import US & Associate P01 GL and run equity-method consolidation (latest 30% effective 2026-02-01 -> wait P01 asOfDate is 2026-01-31 so 25% applies or if we run P02; let's post P01 GL and verify 25% of 1000 = 250.00 in equityMethodIncome!)
+    const glCommit = await fetch(`${baseUrl}/api/companies/${grpId}/import/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        kind: 'actuals',
+        sourceFilename: 'eq-p01.csv',
+        csvText: [
+          'entry_ref,posting_date,account_code,debit,credit,entity_code',
+          'US-1,2026-01-15,1000,2000.00,0,ENT-US',
+          'US-1,2026-01-15,3000,0,1500.00,ENT-US',
+          'US-1,2026-01-15,4000,0,500.00,ENT-US',
+          'AS-1,2026-01-15,1000,1000.00,0,ENT-ASSOC',
+          'AS-1,2026-01-15,4000,0,1000.00,ENT-ASSOC',
+        ].join('\n'),
+      }),
+    });
+    expect(glCommit.status).toBe(201);
+
+    const runRes = await fetch(`${baseUrl}/api/companies/${grpId}/consolidation/runs`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ periodCode: 'P01', fiscalYear: 2026, reportingCurrency: 'USD' }),
+    });
+    expect(runRes.status).toBe(201);
+    const run = (await runRes.json()) as {
+      totalRevenue: string;
+      equityMethodIncome?: string;
+      consolidatedNetIncome: string;
+      groupBsBalanced: boolean;
+    };
+    expect(run.groupBsBalanced).toBe(true);
+    expect(run.totalRevenue).toBe('500.00');
+    expect(run.equityMethodIncome).toBe('250.00');
+    expect(run.consolidatedNetIncome).toBe('750.00');
+  }, 45_000);
+});
+
+describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scopes & Stripe Webhook', () => {
+  it('blocks SSRF webhook URLs, verifies raw-body HMAC & ±300s replay, enforces /v1/* scopes, disables sandbox-token in prod, and applies idempotent/monotonic Stripe webhooks', async () => {
+    const { assertSafeWebhookUrl } = await import('./security/webhookSsrf.js');
+    const { signStripePayload } = await import('./billing/stripe.js');
+
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:fix07-owner@onefpa.test',
+      email: 'fix07-owner@onefpa.test',
+      displayName: 'FIX07 Owner',
+    };
+
+    const createRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'FIX07 Security Corp',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'HQ',
+        entityName: 'HQ',
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const { companyId } = (await createRes.json()) as { companyId: string };
+
+    // 1. Webhook SSRF rejections on register
+    const ssrfUrls = [
+      'http://hooks.example.com/insecure',
+      'https://127.0.0.1/hook',
+      'https://10.0.0.5/hook',
+      'https://172.16.5.4/hook',
+      'https://192.168.1.10/hook',
+      'https://169.254.169.254/latest/meta-data',
+      'https://[::1]/hook',
+      'https://billing.local/hook',
+      'https://metadata.internal/hook',
+    ];
+    for (const url of ssrfUrls) {
+      const res = await fetch(`${baseUrl}/api/companies/${companyId}/developer/webhooks`, {
+        method: 'POST',
+        headers: bearer(owner),
+        body: JSON.stringify({ url, events: ['import.committed'], secret: 'whsec_ssrf_test_secret_1' }),
+      });
+      expect(res.status, `Expected 422 for ${url}`).toBe(422);
+    }
+
+    await expect(
+      assertSafeWebhookUrl('https://rebind.example.com/hook', {
+        dnsLookup: async () => [{ address: '127.0.0.1', family: 4 }],
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    // 2. Scoped /v1/* enforcement (read:statements-only key cannot call other /v1/* endpoints)
+    const stmtKeyRes = await fetch(`${baseUrl}/api/companies/${companyId}/developer/keys`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ name: 'Statements Only', scopes: ['read:statements'] }),
+    });
+    expect(stmtKeyRes.status).toBe(201);
+    const { rawToken: stmtToken } = (await stmtKeyRes.json()) as { rawToken: string };
+
+    expect((await fetch(`${baseUrl}/v1/statements`, { headers: { 'x-api-key': stmtToken } })).status).toBe(200);
+    expect((await fetch(`${baseUrl}/v1/trial-balance`, { headers: { 'x-api-key': stmtToken } })).status).toBe(403);
+    expect((await fetch(`${baseUrl}/v1/webhooks`, { headers: { 'x-api-key': stmtToken } })).status).toBe(403);
+    expect((await fetch(`${baseUrl}/v1/flags`, { headers: { 'x-api-key': stmtToken } })).status).toBe(403);
+
+    // 3. Slack raw-body pretty-print HMAC succeeds & stale >300s timestamp rejected with 401
+    await fetch(`${baseUrl}/api/companies/${companyId}/chart/import`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        csvText: 'code,name,type,normal_side,statement_line_key\n4000,Revenue,revenue,credit,pl.revenue.product',
+      }),
+    });
+    const driverPlanRes = await fetch(`${baseUrl}/api/companies/${companyId}/planning/drivers/commit`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        fiscalYear: 2026,
+        scenarioName: 'FIX07 Slack Plan',
+        scenarioKind: 'budget',
+        periods: ['P01'],
+        drivers: [
+          {
+            kind: 'fixed',
+            driverKey: 'rev',
+            accountCode: '4000',
+            assumptionLabel: 'Core',
+            amount: '1000.00',
+          },
+        ],
+      }),
+    });
+    expect(driverPlanRes.status).toBe(201);
+    const { planVersionId } = (await driverPlanRes.json()) as { planVersionId: string };
+
+    const planRes = await fetch(`${baseUrl}/api/companies/${companyId}/workflow/approvals`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        planVersionId,
+        title: 'Slack RawBody Check',
+      }),
+    });
+    expect(planRes.status).toBe(201);
+    const task = (await planRes.json()) as { id: string };
+    const addRevRes = await fetch(`${baseUrl}/api/companies/${companyId}/members`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        email: 'fix07-reviewer@onefpa.test',
+        displayName: 'FIX07 Reviewer',
+        role: 'reviewer',
+      }),
+    });
+    expect(addRevRes.status).toBe(201);
+    const reviewerUserId = ((await addRevRes.json()) as { userId: string }).userId;
+
+    await fetch(`${baseUrl}/api/companies/${companyId}/workflow/approvals/${task.id}/transition`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({ targetStatus: 'submitted' }),
+    });
+
+    const staleTs = String(Math.floor(Date.now() / 1000) - 400);
+    const slackPrettyRaw = JSON.stringify(
+      { companyId, taskId: task.id, actorId: reviewerUserId, decision: 'approve', comment: 'raw-check' },
+      null,
+      2,
+    );
+    const staleSig = 'v0=' + createHmac('sha256', 'onefpa-dev-slack-secret').update(`v0:${staleTs}:${slackPrettyRaw}`).digest('hex');
+    const staleSlackRes = await fetch(`${baseUrl}/api/integrations/slack/actions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-slack-request-timestamp': staleTs,
+        'x-slack-signature': staleSig,
+      },
+      body: slackPrettyRaw,
+    });
+    expect(staleSlackRes.status).toBe(401);
+
+    const freshTs = String(Math.floor(Date.now() / 1000));
+    const freshSig = 'v0=' + createHmac('sha256', 'onefpa-dev-slack-secret').update(`v0:${freshTs}:${slackPrettyRaw}`).digest('hex');
+    const freshSlackRes = await fetch(`${baseUrl}/api/integrations/slack/actions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-slack-request-timestamp': freshTs,
+        'x-slack-signature': freshSig,
+      },
+      body: slackPrettyRaw,
+    });
+    expect(freshSlackRes.status).toBe(200);
+
+    // 4. Fail-closed production secret enforcement (Slack, Teams, Stripe) & sandbox-token disabled
+    const prevNodeEnv = process.env['NODE_ENV'];
+    const prevStripeSec = process.env['STRIPE_WEBHOOK_SECRET'];
+    const prevSlackSec = process.env['ONEFPA_SLACK_SIGNING_SECRET'];
+    process.env['NODE_ENV'] = 'production';
+    delete process.env['STRIPE_WEBHOOK_SECRET'];
+    delete process.env['ONEFPA_SLACK_SIGNING_SECRET'];
+    try {
+      expect(
+        (
+          await fetch(`${baseUrl}/api/integrations/slack/actions`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-slack-request-timestamp': freshTs,
+              'x-slack-signature': freshSig,
+            },
+            body: slackPrettyRaw,
+          })
+        ).status,
+      ).toBe(500);
+
+      const stripeTestRaw = JSON.stringify({ id: 'evt_failclosed', created: Math.floor(Date.now() / 1000), type: 'ping' });
+      expect(
+        (
+          await fetch(`${baseUrl}/api/billing/webhooks/stripe`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'stripe-signature': signStripePayload(stripeTestRaw, 'whsec_test_secret'),
+            },
+            body: stripeTestRaw,
+          })
+        ).status,
+      ).toBe(500);
+
+      // Sandbox token route must not exist when NODE_ENV=production
+      const { createSandboxTokenVerifier } = await import('./auth/session.js');
+      const prodApp = createSpineApp({
+        db,
+        verifier: createSandboxTokenVerifier({ secret: 'prod-test-secret-0001' }),
+        sandboxSecret: 'prod-test-secret-0001',
+      });
+      const prodServer = prodApp.listen(0, '127.0.0.1');
+      await new Promise<void>((resolve) => prodServer.once('listening', () => resolve()));
+      const prodAddr = prodServer.address() as { port: number };
+      const prodSbxRes = await fetch(`http://127.0.0.1:${prodAddr.port}/api/session/sandbox-token`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'a@b.com', displayName: 'X', ttlSeconds: 60 }),
+      });
+      expect(prodSbxRes.status).toBe(404);
+      await new Promise<void>((resolve) => prodServer.close(() => resolve()));
+    } finally {
+      process.env['NODE_ENV'] = prevNodeEnv;
+      if (prevStripeSec !== undefined) process.env['STRIPE_WEBHOOK_SECRET'] = prevStripeSec;
+      if (prevSlackSec !== undefined) process.env['ONEFPA_SLACK_SIGNING_SECRET'] = prevSlackSec;
+    }
+
+    // 5. Stripe webhook: real UUID system actor, fail-closed unpaid->past_due, tier from price metadata, idempotency + monotonic order
+    const subSetupRes = await fetch(`${baseUrl}/api/companies/${companyId}/billing/subscription`, {
+      method: 'PUT',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        tier: 'growth',
+        status: 'active',
+        stripeCustomerId: 'cus_fix07_real',
+        stripeSubscriptionId: 'sub_fix07_real',
+      }),
+    });
+    expect(subSetupRes.status).toBe(200);
+
+    const nowTs = Math.floor(Date.now() / 1000);
+    const stripeEvent1Raw = JSON.stringify(
+      {
+        id: 'evt_fix07_100',
+        created: nowTs,
+        type: 'customer.subscription.updated',
+        data: {
+          object: {
+            id: 'sub_fix07_real',
+            customer: 'cus_fix07_real',
+            status: 'unpaid',
+            cancel_at_period_end: false,
+            items: { data: [{ price: { metadata: { tier: 'enterprise' } } }] },
+          },
+        },
+      },
+      null,
+      2,
+    );
+    const stripeRes1 = await fetch(`${baseUrl}/api/billing/webhooks/stripe`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'stripe-signature': signStripePayload(stripeEvent1Raw, 'whsec_test_secret', nowTs),
+      },
+      body: stripeEvent1Raw,
+    });
+    expect(stripeRes1.status).toBe(200);
+    const s1 = (await stripeRes1.json()) as { applied: boolean; status: string; tier: string };
+    expect(s1.applied).toBe(true);
+    expect(s1.status).toBe('past_due');
+    expect(s1.tier).toBe('enterprise');
+
+    // Duplicate same event.id is deduplicated
+    const stripeDupRes = await fetch(`${baseUrl}/api/billing/webhooks/stripe`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'stripe-signature': signStripePayload(stripeEvent1Raw, 'whsec_test_secret', nowTs),
+      },
+      body: stripeEvent1Raw,
+    });
+    expect(stripeDupRes.status).toBe(200);
+    expect(((await stripeDupRes.json()) as { deduplicated?: boolean }).deduplicated).toBe(true);
+
+    // Older event.created is ignored monotonically (status stays past_due, not active)
+    const staleEventRaw = JSON.stringify({
+      id: 'evt_fix07_stale_099',
+      created: nowTs - 60,
+      type: 'customer.subscription.updated',
+      data: {
+        object: {
+          id: 'sub_fix07_real',
+          customer: 'cus_fix07_real',
+          status: 'active',
+        },
+      },
+    });
+    const staleStripeRes = await fetch(`${baseUrl}/api/billing/webhooks/stripe`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'stripe-signature': signStripePayload(staleEventRaw, 'whsec_test_secret', nowTs),
+      },
+      body: staleEventRaw,
+    });
+    expect(staleStripeRes.status).toBe(200);
+    expect(((await staleStripeRes.json()) as { staleIgnored?: boolean }).staleIgnored).toBe(true);
+
+    const billingAfter = await fetch(`${baseUrl}/api/companies/${companyId}/billing`, {
+      headers: bearer(owner),
+    });
+    expect(billingAfter.status).toBe(200);
+    const billingJson = (await billingAfter.json()) as { subscription: { status: string; tier: string } };
+    expect(billingJson.subscription.status).toBe('past_due');
+    expect(billingJson.subscription.tier).toBe('enterprise');
+  }, 45_000);
+});
+
+describe('FIX-08: AI concurrency quota reservation atomicity', () => {
+  it('enforces max_requests_per_hour strictly across concurrent AI requests', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:fix08-ai-owner@onefpa.test',
+      email: 'fix08-ai-owner@onefpa.test',
+      displayName: 'FIX08 AI Owner',
+    };
+    const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'FIX08 AI Quota Co',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'ENT-FIX08',
+        entityName: 'FIX08 HQ',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const { companyId } = (await setupRes.json()) as { companyId: string };
+
+    // Initialize policy and cap hourly quota at 2.
+    await db.query(
+      `INSERT INTO ai_policy_config (company_id, ai_enabled, max_requests_per_hour)
+       VALUES ($1, true, 2)
+       ON CONFLICT (company_id) DO UPDATE SET max_requests_per_hour = 2, ai_enabled = true`,
+      [companyId],
+    );
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, (_, idx) =>
+        fetch(`${baseUrl}/api/companies/${companyId}/ai/nlq`, {
+          method: 'POST',
+          headers: bearer(owner),
+          body: JSON.stringify({ question: `What was revenue in P0${(idx % 3) + 1}?` }),
+        }),
+      ),
+    );
+    const statuses = responses.map((r) => r.status);
+    expect(statuses.filter((s) => s === 200).length).toBe(2);
+    expect(statuses.filter((s) => s === 429).length).toBe(3);
+  }, 45_000);
+});
+
+describe('FIX-09: Exception scan incomplete/skippedRules & distributions period/skippedRuleKeys', () => {
+  it('flags BvA failures as incomplete with skippedRules EXC-017/EXC-018 and tracks dynamic distribution periods & skipped alerts', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:fix09-owner@onefpa.test',
+      email: 'fix09-owner@onefpa.test',
+      displayName: 'FIX09 Owner',
+    };
+    const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'FIX09 Ops Co',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'ENT-FIX09',
+        entityName: 'FIX09 HQ',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const { companyId } = (await setupRes.json()) as { companyId: string };
+
+    const ownerRow = await db.query<{ id: string }>(
+      `SELECT id FROM app_user WHERE firebase_uid = $1`,
+      [owner.firebaseUid],
+    );
+    const actorId = ownerRow.rows[0]!.id;
+
+    // 1. Distribution schedule dispatch uses dynamic requested periodCode and explicit simulated status.
+    const schedRes = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/schedules`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        name: 'Monthly Close Packet',
+        reportKind: 'board_pack',
+        cronExpression: '0 9 1 * *',
+        channel: 'email',
+        target: 'exec@example.com',
+      }),
+    });
+    expect(schedRes.status).toBe(201);
+    const sched = (await schedRes.json()) as { id: string };
+
+    const dispatchReq = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/schedules/${sched.id}/dispatch`, {
+      method: 'POST',
+      headers: { ...bearer(owner), 'Idempotency-Key': 'fix09-dispatch-p05' },
+      body: JSON.stringify({ periodCode: '2026-P05' }),
+    });
+    expect(dispatchReq.status).toBe(200);
+    const dispatchJson = (await dispatchReq.json()) as {
+      dispatched: boolean;
+      deliveryStatus: string;
+      periodCode: string;
+    };
+    expect(dispatchJson.dispatched).toBe(true);
+    expect(dispatchJson.deliveryStatus).toBe('simulated');
+    expect(dispatchJson.periodCode).toBe('2026-P05');
+
+    // 2. Alert evaluation skips rules whose metrics are absent from observedMetrics instead of incrementing evaluatedCount.
+    const alert1Res = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/alerts`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        ruleKey: 'burn_guard',
+        metricKey: 'net_burn',
+        operator: 'gt',
+        thresholdValue: '10000.00',
+        channel: 'slack',
+        target: 'https://hooks.slack.com/services/fix09-a',
+      }),
+    });
+    expect(alert1Res.status).toBe(201);
+
+    const alert2Res = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/alerts`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        ruleKey: 'missing_metric_rule',
+        metricKey: 'unobserved_kpi',
+        operator: 'lt',
+        thresholdValue: '50.00',
+        channel: 'slack',
+        target: 'https://hooks.slack.com/services/fix09-b',
+      }),
+    });
+    expect(alert2Res.status).toBe(201);
+
+    const evalRes = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/alerts/evaluate`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        periodCode: '2026-P05',
+        observedMetrics: { net_burn: '15000.00' },
+      }),
+    });
+    expect(evalRes.status).toBe(200);
+    const evalJson = (await evalRes.json()) as {
+      evaluatedCount: number;
+      skippedRuleKeys?: string[];
+      deliveryStatus?: string;
+      triggered: Array<{ ruleKey: string }>;
+    };
+    expect(evalJson.evaluatedCount).toBe(1);
+    expect(evalJson.skippedRuleKeys).toEqual(['missing_metric_rule']);
+    expect(evalJson.deliveryStatus).toBe('simulated');
+    expect(evalJson.triggered.map((t) => t.ruleKey)).toEqual(['burn_guard']);
+
+    // 3. Exception scan marks scan incomplete & excludes EXC-017/EXC-018 when BvA loading fails.
+    const healthySummary = await scanCompanyExceptions(db, {
+      companyId,
+      actorId,
+      occurredAt: '2026-12-07T10:00:00.000Z',
+      input: { periodCode: 'P01', fiscalYear: 2026 },
+    });
+    const failedSummary = await scanCompanyExceptions(db, {
+      companyId,
+      actorId,
+      occurredAt: '2026-12-07T10:05:00.000Z',
+      input: { periodCode: 'P01', fiscalYear: 2026 },
+      loadBvaReport: async () => {
+        throw new Error('BvA materialized view unavailable');
+      },
+    });
+    expect(failedSummary.lastScan?.incomplete).toBe(true);
+    expect(failedSummary.lastScan?.skippedRules).toEqual(['EXC-017', 'EXC-018']);
+    expect(failedSummary.lastScan?.notRunRules.map((r) => r.ruleId)).toEqual(
+      expect.arrayContaining(['EXC-017', 'EXC-018']),
+    );
+    expect(failedSummary.lastScan?.evaluatedRuleCount).toBe(
+      (healthySummary.lastScan?.evaluatedRuleCount ?? 0) - 2,
+    );
+  }, 45_000);
+});
+
+describe('FIX-10: Blank SSO secret preservation & bounded repository pagination', () => {
+  it('preserves secret_hash when updating SSO without clientSecret, rejects initial insert without secret, and bounds repo queries', async () => {
+    const owner: VerifiedIdentity = {
+      firebaseUid: 'sandbox:fix10-owner@onefpa.test',
+      email: 'fix10-owner@onefpa.test',
+      displayName: 'FIX10 Owner',
+    };
+    const setupRes = await fetch(`${baseUrl}/api/setup/company`, {
+      method: 'POST',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        companyName: 'FIX10 SSO & Paging Co',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: 'ENT-FIX10',
+        entityName: 'FIX10 HQ',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const { companyId } = (await setupRes.json()) as { companyId: string };
+
+    // 1. Initial SSO creation without clientSecret fails closed with 422.
+    const initialMissingSecret = await fetch(`${baseUrl}/api/companies/${companyId}/sso`, {
+      method: 'PUT',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        protocol: 'oidc',
+        issuerUrl: 'https://idp.fix10.example.com',
+        allowedDomains: ['fix10.example.com'],
+        certificateFingerprint: 'AA:BB:CC:DD:EE:FF',
+        clientId: 'fix10-client',
+        enforced: false,
+      }),
+    });
+    expect(initialMissingSecret.status).toBe(422);
+
+    // 2. Initial SSO creation with secret succeeds and stores vault SHA-256 hash.
+    const initialWithSecret = await fetch(`${baseUrl}/api/companies/${companyId}/sso`, {
+      method: 'PUT',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        protocol: 'oidc',
+        issuerUrl: 'https://idp.fix10.example.com',
+        allowedDomains: ['fix10.example.com'],
+        certificateFingerprint: 'AA:BB:CC:DD:EE:FF',
+        clientId: 'fix10-client',
+        clientSecret: 'super-secret-fix10-initial',
+        enforced: false,
+      }),
+    });
+    expect(initialWithSecret.status).toBe(200);
+
+    const hashAfterCreate = await db.query<{ secret_hash: string }>(
+      `SELECT secret_hash FROM sso_provider_config WHERE company_id = $1`,
+      [companyId],
+    );
+    const originalSecretHash = hashAfterCreate.rows[0]?.secret_hash;
+    expect(originalSecretHash).toMatch(/^vault:sha256:[0-9a-f]{64}$/);
+
+    // 3. Updating SSO metadata with clientSecret omitted succeeds and preserves secret_hash verbatim.
+    const updateWithoutSecret = await fetch(`${baseUrl}/api/companies/${companyId}/sso`, {
+      method: 'PUT',
+      headers: bearer(owner),
+      body: JSON.stringify({
+        protocol: 'oidc',
+        issuerUrl: 'https://idp.fix10.example.com',
+        allowedDomains: ['fix10.example.com', 'sub.fix10.example.com'],
+        certificateFingerprint: 'AA:BB:CC:DD:EE:FF',
+        clientId: 'fix10-client',
+        enforced: true,
+      }),
+    });
+    expect(updateWithoutSecret.status).toBe(200);
+    const updatedJson = (await updateWithoutSecret.json()) as { enforced: boolean; allowedDomains: string[] };
+    expect(updatedJson.enforced).toBe(true);
+    expect(updatedJson.allowedDomains).toEqual(['fix10.example.com', 'sub.fix10.example.com']);
+
+    const hashAfterUpdate = await db.query<{ secret_hash: string }>(
+      `SELECT secret_hash FROM sso_provider_config WHERE company_id = $1`,
+      [companyId],
+    );
+    expect(hashAfterUpdate.rows[0]?.secret_hash).toBe(originalSecretHash);
+
+    // 4. Repository list functions enforce deterministic bounded limit/offset pagination.
+    const { listReportSchedules } = await import('./db/repositories/distributions.js');
+    for (const idx of [1, 2, 3]) {
+      const res = await fetch(`${baseUrl}/api/companies/${companyId}/distributions/schedules`, {
+        method: 'POST',
+        headers: bearer(owner),
+        body: JSON.stringify({
+          name: `Schedule ${idx}`,
+          reportKind: 'board_pack',
+          cronExpression: '0 8 * * 1',
+          channel: 'email',
+          target: `s${idx}@fix10.example.com`,
+        }),
+      });
+      expect(res.status).toBe(201);
+    }
+    const page1 = await listReportSchedules(db, companyId, { limit: 2, offset: 0 });
+    const page2 = await listReportSchedules(db, companyId, { limit: 2, offset: 2 });
+    const clamped = await listReportSchedules(db, companyId, { limit: 99999, offset: -5 });
+    expect(page1).toHaveLength(2);
+    expect(page2).toHaveLength(1);
+    expect(clamped).toHaveLength(3);
+  }, 45_000);
+});
+
+
+
 
 

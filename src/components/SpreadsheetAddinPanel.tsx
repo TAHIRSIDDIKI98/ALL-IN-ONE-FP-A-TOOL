@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import {
   buildExcelOfficeManifestXml,
   buildGoogleAppsScriptAdapter,
@@ -88,6 +88,8 @@ export function SpreadsheetAddinPanel({
   const [mode, setMode] = useState<SpreadsheetSource>(
     initialMode ?? initialWorkbook?.source ?? 'excel',
   );
+  const excelTabRef = useRef<HTMLButtonElement | null>(null);
+  const sheetsTabRef = useRef<HTMLButtonElement | null>(null);
   const [workbook, setWorkbook] = useState<SpreadsheetPullResponse | null>(
     initialWorkbook === undefined ? null : initialWorkbook,
   );
@@ -256,12 +258,43 @@ export function SpreadsheetAddinPanel({
         })
       : buildExcelOfficeManifestXml({ originUrl, companyId });
 
+  const handleModeTabKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (
+      event.key !== 'ArrowLeft' &&
+      event.key !== 'ArrowRight' &&
+      event.key !== 'Home' &&
+      event.key !== 'End'
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const nextMode: SpreadsheetSource =
+      event.key === 'Home'
+        ? 'excel'
+        : event.key === 'End'
+          ? 'sheets'
+          : mode === 'excel'
+            ? 'sheets'
+            : 'excel';
+    switchMode(nextMode);
+    (nextMode === 'excel' ? excelTabRef : sheetsTabRef).current?.focus();
+  };
+
   const modeTabs = (
-    <div role="tablist" aria-label="Spreadsheet bridge mode" className="flex gap-1.5">
+    <div
+      role="tablist"
+      aria-label="Spreadsheet bridge mode"
+      onKeyDown={handleModeTabKeyDown}
+      className="flex gap-1.5"
+    >
       <button
+        ref={excelTabRef}
+        id="spreadsheet-tab-excel"
         type="button"
         role="tab"
         aria-selected={mode === 'excel'}
+        aria-controls="spreadsheet-bridge-panel"
+        tabIndex={mode === 'excel' ? 0 : -1}
         onClick={() => switchMode('excel')}
         className={`rounded px-2.5 py-1 text-xs font-medium ${
           mode === 'excel'
@@ -272,9 +305,13 @@ export function SpreadsheetAddinPanel({
         Excel Taskpane
       </button>
       <button
+        ref={sheetsTabRef}
+        id="spreadsheet-tab-sheets"
         type="button"
         role="tab"
         aria-selected={mode === 'sheets'}
+        aria-controls="spreadsheet-bridge-panel"
+        tabIndex={mode === 'sheets' ? 0 : -1}
         onClick={() => switchMode('sheets')}
         className={`rounded px-2.5 py-1 text-xs font-medium ${
           mode === 'sheets'
@@ -360,22 +397,29 @@ export function SpreadsheetAddinPanel({
           </div>
         </div>
 
-        <InlineEmptyState
-          disclosure={`No editable planning scenario workbook is ready for ${mode === 'sheets' ? 'Google Sheets' : 'Excel'} sync yet. Import a budget or commit a driver plan first so spreadsheet cells have a server plan version.`}
-          ctaLabel="Import a Budget in Import Wizard"
-          onAction={() => onOpenImport?.()}
-        />
+        <div
+          id="spreadsheet-bridge-panel"
+          role="tabpanel"
+          aria-labelledby={`spreadsheet-tab-${mode}`}
+          className="space-y-4"
+        >
+          <InlineEmptyState
+            disclosure={`No editable planning scenario workbook is ready for ${mode === 'sheets' ? 'Google Sheets' : 'Excel'} sync yet. Import a budget or commit a driver plan first so spreadsheet cells have a server plan version.`}
+            ctaLabel="Import a Budget in Import Wizard"
+            onAction={() => onOpenImport?.()}
+          />
 
-        {desktopSideload}
+          {desktopSideload}
 
-        {showAdapterArtifact && (
-          <div className="space-y-2 rounded border border-slate-200 bg-slate-50 p-3">
-            <p className="text-xs font-medium text-slate-700">{bridgeArtifactLabel}</p>
-            <pre className="max-h-48 overflow-auto rounded border border-slate-200 bg-white p-2 font-mono text-[11px] text-slate-700">
-              {artifactContent}
-            </pre>
-          </div>
-        )}
+          {showAdapterArtifact && (
+            <div className="space-y-2 rounded border border-slate-200 bg-slate-50 p-3">
+              <p className="text-xs font-medium text-slate-700">{bridgeArtifactLabel}</p>
+              <pre className="max-h-48 overflow-auto rounded border border-slate-200 bg-white p-2 font-mono text-[11px] text-slate-700">
+                {artifactContent}
+              </pre>
+            </div>
+          )}
+        </div>
       </section>
     );
   }
@@ -576,6 +620,12 @@ export function SpreadsheetAddinPanel({
         </div>
       </div>
 
+      <div
+        id="spreadsheet-bridge-panel"
+        role="tabpanel"
+        aria-labelledby={`spreadsheet-tab-${mode}`}
+        className="space-y-4"
+      >
       <div className="flex flex-wrap items-end justify-between gap-3 rounded border border-slate-200 bg-slate-50 p-3">
         <div className="flex flex-wrap items-end gap-3">
           <div>
@@ -820,6 +870,7 @@ export function SpreadsheetAddinPanel({
             })}
           </tbody>
         </table>
+      </div>
       </div>
     </section>
   );

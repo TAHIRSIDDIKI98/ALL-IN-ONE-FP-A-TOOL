@@ -563,4 +563,20 @@ describe('M3 Exception-Rule Catalog & Rectification Kernel (/core/exceptions)', 
     expect(csv).toContain('2026-08-01,RECT-EXC025-1,6200,92500.00,0.00');
     expect(csv).toContain('[FPA EXC-025 JV-25-0733]');
   });
+
+  it('FIX-04: escapes spreadsheet formula injection prefixes (=, +, -, @) in CSV payloads', () => {
+    const csv = buildRectificationCsv({
+      entryDate: '2026-08-01',
+      entryRef: '=CMD|calc',
+      lines: [
+        { entityCode: 'HQ-1', accountCode: '+1+1', debit: '100.00', credit: '0.00', memo: '-2+3' },
+        { entityCode: 'HQ-1', accountCode: '@SUM(A1)', debit: '0.00', credit: '100.00', memo: ' =1+1' },
+      ],
+    });
+    expect(csv).toContain("'=CMD|calc");
+    expect(csv).toContain("'+1+1");
+    expect(csv).toContain("'-2+3");
+    expect(csv).toContain("'@SUM(A1)");
+    expect(csv).toContain("' =1+1");
+  });
 });

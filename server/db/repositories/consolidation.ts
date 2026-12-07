@@ -146,7 +146,8 @@ async function listEntities(
     `SELECT id, code, name, currency, parent_id, active
        FROM entity
       WHERE company_id = $1
-      ORDER BY code ASC`,
+      ORDER BY code ASC
+      LIMIT 500`,
     [companyId],
   );
   return res.rows.map((row) => ({
@@ -171,7 +172,8 @@ async function listOwnerships(
        JOIN entity p ON p.id = eo.parent_entity_id
        JOIN entity c ON c.id = eo.child_entity_id
       WHERE eo.company_id = $1
-      ORDER BY p.code ASC, c.code ASC, eo.effective_from DESC`,
+      ORDER BY eo.effective_from DESC, eo.created_at DESC, p.code ASC, c.code ASC
+      LIMIT 500`,
     [companyId],
   );
   return res.rows.map((row) => ({
@@ -191,7 +193,8 @@ async function listFxRates(db: SqlExecutor, companyId: string): Promise<FxRateSu
     `SELECT id, base_currency, quote_currency, rate_type, as_of_date, rate::text AS rate, source, created_at
        FROM fx_rate
       WHERE company_id = $1
-      ORDER BY as_of_date DESC, base_currency ASC, quote_currency ASC, rate_type ASC`,
+      ORDER BY as_of_date DESC, base_currency ASC, quote_currency ASC, rate_type ASC
+      LIMIT 500`,
     [companyId],
   );
   return res.rows.map((row) => ({
@@ -230,7 +233,8 @@ async function listIcRules(db: SqlExecutor, companyId: string): Promise<Intercom
        JOIN account fa ON fa.id = ir.from_account_id
        JOIN account ta ON ta.id = ir.to_account_id
       WHERE ir.company_id = $1
-      ORDER BY fe.code ASC, fa.code ASC, te.code ASC, ta.code ASC`,
+      ORDER BY fe.code ASC, fa.code ASC, te.code ASC, ta.code ASC
+      LIMIT 500`,
     [companyId],
   );
   return res.rows.map((row) => ({
@@ -424,15 +428,30 @@ export async function upsertEntityOwnership(
     }
 
     const effectiveFrom = params.request.effectiveFrom ?? params.occurredAt.slice(0, 10);
+    const competingRes = await tx.query<{ id: string; parent_entity_id: string }>(
+      `SELECT id, parent_entity_id
+         FROM entity_ownership
+        WHERE company_id = $1
+          AND child_entity_id = $2
+          AND parent_entity_id <> $3
+        LIMIT 1`,
+      [params.companyId, child.id, parent.id],
+    );
+    if (competingRes.rows.length > 0) {
+      throw new AppError('VALIDATION_FAILED', {
+        userMessage: `Child entity "${child.code}" already has a competing parent ownership link.`,
+        details: { childEntityCode: child.code, parentEntityCode: parent.code, effectiveFrom },
+      });
+    }
+
     const res = await tx.query<{ id: string }>(
       `INSERT INTO entity_ownership (
          company_id, parent_entity_id, child_entity_id, ownership_pct, consolidation_method, effective_from
        )
        VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (company_id, parent_entity_id, child_entity_id)
+       ON CONFLICT (company_id, parent_entity_id, child_entity_id, effective_from)
        DO UPDATE SET ownership_pct = EXCLUDED.ownership_pct,
-                     consolidation_method = EXCLUDED.consolidation_method,
-                     effective_from = EXCLUDED.effective_from
+                     consolidation_method = EXCLUDED.consolidation_method
        RETURNING id`,
       [
         params.companyId,
@@ -727,6 +746,7 @@ function buildRunSummary(
     totalCta: coreResult.totalCta,
     totalRevenue: coreResult.totalRevenue,
     totalExpenses: coreResult.totalExpenses,
+    equityMethodIncome: coreResult.equityMethodIncome,
     consolidatedNetIncome: coreResult.consolidatedNetIncome,
     controllingNetIncome: coreResult.controllingNetIncome,
     nciNetIncome: coreResult.nciNetIncome,

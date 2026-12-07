@@ -1,4 +1,5 @@
 import { sha256Hex } from '../audit/sha256.js';
+import { verifyEd25519Signature } from './ed25519.js';
 
 export const ALLOWED_MARKETPLACE_SCOPES = [
   'read:statements',
@@ -59,8 +60,13 @@ export function verifyListingManifest(params: VerifyListingManifestParams): Veri
     return { valid: false, code: 'MANIFEST_SIGNATURE_INVALID' };
   }
 
-  const expectedSig = sha256Hex(`${params.publisherKey}:${params.manifestSha256}`);
-  if (params.signatureHex !== expectedSig) {
+  if (
+    !verifyEd25519Signature({
+      publisherKey: params.publisherKey,
+      message: params.manifestSha256,
+      signatureHex: params.signatureHex,
+    })
+  ) {
     return { valid: false, code: 'MANIFEST_SIGNATURE_INVALID' };
   }
 

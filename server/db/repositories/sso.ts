@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { SqlExecutor } from '../migrate.js';
+import { AppError } from '../../../shared/errors.js';
 import { verifySyntheticSsoAssertion, type SsoProviderRecord, type SsoAssertionInput } from '../../../core/index.js';
 
 export interface SsoRecordRow {
@@ -58,11 +59,27 @@ export async function upsertSsoConfig(
     readonly allowedDomains: readonly string[];
     readonly certificateFingerprint: string;
     readonly clientId: string;
-    readonly clientSecret: string;
+    readonly clientSecret?: string | undefined;
     readonly enforced: boolean;
   },
 ): Promise<SsoProviderRecord> {
-  const secretHash = `vault:sha256:${createHash('sha256').update(input.clientSecret).digest('hex')}`;
+  const trimmedSecret = input.clientSecret?.trim() ?? '';
+  let secretHash: string;
+  if (trimmedSecret.length > 0) {
+    secretHash = `vault:sha256:${createHash('sha256').update(trimmedSecret).digest('hex')}`;
+  } else {
+    const existingRes = await db.query<{ secret_hash: string }>(
+      `SELECT secret_hash FROM sso_provider_config WHERE company_id = $1 LIMIT 1`,
+      [companyId],
+    );
+    const existingHash = existingRes.rows[0]?.secret_hash;
+    if (!existingHash) {
+      throw new AppError('VALIDATION_FAILED', {
+        userMessage: 'Client secret is required for initial Enterprise SSO configuration.',
+      });
+    }
+    secretHash = existingHash;
+  }
   const domainsJson = JSON.stringify(input.allowedDomains);
 
   const res = await db.query<SsoRecordRow>(

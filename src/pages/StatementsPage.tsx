@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useState, type KeyboardEvent, type ReactElement } from 'react';
 import type { SpineRoutePath } from '../../shared/spine.js';
 import {
   ApiClientError,
@@ -82,7 +82,7 @@ function cashFlowLines(payload: FinancialStatementsPayload): readonly StatementL
 }
 
 export default function StatementsPage({ onNavigate, forcedState }: SpinePageProps): ReactElement {
-  const { company, authToken } = useWorkspaceStore();
+  const { company, authToken, userRole } = useWorkspaceStore();
   const initialTab = (() => {
     if (typeof window === 'undefined') return 'pl' as StatementTab;
     const param = new URLSearchParams(window.location.search).get('tab');
@@ -411,7 +411,40 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
             </select>
           </div>
         </div>
-        <div role="tablist" aria-label="Statement Views" className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
+        <div
+          role="tablist"
+          aria-label="Statement Views"
+          onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+            const tabIds = [
+              'pl',
+              'bs',
+              'cf',
+              'bva',
+              'flux',
+              'dashboards',
+              'consolidation',
+              'ai',
+              'capex',
+              'treasury',
+              'benchmarks',
+              'ma',
+            ] as const;
+            const idx = tabIds.indexOf(activeTab);
+            if (idx < 0) return;
+            let nextIdx: number | null = null;
+            if (event.key === 'ArrowRight') nextIdx = (idx + 1) % tabIds.length;
+            else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + tabIds.length) % tabIds.length;
+            else if (event.key === 'Home') nextIdx = 0;
+            else if (event.key === 'End') nextIdx = tabIds.length - 1;
+            if (nextIdx === null) return;
+            event.preventDefault();
+            const nextId = tabIds[nextIdx]!;
+            selectTab(nextId);
+            const btn = event.currentTarget.querySelector<HTMLButtonElement>(`#statement-tab-${nextId}`);
+            btn?.focus();
+          }}
+          className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3"
+        >
           {(
             [
               { id: 'pl', label: 'P&L' },
@@ -430,9 +463,12 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
           ).map((t) => (
             <button
               key={t.id}
+              id={`statement-tab-${t.id}`}
               type="button"
               role="tab"
               aria-selected={activeTab === t.id}
+              aria-controls={`statement-panel-${t.id}`}
+              tabIndex={activeTab === t.id ? 0 : -1}
               onClick={() => selectTab(t.id)}
               className={`rounded px-2.5 py-1.5 text-xs font-medium ${
                 activeTab === t.id
@@ -446,6 +482,12 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
         </div>
       </div>
 
+      <div
+        id={`statement-panel-${activeTab}`}
+        role="tabpanel"
+        aria-labelledby={`statement-tab-${activeTab}`}
+        className="space-y-4"
+      >
       {payload !== null && (
         <p className="text-sm text-slate-600">
           {payload.range.fromPeriodCode}–{payload.range.throughPeriodCode} of FY{payload.range.fiscalYear} ·{' '}
@@ -491,13 +533,13 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
         <BenchmarksPanel
           client={createApiClient({ getToken: () => authToken })}
           companyId={companyId}
-          isOwner={true}
+          isOwner={userRole === 'owner'}
         />
       ) : activeTab === 'ma' ? (
         <MaFundraisingPanel
           client={createApiClient({ getToken: () => authToken })}
           companyId={companyId}
-          isOwner={true}
+          isOwner={userRole === 'owner'}
         />
       ) : activeTab === 'dashboards' ? (
         <DashboardsPanel
@@ -744,6 +786,7 @@ export default function StatementsPage({ onNavigate, forcedState }: SpinePagePro
           </p>
         </div>
       )}
+      </div>
       <MobileCompanionBar onNavigate={navigate} />
     </section>
   );

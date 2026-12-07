@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const UserRoleSchema = z.enum(['viewer', 'editor', 'approver', 'owner']);
+export const UserRoleSchema = z.enum(['viewer', 'editor', 'reviewer', 'approver', 'owner']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
 
 export const SoxActionKindSchema = z.enum(['plan_approval', 'period_unlock', 'rectification']);
@@ -12,7 +12,7 @@ export const ApprovalMatrixRuleSchema = z.object({
   actionKind: SoxActionKindSchema,
   minAmount: z.string(),
   maxAmount: z.string().nullable(),
-  requiredRole: z.enum(['approver', 'owner']),
+  requiredRole: z.enum(['reviewer', 'approver', 'owner']),
   createdBy: z.string().uuid(),
   createdAt: z.string(),
 });
@@ -22,7 +22,7 @@ export const CreateApprovalMatrixRuleSchema = z.object({
   actionKind: SoxActionKindSchema,
   minAmount: z.string().min(1),
   maxAmount: z.string().nullable().optional(),
-  requiredRole: z.enum(['approver', 'owner']),
+  requiredRole: z.enum(['reviewer', 'approver', 'owner']),
 });
 export type CreateApprovalMatrixRuleRequest = z.infer<typeof CreateApprovalMatrixRuleSchema>;
 
