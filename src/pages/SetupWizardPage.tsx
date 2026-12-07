@@ -10,6 +10,7 @@ import { ResidencyPanel } from '../components/ResidencyPanel.js';
 import { DesktopSyncPanel } from '../components/DesktopSyncPanel.js';
 import { ApiWebhooksPanel } from '../components/ApiWebhooksPanel.js';
 import { BiServingPanel } from '../components/BiServingPanel.js';
+import { CloudDriveSyncPanel } from '../components/CloudDriveSyncPanel.js';
 import { useWorkspaceStore } from '../state/workspaceStore.js';
 import type { SpinePageProps } from './SignInPage.js';
 
@@ -333,6 +334,7 @@ export default function SetupWizardPage({ onNavigate, forcedState }: SpinePagePr
             authToken={authToken ?? ''}
             onNavigate={onNavigate}
           />
+          <CloudDriveSyncPanel companyId={company.id} />
         </div>
       )}
     </div>

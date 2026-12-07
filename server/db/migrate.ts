@@ -56,6 +56,7 @@ const MIGRATION_SENTINEL_CHECKS: Readonly<Record<string, string>> = {
       "SELECT conname AS reg FROM pg_constraint WHERE conname = 'entity_ownership_history_ux'",
     '0042_stripe_idempotency.sql':
       "SELECT column_name AS reg FROM information_schema.columns WHERE table_name = 'subscription_state' AND column_name = 'last_stripe_event_id'",
+    '0043_wave11_sync.sql': "SELECT to_regclass('public.workspace_sync_envelope') AS reg",
   };
 
 export function listMigrationFiles(migrationsDir: string): string[] {

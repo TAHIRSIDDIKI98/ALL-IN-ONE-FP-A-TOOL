@@ -38,8 +38,12 @@ export async function appendAuditLog(
 ): Promise<AuditChainRecord> {
   try {
     await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`audit:${payload.companyId}`]);
-  } catch {
-    // Advisory locks optional in sandbox PGlite
+  } catch (err) {
+    const code = err instanceof Error && 'code' in err ? String((err as { code?: unknown }).code) : '';
+    const msg = err instanceof Error ? err.message : '';
+    if (code !== '42883' && !msg.includes('pg_advisory_xact_lock')) {
+      throw err;
+    }
   }
 
   const latest = await tx.query<{ entry_hash: string }>(

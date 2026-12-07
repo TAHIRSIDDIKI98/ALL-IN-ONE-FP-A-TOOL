@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ReactElement } from 'react';
 import { isRtlLocale, translateMessage, type SupportedLocale } from '../shared/guidance.js';
 import { SPINE_ROUTE_DEFS, type SpineRoutePath } from '../shared/spine.js';
 import { HelpGuidanceDrawer } from './components/HelpGuidanceDrawer.js';
+import { AiAssistantDrawer } from './components/AiAssistantDrawer.js';
 import { LoadingState } from './components/StateFrame.js';
 import { resolveOfflineMutationGuard } from './state/offlineGuard.js';
 import { useWorkspaceStore } from './state/workspaceStore.js';
@@ -45,6 +46,7 @@ export function App(props: {
     ),
   );
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
+  const [aiOpen, setAiOpen] = useState<boolean>(false);
   const [isOnline, setIsOnline] = useState<boolean>(() => {
     if (props.initialOffline !== undefined) return !props.initialOffline;
     if (typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean') {
@@ -130,6 +132,13 @@ export function App(props: {
           <span className="text-xs font-mono text-slate-500">Enterprise FP&amp;A Suite</span>
           <button
             type="button"
+            onClick={() => setAiOpen(true)}
+            className="rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 flex items-center gap-1.5 shadow-xs"
+          >
+            <span>✨ AI Suite</span>
+          </button>
+          <button
+            type="button"
             aria-expanded={helpOpen}
             onClick={() => setHelpOpen((prev) => !prev)}
             className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100"
@@ -197,6 +206,11 @@ export function App(props: {
           onChangeLocale={setDisplayLocale}
           onChangeTimeZone={setDisplayTimeZone}
           onNavigate={navigate}
+        />
+        <AiAssistantDrawer
+          isOpen={aiOpen}
+          onClose={() => setAiOpen(false)}
+          authToken={authToken}
         />
       </div>
 

@@ -1,0 +1,7 @@
+{
+  "name": "OneFP&A Enterprise",
+  "description": "All-in-one Enterprise FP&A platform with Google Drive sync, Google Sheets integration, and server-side Gemini AI suite.",
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

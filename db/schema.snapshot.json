@@ -1,9 +1,10 @@
 {
-  "schemaVersion": "0038_desktop_sync",
-  "migration": "db/migrations/0038_desktop_sync.sql",
-  "tableCount": 83,
+  "schemaVersion": "0043_wave11_sync",
+  "migration": "db/migrations/0043_wave11_sync.sql",
+  "tableCount": 86,
   "tables": [
     "account",
+    "ai_chat_thread",
     "ai_copilot_session",
     "ai_egress_audit",
     "ai_policy_config",
@@ -85,7 +86,9 @@
     "warehouse_sync_schema",
     "webhook_delivery",
     "webhook_subscription",
-    "workforce_position"
+    "workforce_position",
+    "workspace_backup_snapshot",
+    "workspace_sync_envelope"
   ],
   "moneyColumns": [
     {
@@ -615,6 +618,55 @@
     },
     {
       "table": "account",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "ai_chat_thread",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "ai_chat_thread",
+      "column": "thread_id",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ai_chat_thread",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ai_chat_thread",
+      "column": "user_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ai_chat_thread",
+      "column": "messages_json",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "ai_chat_thread",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "ai_chat_thread",
       "column": "created_at",
       "type": "timestamp with time zone",
       "nullable": false,
@@ -6571,6 +6623,20 @@
       "default": "now()"
     },
     {
+      "table": "subscription_state",
+      "column": "last_stripe_event_id",
+      "type": "text",
+      "nullable": true,
+      "default": null
+    },
+    {
+      "table": "subscription_state",
+      "column": "last_stripe_event_created",
+      "type": "bigint",
+      "nullable": true,
+      "default": null
+    },
+    {
       "table": "sync_run",
       "column": "id",
       "type": "uuid",
@@ -7136,6 +7202,118 @@
       "type": "timestamp with time zone",
       "nullable": false,
       "default": "now()"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "column": "user_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "column": "snapshot_sha256",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "column": "snapshot_json",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "column": "label",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "column": "id",
+      "type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "column": "company_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "column": "user_id",
+      "type": "uuid",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "column": "schema_version",
+      "type": "integer",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "column": "payload_sha256",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "column": "manifest_json",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "column": "encrypted_payload",
+      "type": "text",
+      "nullable": false,
+      "default": null
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "default": "now()"
     }
   ],
   "constraints": [
@@ -7321,6 +7499,102 @@
         "id"
       ],
       "references": "account.id"
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_chat_thread.company_id"
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_chat_thread.created_at"
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_chat_thread.id"
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_messages_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_chat_thread.messages_json"
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_thread_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_chat_thread.thread_id"
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_chat_thread.updated_at"
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_user_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "ai_chat_thread.user_id"
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_user_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "user_id"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "ai_chat_thread.id"
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "ai_chat_thread.id"
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_company_id_thread_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "thread_id"
+      ],
+      "references": "ai_chat_thread.thread_id"
     },
     {
       "table": "ai_copilot_session",
@@ -11563,12 +11837,13 @@
     },
     {
       "table": "entity_ownership",
-      "name": "entity_ownership_company_id_parent_entity_id_child_entity_i_key",
+      "name": "entity_ownership_history_ux",
       "type": "UNIQUE",
       "columns": [
         "company_id",
         "parent_entity_id",
-        "child_entity_id"
+        "child_entity_id",
+        "effective_from"
       ],
       "references": "entity_ownership.company_id"
     },
@@ -18853,6 +19128,213 @@
         "position_code"
       ],
       "references": "workforce_position.company_id"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_backup_snapshot.company_id"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_backup_snapshot.created_at"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_backup_snapshot.id"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_label_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_backup_snapshot.label"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_snapshot_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_backup_snapshot.snapshot_json"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_snapshot_sha256_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_backup_snapshot.snapshot_sha256"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_snapshot_sha256_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_backup_snapshot.snapshot_sha256"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_user_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_backup_snapshot.user_id"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_user_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "user_id"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "workspace_backup_snapshot.id"
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "workspace_backup_snapshot.id"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_company_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_sync_envelope.company_id"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_created_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_sync_envelope.created_at"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_encrypted_payload_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_sync_envelope.encrypted_payload"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_sync_envelope.id"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_manifest_json_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_sync_envelope.manifest_json"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_payload_sha256_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_sync_envelope.payload_sha256"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_payload_sha256_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_sync_envelope.payload_sha256"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_schema_version_check",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_sync_envelope.schema_version"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_schema_version_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_sync_envelope.schema_version"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_updated_at_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_sync_envelope.updated_at"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_user_id_not_null",
+      "type": "CHECK",
+      "columns": [],
+      "references": "workspace_sync_envelope.user_id"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_company_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "company_id"
+      ],
+      "references": "company.id"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_user_id_fkey",
+      "type": "FOREIGN KEY",
+      "columns": [
+        "user_id"
+      ],
+      "references": "app_user.id"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_pkey",
+      "type": "PRIMARY KEY",
+      "columns": [
+        "id"
+      ],
+      "references": "workspace_sync_envelope.id"
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_company_id_id_key",
+      "type": "UNIQUE",
+      "columns": [
+        "company_id",
+        "id"
+      ],
+      "references": "workspace_sync_envelope.id"
     }
   ],
   "indexes": [
@@ -18880,6 +19362,41 @@
       "unique": true,
       "columns": [
         "id"
+      ]
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_company_id_thread_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "thread_id"
+      ]
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "ai_chat_thread_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "ai_chat_thread",
+      "name": "idx_ai_chat_thread_company",
+      "unique": false,
+      "columns": [
+        "company_id",
+        "thread_id"
       ]
     },
     {
@@ -19102,6 +19619,15 @@
         "company_id",
         "status",
         "updated_at"
+      ]
+    },
+    {
+      "table": "audit_log",
+      "name": "audit_log_company_prev_hash_ux",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "prev_hash"
       ]
     },
     {
@@ -19778,12 +20304,13 @@
     },
     {
       "table": "entity_ownership",
-      "name": "entity_ownership_company_id_parent_entity_id_child_entity_i_key",
+      "name": "entity_ownership_history_ux",
       "unique": true,
       "columns": [
         "company_id",
         "parent_entity_id",
-        "child_entity_id"
+        "child_entity_id",
+        "effective_from"
       ]
     },
     {
@@ -21409,6 +21936,56 @@
       "columns": [
         "id"
       ]
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "idx_workspace_backup_snapshot_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "workspace_backup_snapshot",
+      "name": "workspace_backup_snapshot_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "idx_workspace_sync_envelope_company",
+      "unique": false,
+      "columns": [
+        "company_id"
+      ]
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_company_id_id_key",
+      "unique": true,
+      "columns": [
+        "company_id",
+        "id"
+      ]
+    },
+    {
+      "table": "workspace_sync_envelope",
+      "name": "workspace_sync_envelope_pkey",
+      "unique": true,
+      "columns": [
+        "id"
+      ]
     }
   ],
   "triggers": [
@@ -21441,6 +22018,11 @@
       "table": "gl_entry",
       "name": "trg_gl_entry_balance_header",
       "deferrable": true
+    },
+    {
+      "table": "gl_entry",
+      "name": "trg_guard_gl_hard_close",
+      "deferrable": false
     },
     {
       "table": "gl_line",

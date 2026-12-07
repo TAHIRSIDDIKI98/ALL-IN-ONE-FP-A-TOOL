@@ -676,13 +676,13 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
     });
   });
 
-  it.concurrent('DEC-027/DEC-047 K3 work-plan generator is byte-deterministic across 60 gates and 12 waves and fails red on manual drift', async () => {
+  it.concurrent('DEC-027/DEC-047/DEC-048 K3 work-plan generator is byte-deterministic across 60 gates and 13 waves and fails red on manual drift', async () => {
     await withTempWorkspace(async (ws) => {
       const cleanPlan = checkOrWriteWorkPlan(process.cwd(), 'check');
       expect(cleanPlan.ok).toBe(true);
       expect(cleanPlan.gateCount).toBe(60);
-      expect(cleanPlan.waveCount).toBe(12);
-      expect(cleanPlan.itemCount).toBeGreaterThanOrEqual(172);
+      expect(cleanPlan.waveCount).toBe(13);
+      expect(cleanPlan.itemCount).toBeGreaterThanOrEqual(184);
       expect(cleanPlan.drifts).toEqual([]);
 
       mkdirSync(join(ws, 'docs'), { recursive: true });

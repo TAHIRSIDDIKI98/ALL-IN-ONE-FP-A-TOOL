@@ -118,8 +118,10 @@ describe('WI-0096B desktop .NET compute parity', () => {
     expect(program).toMatch(/WriteStringValue\(part\)/);
     expect(program).toContain('BRIDGE_UNKNOWN_OP');
 
-    // Streaming, not materialising: the reader walks sheet rows and the writer appends per row.
-    expect(reader).toContain('Descendants<DocumentFormat.OpenXml.Spreadsheet.Row>');
+    // Streaming, not materialising: the reader uses forward-only OpenXmlReader SAX streaming and the writer appends per row.
+    expect(reader).toContain('OpenXmlReader.Create(worksheetPart)');
+    expect(reader).not.toContain('Descendants<Row>');
+    expect(reader).not.toContain('Descendants<DocumentFormat.OpenXml.Spreadsheet.Row>');
     expect(reader).toContain('WriteSummaryWorkbook');
 
     // The project really targets .NET 9 and has a test project that consumes this oracle.

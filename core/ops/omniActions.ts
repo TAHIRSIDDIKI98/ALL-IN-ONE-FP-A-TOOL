@@ -30,7 +30,8 @@ export function isSlackTimestampFresh(
   if (!Number.isSafeInteger(ts) || ts <= 0) {
     return false;
   }
-  return Math.abs(nowEpochSeconds - ts) <= maxSkewSeconds;
+  const skew = nowEpochSeconds >= ts ? nowEpochSeconds - ts : ts - nowEpochSeconds;
+  return skew <= maxSkewSeconds;
 }
 
 export function parseOmniApprovalAction(payload: unknown): OmniApprovalAction {

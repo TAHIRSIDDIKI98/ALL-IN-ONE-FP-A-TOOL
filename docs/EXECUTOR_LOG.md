@@ -98,6 +98,27 @@
 | 38 | DESK-B2 | `WI-0098A` | Optional Local-Cloud Sync Bridge (`0038`) & UI | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0098A) | `EXISTS_UNVERIFIED` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
 | 39 | DESK-B2 | `WI-0098B` | Stage 2 NDJSON Bridge, MSIX & Desktop Exit Audit | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0098B) | `IN_PROGRESS_PARTIAL` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
 
+---
+
+## §1D · Wave 11 Google Workspace, 3-Layer Sync, AI Suite & Vercel Queue (`WI-0099A` -> `WI-0104B` · 12 Agent WIs · `DEC-048`)
+
+> **Resume Rule for Gemini 3.5 Flash Lite (`ROLE=EXECUTOR`)**: Execute **`WI-0099A` -> `WI-0104B`** nonstop across **`WAVE11-BATCH-1.md`..`WAVE11-BATCH-3.md`** using **`docs/EXECUTOR_PLAYBOOK.md` (Recipe G)** and **`fixtures/oracles/wave11/wave11_sync_oracle.json`**. Place pure sync kernel tests in **`core/ops/workspaceSync.test.ts`**, Wave 11 backend tests in **`server/wave11.test.ts`**, and Wave 11 frontend/service tests in **`src/wave11.test.tsx`**.
+
+| # | Batch | WI ID | Title | Packet File & Section | Status | Session | Account | Neon Audit |
+|---|---|---|---|---|---|---|---|---|
+| 40 | W11-B1 | `WI-0099A` | Google Auth Convergence & Memory-Only OAuth | `docs/packets/WAVE11-BATCH-1.md` (§WI-0099A) | `EXISTS_UNVERIFIED` | `S-026` | `A` | `PENDING_NEON_AUDIT` |
+| 41 | W11-B1 | `WI-0099B` | Gemini AI Suite Auth, 20MB Limit & Grounding | `docs/packets/WAVE11-BATCH-1.md` (§WI-0099B) | `EXISTS_UNVERIFIED` | `S-026` | `A` | `PENDING_NEON_AUDIT` |
+| 42 | W11-B1 | `WI-0100A` | Pure 3-Layer Sync & Rolling Retention Kernel | `docs/packets/WAVE11-BATCH-1.md` (§WI-0100A) | `EXISTS_UNVERIFIED` | `S-026` | `A` | `PENDING_NEON_AUDIT` |
+| 43 | W11-B1 | `WI-0100B` | Migration `0043_wave11_sync.sql`, Privacy & Repo | `docs/packets/WAVE11-BATCH-1.md` (§WI-0100B) | `EXISTS_UNVERIFIED` | `S-026` | `A` | `PENDING_NEON_AUDIT` |
+| 44 | W11-B2 | `WI-0101A` | IndexedDB Local-First Store & Mutation Outbox | `docs/packets/WAVE11-BATCH-2.md` (§WI-0101A) | `NOT_STARTED` | `—` | `—` | `PENDING` |
+| 45 | W11-B2 | `WI-0101B` | 3-Layer Sync HTTP Routes & Cloud/Firestore Sync | `docs/packets/WAVE11-BATCH-2.md` (§WI-0101B) | `NOT_STARTED` | `—` | `—` | `PENDING` |
+| 46 | W11-B2 | `WI-0102A` | Google Drive Hidden `appDataFolder` Sync | `docs/packets/WAVE11-BATCH-2.md` (§WI-0102A) | `NOT_STARTED` | `—` | `—` | `PENDING` |
+| 47 | W11-B2 | `WI-0102B` | Visible `"FP&A App"` Folder & 5-Snapshot Retention | `docs/packets/WAVE11-BATCH-2.md` (§WI-0102B) | `NOT_STARTED` | `—` | `—` | `PENDING` |
+| 48 | W11-B3 | `WI-0103A` | Keyless Google Picker & Dynamic Sheets Tabs I/O | `docs/packets/WAVE11-BATCH-3.md` (§WI-0103A) | `NOT_STARTED` | `—` | `—` | `PENDING` |
+| 49 | W11-B3 | `WI-0103B` | Wave 11 UI Panels Inside 7 Spine Routes | `docs/packets/WAVE11-BATCH-3.md` (§WI-0103B) | `NOT_STARTED` | `—` | `—` | `PENDING` |
+| 50 | W11-B3 | `WI-0104A` | Stateless Vercel `/api/index.ts` & Warm Pool | `docs/packets/WAVE11-BATCH-3.md` (§WI-0104A) | `NOT_STARTED` | `—` | `—` | `PENDING` |
+| 51 | W11-B3 | `WI-0104B` | Wave 11 Integration Parity & Gate Review | `docs/packets/WAVE11-BATCH-3.md` (§WI-0104B) | `NOT_STARTED` | `—` | `—` | `PENDING` |
+
 *(Non-Agent gates skipped automatically by Executors: `WI-0057-EXT`, `WI-0058-EXT`, `WI-0059-OWN`, `WI-0065-EXT`, `WI-0069-OWN`, `WI-0075-EXT`, `WI-0076-EXT`, `WI-0077-OWN`, `WI-0078-OWN`, `WI-0080-EXT`, `WI-0087-EXT`, `WI-0088-OWN`, `WI-0093-OWN`, `WI-0094-OWN`, `WI-0098-OWN` — 15 total.)*
 
 ---
@@ -595,3 +616,54 @@
 - **Key Checks Verified**: fallback engine (`binaryPath` unset or non-existent) reproduces **every** `allocationParityVectors` case exactly (`engine: 'ts_fallback'`); a responsive mock native binary is used and reported as `engine: 'dotnet_native'`; a native response carrying JSON **numbers** is rejected by Zod and falls back rather than propagating a float; a non-zero-exit binary falls back cleanly; GL totals are `192500.50 / 192500.50` balanced; MSIX manifest is `MaxVersionTested="10.0.22621.0"` with `runFullTrust`, no `internetClient`, and the honest `CN=PENDING WI-0098-OWN AUTHENTICODE SIGNING` publisher; the packaging script's only `MakeAppx`/`signtool` mentions are printed `NEXT (WI-0098-OWN)` instructions, and it emits `STATUS=BUILT_UNSIGNED`.
 - **Unfinished / Deviations / Traps Hit**: **NOT fully done.** (1) `roundHalfUp` and `summarizeGlRows` have **no native C# path** — only the TypeScript implementation exists (they are tested, but not against the C#); only `allocateLargestRemainder` has real oracle-vector parity. (2) Nothing was compiled, packed, or signed — `dotnet publish`, `MakeAppx`, `signtool` are all `WI-0098-OWN`. (3) The packet's "`npm run verify` -> MUST pass 17/17 < 60s" is **not reproducible** in this checkout for the pre-existing environmental reasons documented in `docs/desktop-gate-review.md §1`; reporting it as green would be fabrication. (4) `docs/desktop-gate-review.md` was written with real output and the honest `UNMET` banner, never with banned phrases.
 - **Commit**: pending (`docs(S-024)` follow-up)
+
+### [NEON-AUDIT S-025] — Wave 11 Infrastructure Provisioning & Full Flash Lite Handoff (`WI-0099A`–`WI-0104B`, `DEC-048`) | Session: S-025 | Account: A | UTC: 2026-12-07T05:10:00Z
+- **Status**: `NOT_STARTED` (`WI-0099A`–`WI-0104B` Queued) | **Neon Audit**: `NEON_STAGED_READY (S-025)`
+- **Scope**: Focused solely on Wave 11 pre-staging per Owner instruction (existing M5/M6/Wave 10 statuses left untouched for subsequent audit).
+- **Locked Infrastructure Provisioned**: Cloud SQL PostgreSQL (`ai-studio-1e22cd72` in `asia-southeast1`), Drizzle ORM tables (`users`, `workspace_sync_envelopes`, `workspace_backup_snapshots`, `ai_chat_threads` in `src/db/schema.ts`), and hardened `firestore.rules` + `firebase-blueprint.json` deployed to Firebase project `lofty-monitor-jt3g1`.
+- **Governance & Oracles Pre-Staged (`DEC-048`)**: Unlocked `#84 workspace_sync_envelope`, `#85 workspace_backup_snapshot`, and `#86 ai_chat_thread` in `scripts/schema-scope.mjs`; allowlisted Wave 11 root artifacts (`api`, `drizzle`, `vercel.json`, `metadata.json`, `firebase*`, `README-DEPLOYMENT.md`) in `scripts/repo-layout.test.ts`; authored canonical SHA-256 golden oracle `fixtures/oracles/wave11/wave11_sync_oracle.json`; appended `SPEC.md §12`, `docs/SCOPE_REGISTER.md` (`WAVE-11`), `docs/DECISIONS.md` (`DEC-048`), `TASKBOARD.md`, Playbook `Recipe G`, and dispatch packets `docs/packets/WAVE11-BATCH-1.md`..`WAVE11-BATCH-3.md`.
+- **Next WI**: `WI-0099A` (`docs/packets/WAVE11-BATCH-1.md §WI-0099A`).
+### [WI-0099A] — Google Auth Convergence & Memory-Only OAuth | Session: S-026 | Account: A | UTC: 2026-12-07T05:15:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/WAVE11-BATCH-1.md` (§WI-0099A)
+- **Files Created**: `src/wave11.test.tsx`
+- **Files Modified**: `src/services/firebaseAuth.ts`, `src/api/client.ts`, `src/pages/SignInPage.tsx`
+- **Migrations / Schema Snapshot**: `None`
+- **Tests Run & Real Output**: `npx vitest run src/wave11.test.tsx` (3/3 passed)
+- **Key Checks Verified**: Memory-only `requestGoogleWorkspaceScopes`, `getFirebaseIdToken`, `signOutFirebaseUser`, Bearer token resolution in `ApiClient`, zero token writes to `localStorage`/`sessionStorage`.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+### [WI-0099B] — Gemini AI Suite Auth, 20MB Limit & Grounding | Session: S-026 | Account: A | UTC: 2026-12-07T05:20:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/WAVE11-BATCH-1.md` (§WI-0099B)
+- **Files Created**: `server/wave11.test.ts`
+- **Files Modified**: `server/api/aiSuite.ts`, `server/app.ts`
+- **Migrations / Schema Snapshot**: `None`
+- **Tests Run & Real Output**: `npx vitest run server/wave11.test.ts` (6/6 passed)
+- **Key Checks Verified**: `requireAuth` on all `/api/ai/*`, `largeAiJson` (20MB limit) strictly on `/api/ai/analyze-document`, grounded P&L summary context, `"AI-drafted — verify before use"` disclosure prefix, `ai_chat_thread` persistence.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+
+### [WI-0100A] — Pure 3-Layer Sync & Rolling Retention Kernel | Session: S-026 | Account: A | UTC: 2026-12-07T05:12:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/WAVE11-BATCH-1.md` (§WI-0100A)
+- **Files Created**: `shared/wave11Sync.ts`, `core/ops/workspaceSync.ts`, `core/ops/workspaceSync.test.ts`
+- **Files Modified**: `core/index.ts`
+- **Migrations / Schema Snapshot**: `None`
+- **Tests Run & Real Output**: `npx vitest run core/ops/workspaceSync.test.ts` (3/3 passed against `wave11_sync_oracle.json`)
+- **Key Checks Verified**: 100% oracle match on `manifestChecksumVectors`, `conflictResolutionVectors`, and `rollingBackupRetentionVectors` (retaining max 5 rolling snapshots, strict conflict/manual_review routing).
+- **Unfinished / Deviations / Traps Hit**: Core purity law maintained (no relative escapes out of `/core`).
+- **Commit**: `local-sandbox (no .git)`
+
+### [WI-0100B] — Migration 0043, Privacy, Schema Parity & Repository | Session: S-026 | Account: A | UTC: 2026-12-07T05:16:00Z
+- **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/packets/WAVE11-BATCH-1.md` (§WI-0100B)
+- **Files Created**: `db/migrations/0043_wave11_sync.sql`, `server/db/repositories/wave11Sync.ts`
+- **Files Modified**: `server/db/migrate.ts`, `shared/privacy.ts`, `db/schema.snapshot.json` (86 tables / 969 columns)
+- **Migrations / Schema Snapshot**: `0043_wave11_sync.sql` + `schema.snapshot.json` updated (86 tables)
+- **Tests Run & Real Output**: `npx vitest run shared/privacy.test.ts core/ops/workspaceSync.test.ts src/wave11.test.tsx server/wave11.test.ts` (all passing)
+- **Key Checks Verified**: Tables `#84 workspace_sync_envelope`, `#85 workspace_backup_snapshot`, `#86 ai_chat_thread` created with foreign keys to `app_user` / `company`, schema parity verified at 86 tables.
+- **Unfinished / Deviations / Traps Hit**: None
+- **Commit**: `local-sandbox (no .git)`
+

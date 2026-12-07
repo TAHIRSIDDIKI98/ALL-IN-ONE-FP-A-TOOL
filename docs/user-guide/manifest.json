@@ -1,8 +1,8 @@
 {
   "generator": "scripts/generate-docs.mjs",
-  "specSha256": "1a8ca2c68563c094920f3473cb40f86e320a173b4bcd28523e52392ff01830cf",
-  "topLevelCount": 11,
-  "subsectionCount": 89,
+  "specSha256": "ba58edc3045f2d307e53c15c533b0ee4c7e12c372e4f9ebca16d74c67eb95ecd",
+  "topLevelCount": 12,
+  "subsectionCount": 95,
   "sections": [
     {
       "title": "1. Repository & Stack Specification (M0 — Gates S1–S8)",
@@ -68,6 +68,12 @@
       "title": "11. Windows 11 Offline-First Desktop & Hybrid `.NET 9` Execution Blueprints (`WI-0095A`–`WI-0098B`, `DEC-047`, `ADR-0006`)",
       "slug": "11-windows-11-offline-first-desktop-hybrid-net-9-execution-blueprints-wi-0095a-wi-0098b-dec-047-adr-0006",
       "lineNo": 1377,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "title": "12. Wave 11 — Google Workspace, 3-Layer Sync, Sheets, AI Suite & Vercel Serverless (`WI-0099A`–`WI-0104B`, `DEC-048`)",
+      "slug": "12-wave-11-google-workspace-3-layer-sync-sheets-ai-suite-vercel-serverless-wi-0099a-wi-0104b-dec-048",
+      "lineNo": 1426,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
@@ -602,11 +608,47 @@
       "title": "§11.8 · Wave 10 Exit — Stage 2 NDJSON Bridge, MSIX Packaging & Desktop Audit (`WI-0098B`)",
       "slug": "11-8-wave-10-exit-stage-2-ndjson-bridge-msix-packaging-desktop-audit-wi-0098b",
       "lineNo": 1419,
-      "sha256": "21b169adc16a321cf5ef939351212ffd53033800d6d08685c39d19d0729747d0"
+      "sha256": "2d28eae714362fb92ca46b1032380e80aebb94c0f2149339627eaf468d2c94db"
+    },
+    {
+      "title": "§12.1 · Wave 11 Blueprint — Google Auth Convergence, Memory-Only OAuth & AI Suite Hardening (`WI-0099A` / `WI-0099B`)",
+      "slug": "12-1-wave-11-blueprint-google-auth-convergence-memory-only-oauth-ai-suite-hardening-wi-0099a-wi-0099b",
+      "lineNo": 1428,
+      "sha256": "14dbfa0334d555013548cb2a0aaa37a44610a5386838a7c38d2091d7a017c85c"
+    },
+    {
+      "title": "§12.2 · Wave 11 Blueprint — Shared Sync Contracts, Core Reconciliation Engine & PGlite/Cloud SQL Schema (`WI-0100A` / `WI-0100B`)",
+      "slug": "12-2-wave-11-blueprint-shared-sync-contracts-core-reconciliation-engine-pglite-cloud-sql-schema-wi-0100a-wi-0100b",
+      "lineNo": 1436,
+      "sha256": "902d8d5e2477a370a6bc043c776cf2ed46094a661c03c05d6a751450c1cf1048"
+    },
+    {
+      "title": "§12.3 · Wave 11 Blueprint — Browser IndexedDB Offline Queue & Cloud SQL/Firestore Persistence (`WI-0101A` / `WI-0101B`)",
+      "slug": "12-3-wave-11-blueprint-browser-indexeddb-offline-queue-cloud-sql-firestore-persistence-wi-0101a-wi-0101b",
+      "lineNo": 1444,
+      "sha256": "57ca7081cc24db47001333ad0f25bfb8334d4b4b3638fca238e2fbebce8d6957"
+    },
+    {
+      "title": "§12.4 · Wave 11 Blueprint — Google Drive AppData Sync & 5-Snapshot `\"FP&A App\"` Rolling Backups (`WI-0102A` / `WI-0102B`)",
+      "slug": "12-4-wave-11-blueprint-google-drive-appdata-sync-5-snapshot-fp-a-app-rolling-backups-wi-0102a-wi-0102b",
+      "lineNo": 1450,
+      "sha256": "5076eaf0462021836a02a6c178ede7f4e0464986aad53cc5fd25cf3135de89a8"
+    },
+    {
+      "title": "§12.5 · Wave 11 Blueprint — Google Picker, Bidirectional Google Sheets I/O & Setup/Statements UI (`WI-0103A` / `WI-0103B`)",
+      "slug": "12-5-wave-11-blueprint-google-picker-bidirectional-google-sheets-i-o-setup-statements-ui-wi-0103a-wi-0103b",
+      "lineNo": 1456,
+      "sha256": "bd40a5af8a4c50321f3a13a3278ee80f8e22108e06777e0937d94f339f3c4e16"
+    },
+    {
+      "title": "§12.6 · Wave 11 Blueprint — Vercel Serverless Bridge, Parity Suite & Wave 11 Audit (`WI-0104A` / `WI-0104B`)",
+      "slug": "12-6-wave-11-blueprint-vercel-serverless-bridge-parity-suite-wave-11-audit-wi-0104a-wi-0104b",
+      "lineNo": 1463,
+      "sha256": "785fd31c66899ed32599ef748f6a4b46a4bd1ba7a514e9e8a91c45da4f8bff85"
     }
   ],
   "artifacts": {
-    "README.md": "16ce007d72ca9e884e143f19069c95119b02c9b6948ab66b6ae90fe6c0acf550",
-    "reference.md": "0fd18938fdd47dfffeeb159fdfa46b0b46b928d2e9c45e11d262fe8175a59562"
+    "README.md": "bbc7b986b9e031da00a2f19afa46ce116467a25b5e404a2869cf51f1b57326fc",
+    "reference.md": "c713971e7e21ea164ef2483ebc2f9d2cf7e7783f658f3279eff7d5ad458c8d7e"
   }
 }

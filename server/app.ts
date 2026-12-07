@@ -58,6 +58,14 @@ import {
   TrialBalanceReportSchema,
 } from '../shared/reports.js';
 import { commitImport, previewImport } from './db/repositories/import.js';
+import { computeEnvelopeSha256, evaluateThreeLayerSync } from '../core/ops/workspaceSync.js';
+import {
+  getLatestWorkspaceEnvelope,
+  upsertWorkspaceEnvelope,
+  listWorkspaceBackupSnapshots,
+  recordWorkspaceBackupSnapshot,
+} from './db/repositories/wave11Sync.js';
+import { WorkspaceEnvelopeSchema, ConflictResolutionChoiceSchema } from '../shared/wave11Sync.js';
 import { importChart, listChartAccounts } from './db/repositories/chart.js';
 import { commitCoaMappings, getCoaMappingReport } from './db/repositories/coaMapping.js';
 import { getBudget, importBudget } from './db/repositories/budget.js';
@@ -481,6 +489,8 @@ import {
   type EngineFact,
 } from '../core/ai/index.js';
 
+import { registerAiSuiteRoutes } from './api/aiSuite.js';
+
 /** Hard byte ceiling for an import upload (§4.4). Checked before any parsing or database work. */
 const MAX_IMPORT_BYTES = 5_000_000;
 
@@ -663,6 +673,7 @@ export function createSpineApp(context: SpineContext) {
   };
   const importBody = express.json({ limit: '6mb', verify: rawBodyVerify });
   const standardJson = express.json({ limit: '2mb', verify: rawBodyVerify });
+  const largeAiJson = express.json({ limit: '20mb', verify: rawBodyVerify });
 
   /**
    * Session identity AND membership of the named company, in that order: a foreign tenant gets the
@@ -924,6 +935,21 @@ export function createSpineApp(context: SpineContext) {
       }
     },
   );
+
+  registerAiSuiteRoutes(app, {
+    requireAuth,
+    requireCompanyActor: async (req, _res, next) => {
+      try {
+        await requireCompanyActor(req);
+        next();
+      } catch (err) {
+        next(err);
+      }
+    },
+    db,
+    standardJson,
+    largeAiJson,
+  });
 
   app.use(standardJson);
 
@@ -6093,6 +6119,182 @@ export function createSpineApp(context: SpineContext) {
             replayed: false,
           }),
         );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+
+
+  const WorkspaceSyncPushRequestSchema = z.object({
+    envelope: WorkspaceEnvelopeSchema,
+    baseSha256: z.string().regex(/^[0-9a-f]{64}$/),
+    driveSha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+    resolution: ConflictResolutionChoiceSchema.optional(),
+  });
+
+  const WorkspaceBackupRequestSchema = z.object({
+    id: z.string().uuid(),
+    snapshotSha256: z.string().regex(/^[0-9a-f]{64}$/),
+    snapshotJson: z.string().min(1),
+    label: z.string().min(1).max(120),
+  });
+
+  app.get(
+    '/api/companies/:companyId/workspace-sync/status',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const readHash = (key: string): string => {
+          const raw = req.query[key];
+          return typeof raw === 'string' && raw.trim().length === 64 ? raw.trim() : '0'.repeat(64);
+        };
+        const localSha256 = readHash('localSha256');
+        const driveSha256 = readHash('driveSha256');
+        const cloudEnv = await getLatestWorkspaceEnvelope(db, companyId);
+        const cloudSha256 = cloudEnv ? String(cloudEnv.payload_sha256) : '0'.repeat(64);
+        const baseSha256 = cloudSha256;
+        const audit = await verifyCompanyAuditLog(db, companyId);
+
+        if (!audit.valid) {
+          res.status(200).json({
+            status: 'blocked',
+            action: 'AUDIT_CHAIN_BROKEN',
+            requiresManualChoice: false,
+            cloudSha256,
+            schemaVersion: cloudEnv ? Number(cloudEnv.schema_version) : 1,
+            updatedAt: cloudEnv ? String(cloudEnv.updated_at) : new Date().toISOString(),
+          });
+          return;
+        }
+
+        const evaluation = evaluateThreeLayerSync({
+          baseSha256,
+          localSha256,
+          cloudSha256,
+          driveSha256,
+          auditChainValid: audit.valid,
+        });
+
+        res.status(200).json({
+          status: evaluation.status,
+          action: evaluation.action,
+          requiresManualChoice: evaluation.requiresManualChoice,
+          cloudSha256,
+          schemaVersion: cloudEnv ? Number(cloudEnv.schema_version) : 1,
+          updatedAt: cloudEnv ? String(cloudEnv.updated_at) : new Date().toISOString(),
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/workspace-sync/push',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await requireSyncEditor(companyId, userId);
+        const body = parseBody(WorkspaceSyncPushRequestSchema, req.body);
+        const audit = await verifyCompanyAuditLog(db, companyId);
+        if (!audit.valid) {
+          throw new AppError('AUDIT_CHAIN_BROKEN');
+        }
+
+        const computed = computeEnvelopeSha256(body.envelope);
+        const envelopeSha256 = computed.sha256;
+
+        const cloudEnv = await getLatestWorkspaceEnvelope(db, companyId);
+        const cloudSha256 = cloudEnv ? String(cloudEnv.payload_sha256) : '0'.repeat(64);
+        const evaluation = evaluateThreeLayerSync({
+          baseSha256: cloudSha256,
+          localSha256: envelopeSha256,
+          cloudSha256,
+          driveSha256: body.driveSha256 ?? cloudSha256,
+          auditChainValid: audit.valid,
+        });
+
+        if (evaluation.status === 'conflict' && body.resolution === undefined) {
+          throw new AppError('SYNC_CONFLICT_MANUAL_REVIEW');
+        }
+
+        const updated = await upsertWorkspaceEnvelope(db, {
+          id: randomUUID(),
+          companyId,
+          userUid: userId,
+          schemaVersion: body.envelope.schemaVersion,
+          payloadSha256: envelopeSha256,
+          manifestJson: JSON.stringify(body.envelope.accounts),
+          encryptedPayload: JSON.stringify(body.envelope),
+        });
+
+        res.status(200).json({
+          envelope: updated,
+          status: 'in_sync',
+          action: 'noop',
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/workspace-sync/pull',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const audit = await verifyCompanyAuditLog(db, companyId);
+        if (!audit.valid) {
+          throw new AppError('AUDIT_CHAIN_BROKEN');
+        }
+        const envelope = await getLatestWorkspaceEnvelope(db, companyId);
+        res.status(200).json({ envelope });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/workspace-sync/backups',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const backups = await listWorkspaceBackupSnapshots(db, companyId);
+        res.status(200).json({ backups });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/workspace-sync/backups',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await requireSyncEditor(companyId, userId);
+        const body = parseBody(WorkspaceBackupRequestSchema, req.body);
+        const backup = await recordWorkspaceBackupSnapshot(db, {
+          id: body.id,
+          companyId,
+          userUid: userId,
+          snapshotSha256: body.snapshotSha256,
+          snapshotJson: body.snapshotJson,
+          label: body.label,
+        });
+        res.status(201).json({ backup });
       } catch (error) {
         next(error);
       }

@@ -1,0 +1,163 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['userId', 'email', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'email', 'displayName', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.email is string
+        && data.email.size() <= 256
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAiChatThread(data) {
+      return data.keys().hasAll(['threadId', 'userId', 'companyId', 'messagesJson', 'updatedAt'])
+        && data.keys().hasOnly(['threadId', 'userId', 'companyId', 'messagesJson', 'updatedAt'])
+        && isValidId(data.threadId)
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidId(data.companyId)
+        && data.messagesJson is string
+        && data.messagesJson.size() <= 131072
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceSync(data) {
+      return data.keys().hasAll(['companyId', 'userId', 'schemaVersion', 'payloadSha256', 'manifestJson', 'updatedAt'])
+        && data.keys().hasOnly(['companyId', 'userId', 'schemaVersion', 'payloadSha256', 'manifestJson', 'updatedAt'])
+        && isValidId(data.companyId)
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.schemaVersion is int
+        && data.schemaVersion >= 1
+        && data.payloadSha256 is string
+        && data.payloadSha256.size() == 64
+        && data.manifestJson is string
+        && data.manifestJson.size() <= 65536
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceBackup(data) {
+      return data.keys().hasAll(['backupId', 'companyId', 'userId', 'snapshotSha256', 'snapshotJson', 'label', 'createdAt'])
+        && data.keys().hasOnly(['backupId', 'companyId', 'userId', 'snapshotSha256', 'snapshotJson', 'label', 'createdAt'])
+        && isValidId(data.backupId)
+        && isValidId(data.companyId)
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.snapshotSha256 is string
+        && data.snapshotSha256.size() == 64
+        && data.snapshotJson is string
+        && data.snapshotJson.size() <= 500000
+        && data.label is string
+        && data.label.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName'])
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /chats/{threadId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(threadId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(threadId)
+          && incoming().threadId == threadId
+          && isValidAiChatThread(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(threadId)
+          && isValidAiChatThread(incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['messagesJson', 'updatedAt'])
+          && incoming().threadId == existing().threadId
+          && incoming().userId == existing().userId
+          && incoming().companyId == existing().companyId
+          && incoming().updatedAt == request.time;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(threadId);
+      }
+    }
+
+    match /workspaces/{companyId} {
+      allow get: if isSignedIn() && isValidId(companyId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(companyId)
+        && incoming().companyId == companyId
+        && isValidWorkspaceSync(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(companyId)
+        && existing().userId == request.auth.uid
+        && isValidWorkspaceSync(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['schemaVersion', 'payloadSha256', 'manifestJson', 'updatedAt'])
+        && incoming().companyId == existing().companyId
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time;
+      allow delete: if isSignedIn() && isValidId(companyId) && existing().userId == request.auth.uid;
+
+      match /backups/{backupId} {
+        allow get: if isSignedIn()
+          && isValidId(companyId)
+          && isValidId(backupId)
+          && existing().userId == request.auth.uid
+          && get(/databases/$(database)/documents/workspaces/$(companyId)).data.userId == request.auth.uid;
+        allow list: if isSignedIn()
+          && existing().userId == request.auth.uid
+          && get(/databases/$(database)/documents/workspaces/$(companyId)).data.userId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isValidId(companyId)
+          && isValidId(backupId)
+          && incoming().companyId == companyId
+          && incoming().backupId == backupId
+          && isValidWorkspaceBackup(incoming())
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/workspaces/$(companyId)).data.userId == request.auth.uid;
+        allow delete: if isSignedIn()
+          && isValidId(companyId)
+          && isValidId(backupId)
+          && existing().userId == request.auth.uid
+          && get(/databases/$(database)/documents/workspaces/$(companyId)).data.userId == request.auth.uid;
+      }
+    }
+  }
+}

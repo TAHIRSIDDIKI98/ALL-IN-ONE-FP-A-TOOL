@@ -1421,3 +1421,48 @@ Gemini Neon populates all 8 parts below for every future feature slice (`WI-####
 - Create Windows 11 MSIX & portable packaging manifests under `desktop-win/packaging/` (`Package.appxmanifest`, `build-windows-bundle.ps1`).
 - Compile `docs/desktop-gate-review.md` summarizing real pasted `npm run verify` (`17/17 < 60s`), `83` base tables + `5` BI views, `windows-latest` CI readiness, and keeping **`WI-0098-OWN` (Authenticode EV code-signing & physical Windows 11 QA)** + all prior `OWNER`/`EXTERNAL` gates honestly **`UNMET`**.
 
+---
+
+## 12. Wave 11 — Google Workspace, 3-Layer Sync, Sheets, AI Suite & Vercel Serverless (`WI-0099A`–`WI-0104B`, `DEC-048`)
+
+### §12.1 · Wave 11 Blueprint — Google Auth Convergence, Memory-Only OAuth & AI Suite Hardening (`WI-0099A` / `WI-0099B`)
+1. **Google Auth & Incremental Workspace Scopes (`WI-0099A`)**:
+   - Bridge `src/services/firebaseAuth.ts` into `src/api/client.ts` and `src/pages/SignInPage.tsx` alongside existing sandbox session exchange so Firebase ID tokens authenticate backend `/api/*` requests (`Authorization: Bearer <idToken>`) while Google OAuth access tokens (`getCachedGoogleAccessToken()`) remain strictly in JavaScript heap memory (`SEC3`/`SEC4`, never persisted to `localStorage`, `sessionStorage`, or SQLite/PGLite).
+   - Add incremental OAuth consent helper (`requestGoogleWorkspaceScopes(scopes)`) for Google Drive (`drive.appdata`, `drive.file`, `drive.metadata.readonly`) and Google Sheets (`spreadsheets`) scopes when users connect Drive Sync or Sheets I/O.
+2. **Gemini AI Suite Auth, Grounding & Chat Thread Persistence (`WI-0099B`)**:
+   - Refactor `server/api/aiSuite.ts` (`registerAiSuiteRoutes(app, deps)`) so `/api/ai/chat`, `/api/ai/analyze-document`, `/api/ai/decisions`, and `/api/ai/search` enforce unified `requireAuth`, apply `20mb` JSON body parsing strictly on `/api/ai/analyze-document` (keeping `2mb` default elsewhere), load grounded company P&L/Cash/Period facts into the system context, include mandatory `"AI-drafted — verify before use"` provenance metadata (`AID1`), and persist/retrieve `ai_chat_thread` conversation history (`0043_wave11_sync.sql` `#86` + Drizzle `ai_chat_threads`) scoped strictly by `company_id` & `user_id`.
+   - Zero `GEMINI_API_KEY` or SQL secrets ever appear inside `src/` (`secret-scan`).
+
+### §12.2 · Wave 11 Blueprint — Shared Sync Contracts, Core Reconciliation Engine & PGlite/Cloud SQL Schema (`WI-0100A` / `WI-0100B`)
+1. **Pure 3-Layer Sync & Rolling Backup Kernel (`WI-0100A`)**:
+   - Create `shared/wave11Sync.ts` (Zod schemas for `WorkspaceEnvelope`, `ThreeLayerSyncState`, `RollingBackupRetentionPlan`, `SheetsTabMetadata`, `AiChatThread`, and `ConflictResolutionChoice`).
+   - Create pure `core/ops/workspaceSync.ts` (reusing `/core/audit#canonicalJson` & `sha256Hex`) implementing canonical envelope digest computation, three-layer divergence detection (`in_sync` | `local_ahead` | `remote_ahead` | `conflict` | `blocked`, always returning explicit `manual_review` on conflict — never silent last-write-wins), and 5-snapshot rolling retention pruning (`selectRollingBackupsToKeep`). Verify 100% tie-out against `fixtures/oracles/wave11/wave11_sync_oracle.json` in `core/ops/workspaceSync.test.ts` (`S-COVERAGE`).
+2. **Database Migration `0043_wave11_sync.sql`, Privacy Registry & Snapshot Parity (`WI-0100B`)**:
+   - Add `db/migrations/0043_wave11_sync.sql` creating `#84 workspace_sync_envelope`, `#85 workspace_backup_snapshot`, and `#86 ai_chat_thread` (composite tenant FKs `(company_id, id)`, `timestamptz` only, no floating-point columns).
+   - Register `'0043_wave11_sync.sql'` sentinel in `server/db/migrate.ts`, classify `#84–#86` in `shared/privacy.ts`, regenerate `db/schema.snapshot.json` via `npx tsx scripts/schema-parity.ts --update`, and add repository + Drizzle alignment helpers (`server/db/repositories/wave11Sync.ts`) plus `/api/sync/*` RBAC endpoints (`401`/`403`/`409`/`422`).
+
+### §12.3 · Wave 11 Blueprint — Browser IndexedDB Offline Queue & Cloud SQL/Firestore Persistence (`WI-0101A` / `WI-0101B`)
+1. **IndexedDB Local-First Store & Mutation Outbox (`WI-0101A`)**:
+   - Create `src/services/localWorkspaceStore.ts` persisting encrypted/canonical workspace envelopes, unsynced mutation queue items, and cached AI chat threads in browser IndexedDB (with clean in-memory fallback for SSR/Vitest JSDOM/Node environments so tests remain deterministic).
+2. **Cloud SQL & Firestore Sync Adapter (`WI-0101B`)**:
+   - Create `src/services/cloudSyncService.ts` and backend `/api/companies/:companyId/workspace-sync/{status,push,pull,backups}` endpoints coordinating IndexedDB, Cloud SQL Drizzle tables (`workspace_sync_envelopes`, `workspace_backup_snapshots`), and Firestore `/users/{uid}` sync metadata (`handleFirestoreError`, offline fallback). Reject viewer writes with `403 TENANT_FORBIDDEN` and broken audit chains with `409 AUDIT_CHAIN_BROKEN`.
+
+### §12.4 · Wave 11 Blueprint — Google Drive AppData Sync & 5-Snapshot `"FP&A App"` Rolling Backups (`WI-0102A` / `WI-0102B`)
+1. **Google Drive `appDataFolder` Envelope Sync (`WI-0102A`)**:
+   - Create `src/services/googleDriveSync.ts` reading/writing canonical workspace sync envelopes in hidden Google Drive `appDataFolder` via REST (`Bearer` header only — never URL query tokens `SEC3`/`SEC4`) with atomic conflict flagging on ETag / SHA-256 mismatch.
+2. **Visible `"FP&A App"` Folder & 5-Snapshot Rolling Retention (`WI-0102B`)**:
+   - Extend `googleDriveSync.ts` and `/api/companies/:companyId/workspace-sync/backups` to create/reuse the user's `"FP&A App"` Drive folder (`drive.file`), upload timestamped backup snapshots, and enforce the exact 5-snapshot retention rule verified against `rollingBackupRetentionVectors` in `wave11_sync_oracle.json`.
+
+### §12.5 · Wave 11 Blueprint — Google Picker, Bidirectional Google Sheets I/O & Setup/Statements UI (`WI-0103A` / `WI-0103B`)
+1. **Google Picker & Dynamic Sheets Metadata I/O (`WI-0103A`)**:
+   - Create `src/services/googlePicker.ts` (client-only Google Picker loader using `window.location.ancestorOrigins` origin matching, ZERO developer API key `AIza...` embedded in picker config) and `src/services/googleSheetsClient.ts` (always fetches `GET /v4/spreadsheets/{id}?fields=properties.title,sheets.properties` FIRST to resolve real tab titles — NEVER hardcodes `'Sheet1'`! — supporting multi-tab P&L/KPI push & pull via `/core` decimal strings matching `sheetsSerializationVectors`).
+2. **UI Panels Inside Existing 7-Screen Spine (`WI-0103B`, `DEC-015`)**:
+   - Create `src/components/CloudDriveSyncPanel.tsx` mounted in `src/pages/SetupWizardPage.tsx` (`/setup`) for 3-layer sync status, conflict resolution choices (`Keep Local` / `Pull Cloud` / `Manual Review`), and 5-snapshot Drive backup controls.
+   - Extend `src/components/SpreadsheetAddinPanel.tsx` (`/model-grid?tab=planning`) with live `"Pick & Sync Google Sheet"` controls (Google Picker + real tab selector + push/pull) and extend `src/components/AiIntelligencePanel.tsx` (`/statements?tab=ai`) with grounded Copilot chat history (`ai_chat_thread`), 20MB PDF/XLSX attachment trigger, and `"AI-drafted — verify before use"` disclosure (`AID1`, zero `.rounded-full` pills `TASTE1`, single `<h1>`).
+
+### §12.6 · Wave 11 Blueprint — Vercel Serverless Bridge, Parity Suite & Wave 11 Audit (`WI-0104A` / `WI-0104B`)
+1. **Stateless `/api/index.ts` Vercel Entry & Deployment Guardrails (`WI-0104A`)**:
+   - Create `api/index.ts` adapting `createSpineApp` for `@vercel/node` serverless requests (`vercel.json` pointing `/api/(.*)` -> `api/index.ts`), ensuring connection pooling reuses cached Postgres/Drizzle pools across warm invocations and refuses missing production secrets gracefully (`500`/`503` without stack/secret leakage).
+2. **Wave 11 Verification & Honest Exit Audit (`WI-0104B`)**:
+   - Consolidate Wave 11 tests (`core/ops/workspaceSync.test.ts`, `server/wave11.test.ts`, `src/wave11.test.tsx`), confirm `npm run typecheck`, `npm run verify:fast`, `npx vitest run`, and `docs/wave11-gate-review.md` summarizing real pasted evidence (`86` base tables + `5` BI views across `0001`–`0043`) while keeping external certifications (`15` `OWNER`/`EXTERNAL` gates) honestly **`UNMET`**.
+

@@ -1,0 +1,162 @@
+{
+  "_meta": {
+    "oracleVersion": "1.0.0",
+    "dec": "DEC-048",
+    "authority": "SPEC.md §12 · Wave 11 Google Workspace, 3-Layer Sync, Sheets & AI Suite",
+    "note": "Neon-locked golden oracle for Wave 11 (WI-0099A..WI-0104B). Executor may NOT edit this file (SC7)."
+  },
+  "manifestChecksumVectors": {
+    "canonicalString": "{\"accounts\":[{\"amount\":\"125000.00\",\"code\":\"4000\"},{\"amount\":\"45000.00\",\"code\":\"5000\"}],\"companyId\":\"comp-alpha\",\"currency\":\"USD\",\"periodCount\":12,\"schemaVersion\":1}",
+    "primaryEnvelope": {
+      "companyId": "comp-alpha",
+      "schemaVersion": 1,
+      "currency": "USD",
+      "periodCount": 12,
+      "accounts": [
+        { "code": "4000", "amount": "125000.00" },
+        { "code": "5000", "amount": "45000.00" }
+      ]
+    },
+    "reorderedKeysEnvelope": {
+      "periodCount": 12,
+      "accounts": [
+        { "amount": "125000.00", "code": "4000" },
+        { "amount": "45000.00", "code": "5000" }
+      ],
+      "currency": "USD",
+      "schemaVersion": 1,
+      "companyId": "comp-alpha"
+    },
+    "expectedSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+    "tamperedEnvelope": {
+      "companyId": "comp-alpha",
+      "schemaVersion": 1,
+      "currency": "USD",
+      "periodCount": 12,
+      "accounts": [
+        { "code": "4000", "amount": "125000.01" },
+        { "code": "5000", "amount": "45000.00" }
+      ]
+    },
+    "expectedTamperedSha256": "f01422e3db6f8780dbfad9f59202982ec4aa8c8249ff68c10c14e4ef03511931"
+  },
+  "conflictResolutionVectors": [
+    {
+      "name": "all_layers_in_sync",
+      "baseSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "localSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "cloudSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "driveSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "auditChainValid": true,
+      "expectedStatus": "in_sync",
+      "expectedAction": "noop",
+      "requiresManualChoice": false
+    },
+    {
+      "name": "local_ahead_of_cloud_and_drive",
+      "baseSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "localSha256": "f01422e3db6f8780dbfad9f59202982ec4aa8c8249ff68c10c14e4ef03511931",
+      "cloudSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "driveSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "auditChainValid": true,
+      "expectedStatus": "local_ahead",
+      "expectedAction": "push_ready",
+      "requiresManualChoice": false
+    },
+    {
+      "name": "remote_cloud_ahead_of_local",
+      "baseSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "localSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "cloudSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "driveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "auditChainValid": true,
+      "expectedStatus": "remote_ahead",
+      "expectedAction": "pull_ready",
+      "requiresManualChoice": false
+    },
+    {
+      "name": "divergent_conflict_requires_explicit_resolution",
+      "baseSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "localSha256": "f01422e3db6f8780dbfad9f59202982ec4aa8c8249ff68c10c14e4ef03511931",
+      "cloudSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "driveSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "auditChainValid": true,
+      "expectedStatus": "conflict",
+      "expectedAction": "manual_review",
+      "requiresManualChoice": true
+    },
+    {
+      "name": "broken_audit_chain_blocks_sync",
+      "baseSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "localSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "cloudSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "driveSha256": "908e490eba60a8c13dddd2f2e5c5ffbf6a862ee03737b27c28bd8ba76f53ff77",
+      "auditChainValid": false,
+      "expectedStatus": "blocked",
+      "expectedAction": "AUDIT_CHAIN_BROKEN",
+      "requiresManualChoice": false
+    }
+  ],
+  "rollingBackupRetentionVectors": {
+    "maxRetainedSnapshots": 5,
+    "snapshots": [
+      { "id": "snap-01", "createdAt": "2026-12-01T00:00:00Z", "sha256": "1111111111111111111111111111111111111111111111111111111111111111" },
+      { "id": "snap-02", "createdAt": "2026-12-02T00:00:00Z", "sha256": "2222222222222222222222222222222222222222222222222222222222222222" },
+      { "id": "snap-03", "createdAt": "2026-12-03T00:00:00Z", "sha256": "3333333333333333333333333333333333333333333333333333333333333333" },
+      { "id": "snap-04", "createdAt": "2026-12-04T00:00:00Z", "sha256": "4444444444444444444444444444444444444444444444444444444444444444" },
+      { "id": "snap-05", "createdAt": "2026-12-05T00:00:00Z", "sha256": "5555555555555555555555555555555555555555555555555555555555555555" },
+      { "id": "snap-06", "createdAt": "2026-12-06T00:00:00Z", "sha256": "6666666666666666666666666666666666666666666666666666666666666666" }
+    ],
+    "expectedRetainedIds": ["snap-06", "snap-05", "snap-04", "snap-03", "snap-02"],
+    "expectedEvictedIds": ["snap-01"]
+  },
+  "sheetsSerializationVectors": {
+    "spreadsheetMetadataResponse": {
+      "spreadsheetId": "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms",
+      "properties": { "title": "FY2026 OneFP&A Board Model" },
+      "sheets": [
+        { "properties": { "sheetId": 0, "title": "Summary P&L", "index": 0 } },
+        { "properties": { "sheetId": 1024, "title": "KPI Matrix", "index": 1 } }
+      ]
+    },
+    "expectedPrimaryTabTitle": "Summary P&L",
+    "mustNotHardcodeSheet1": true,
+    "canonicalTabs": [
+      {
+        "title": "Summary P&L",
+        "headers": ["Line Key", "Label", "Currency", "YTD Actual", "YTD Budget", "Variance"],
+        "rows": [
+          ["pl.revenue.total", "Total Revenue", "USD", "125000.00", "120000.00", "5000.00"],
+          ["pl.cogs.total", "Cost of Goods Sold", "USD", "45000.00", "46000.00", "-1000.00"]
+        ]
+      },
+      {
+        "title": "KPI Matrix",
+        "headers": ["Metric Key", "Label", "Value", "Unit", "Basis"],
+        "rows": [
+          ["gross_margin_pct", "Gross Margin %", "64.00", "percent", "actual_ytd"],
+          ["runway_months", "Cash Runway", "n/m", "months", "net_cash_inflow"]
+        ]
+      }
+    ]
+  },
+  "aiGroundingVectors": {
+    "companyContext": {
+      "companyId": "comp-alpha",
+      "companyName": "Alpha Corp",
+      "baseCurrency": "USD",
+      "fiscalYear": 2026,
+      "factsSummary": [
+        { "key": "pl.revenue.total", "period": "2026-06", "amount": "125000.00" },
+        { "key": "bs.asset.cash", "period": "2026-06", "amount": "340000.00" }
+      ]
+    },
+    "expectedThreadShape": {
+      "threadId": "thread-alpha-001",
+      "companyId": "comp-alpha",
+      "minMessages": 2,
+      "mustContainCitations": true,
+      "disclosureBanner": "AI-drafted — verify before use"
+    }
+  }
+}

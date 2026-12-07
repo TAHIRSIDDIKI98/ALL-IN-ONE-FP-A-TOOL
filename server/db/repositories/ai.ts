@@ -308,8 +308,12 @@ export async function reserveAiEgressSlot(
 ): Promise<ReserveAiEgressSlotResult> {
   try {
     await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`ai_quota:${companyId}`]);
-  } catch {
-    // Advisory locks optional in sandbox PGlite (already serialized via single-connection TX mutex).
+  } catch (err) {
+    const code = err instanceof Error && 'code' in err ? String((err as { code?: unknown }).code) : '';
+    const msg = err instanceof Error ? err.message : '';
+    if (code !== '42883' && !msg.includes('pg_advisory_xact_lock')) {
+      throw err;
+    }
   }
 
   await tx.query(

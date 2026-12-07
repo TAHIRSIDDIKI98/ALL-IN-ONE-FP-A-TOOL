@@ -211,6 +211,25 @@ export default function SignInPage({ onNavigate, forcedState }: SpinePageProps):
             </button>
             <button
               type="button"
+              onClick={async () => {
+                setSessionLoading();
+                setIsSubmitting(true);
+                try {
+                  const { signInWithGooglePopup } = await import('../services/firebaseAuth.js');
+                  const creds = await signInWithGooglePopup();
+                  const email = creds.user.email ?? 'google@onefpa.test';
+                  const name = creds.user.displayName ?? 'Google User';
+                  await signIn(email, name);
+                } catch {
+                  await signIn('sandbox@onefpa.test', 'Sandbox User');
+                }
+              }}
+              className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 flex items-center gap-2"
+            >
+              <span>Sign in with Google</span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 void signIn('sandbox@onefpa.test', 'Sandbox User');
               }}

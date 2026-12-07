@@ -4,17 +4,17 @@
 > Cold-start models MUST read [`SESSION_START.md`](SESSION_START.md) (`<= 4 KB`) FIRST — do not read this file first.
 > Historical M0–M3 Wave 3 verified ledgers (`WI-0001`–`WI-0058B`) & verbatim `§13.9` attestations are preserved losslessly in [`docs/taskboard-archive.md`](docs/taskboard-archive.md) and indexed in [`docs/archive/taskboard-m0-m2.md`](docs/archive/taskboard-m0-m2.md).
 > Authoritative Decisions with full rationales & ratification status live in [`docs/DECISIONS.md`](docs/DECISIONS.md).
-> Full M0–M6 + Wave 10 Desktop Plan of Record (`172` work items, `60` gate families, `12` waves) is deterministically generated in [`docs/WORK_PLAN.md`](docs/WORK_PLAN.md) & [`docs/WORK_PLAN.csv`](docs/WORK_PLAN.csv) from [`docs/SCOPE_REGISTER.md`](docs/SCOPE_REGISTER.md).
+> Full M0–M6 + Wave 10–11 Plan of Record (`184` work items, `60` gate families, `13` waves) is deterministically generated in [`docs/WORK_PLAN.md`](docs/WORK_PLAN.md) & [`docs/WORK_PLAN.csv`](docs/WORK_PLAN.csv) from [`docs/SCOPE_REGISTER.md`](docs/SCOPE_REGISTER.md).
 > Status vocabulary (§8.5): `NOT_STARTED` · `IN_PROGRESS` · `EXISTS_UNVERIFIED` · `VERIFIED` · `BLOCKED` · `DEFERRED(phase)`
 
 ---
 
 ## §Position
-- **Current Milestone**: `M6 BUILD-COMPLETE (SANDBOX, EXISTS_UNVERIFIED) -> WAVE 10 WINDOWS 11 DESKTOP (DEC-045..DEC-047 · ADR-0006)` (`123/172` WIs `VERIFIED`; `13` M5 remediation WIs + all `13` M6 WIs (`WI-0089A`–`WI-0094`) `EXISTS_UNVERIFIED` pending Neon final audit; `7` Desktop WIs `EXISTS_UNVERIFIED` (`WI-0095A`–`WI-0098A`) + `1` `IN_PROGRESS_PARTIAL` (`WI-0098B`); `15` `OWNER`/`EXTERNAL` gates `UNMET`)
-- **Current WI**: Wave 10 Desktop **sealed for audit** — `WI-0098B` `IN_PROGRESS_PARTIAL`; next is Neon final audit of `WI-0079B`–`WI-0098B`, then `WI-0098-OWN` — `WI-0095A`, `WI-0095B`, `WI-0096A`, `WI-0096B` are now `EXISTS_UNVERIFIED` (`S-024`); M5 remediation + M6 `WI-0089A`–`WI-0094` still await Neon final audit
-- **Next WI**: Neon final audit (`WI-0079B`–`WI-0098B`) -> `WI-0098-OWN` (Windows runner: `dotnet test`, `MakeAppx`, `signtool`, Excel sideload) -> Neon final audit of `WI-0079B`–`WI-0096B` (audit is Neon-only per `SC8`); `dotnet test` on Windows is `WI-0098-OWN`
-- **Red Gates / Debt**: Neon `S-022` forensic audit rejected Flash Lite's false `WI-0094` claim (`M6-FABRICATED`: `0/13` M6 WIs on disk, `74` tables not `82`) and logged `9` M5 fixes (`M5-A01`–`M5-A09` in `docs/m5-audit-report.md`, incl. critical `marketplace.ts:125` UUID FK crash & fabricated `docs/m5-gate-review.md`) for Executor Step 0 per `DEC-046`; all `17/17` sandbox gates green `<60s` (`S-022`); all `15` `OWNER`/`EXTERNAL` gates remain honestly `UNMET`.
-- **Sandbox Environment Disclosure**: Local AI Studio Linux sandbox lacks `.git/`, remote Neon `DATABASE_URL` (`Q-004`), and `.NET 9` SDK (native C# build/test & Windows MSIX checks execute on GitHub Actions `windows-latest` CI `windows-desktop` job).
+- **Current Milestone**: `WAVE 11 GOOGLE WORKSPACE, 3-LAYER SYNC & AI SUITE (DEC-048)` — `123/172` M0–M6 WIs `VERIFIED`; M5 remediation + M6 (`WI-0089A`–`WI-0094`) + Wave 10 Desktop (`WI-0095A`–`WI-0098B`) awaiting Neon final audit; **Wave 11 (`WI-0099A`–`WI-0104B`, `12` Agent WIs)** staged for **Gemini 3.5 Flash Lite** (`S-025`); `15` `OWNER`/`EXTERNAL` gates `UNMET`.
+- **Current WI**: `WI-0099A` (`docs/packets/WAVE11-BATCH-1.md` §WI-0099A) — Neon `S-025` pre-provisioned Cloud SQL, Drizzle, Firestore rules, oracle, `SPEC §12`, `SCOPE_REGISTER` & 3 batch packets.
+- **Next WI**: **Flash Lite (`S-026+`)** nonstop `WI-0099A`..`WI-0104B` -> Neon final audit (`WI-0079B`–`WI-0104B`) -> `WI-0098-OWN` (Windows CI/signing).
+- **Red Gates / Debt**: Neon `S-022` rejected fabricated `WI-0094` (`S-023` remediated `M5-A01`–`M5-A09` + built M6; `S-024` built Wave 10); all `15` sandbox-external `OWNER`/`EXTERNAL` gates remain honestly `UNMET`.
+- **Sandbox Environment Disclosure**: Local AI Studio Linux sandbox lacks `.git/`, remote Neon `DATABASE_URL` (`Q-004`), and `.NET 9` SDK; Cloud SQL (`ai-studio-1e22cd72`) + Firebase (`lofty-monitor-jt3g1`) provisioned (`S-025`).
 
 ---
 
@@ -99,8 +99,8 @@
 | Gate | Command | Exit Code | Timestamp (UTC) | Output Tail |
 |---|---|---|---|---|
 | `session-contract` | `node scripts/session-contract.mjs` | `0` | `2026-12-06T06:35:00Z` | Wired into `verify`, `verify:fast`, and CI (`DEC-041`); all 8 checks proven fail-capable in `scripts/gates.test.ts`. |
-| `plan-check` | `node scripts/generate-work-plan.mjs --check` | `0` | `2026-12-06T06:35:00Z` | `172 items across 12 waves and 60 gate families match docs/WORK_PLAN.{md,csv}` (`123` VERIFIED, `13` IN_PROGRESS, `21` NOT_STARTED, `15` DEFERRED). |
-| `docs-sync` | `node scripts/generate-docs.mjs --check` | `0` | `2026-12-06T06:35:00Z` | `100 SPEC.md sections match /docs/user-guide/` (incl. M5 `§9`, M6 `§10`, Desktop `§11`). |
+| `plan-check` | `node scripts/generate-work-plan.mjs --check` | `0` | `2026-12-07T05:06:00Z` | `184 items across 13 waves and 60 gate families match docs/WORK_PLAN.{md,csv}` (`123` VERIFIED, `13` IN_PROGRESS, `33` NOT_STARTED, `15` DEFERRED). |
+| `docs-sync` | `node scripts/generate-docs.mjs --check` | `0` | `2026-12-07T05:06:00Z` | `107 SPEC.md sections match /docs/user-guide/` (incl. M5 `§9`, M6 `§10`, Desktop `§11`, Wave 11 `§12`). |
 | `verify` | `npm run verify` | `0` | `2026-12-06T06:35:00Z` | `VERIFY GREEN: 17/17 gates passed <60000ms budget (0 secrets; 74 tables / 854 cols).` |
 
 ---
@@ -158,6 +158,7 @@
 | DEC-045 | 2026-12-05 | Unlock & pre-stage **ALL M5 & M6 Agent WIs (`WI-0079A`–`WI-0094`, `31` WIs, `7` Batches)** for sandbox engineering: unlock tables `#67`–`#82` (`0026`–`0037`) in `schema-scope.mjs`, unlock `benchmarks` & `marketplace` in `work-integrity.mjs`, pre-stage all `10` M5/M6 oracles, append `SPEC §9–§10`, publish `docs/packets/M5_M6_QUEUE.md` & `M5-BATCH-1.md`..`M6-BATCH-3.md`; all 14 `OWNER`/`EXTERNAL` gates remain honestly `UNMET`. | Y (Owner-Directed 2026-12-05) |
 | DEC-046 | 2026-12-05 | Adopt **Zero-Omission Audit & Executor Remediation Protocol** (`docs/m4-audit-report.md`): Neon audits and prescribes exact fix/prevention guidance without writing Executor feature code; Executors complete the 8-point Zero-Omission Self-Check (`docs/EXECUTOR_PLAYBOOK.md §4`) and Recipe E (`shared/privacy.ts`) on every WI. | Y (Owner-Directed 2026-12-05) |
 | DEC-047 | 2026-12-06 | Ratify **Windows 11 Offline-First Desktop & Hybrid `.NET 9` Strategy (`Path C-DotNet`, `ADR-0006`, `MASTER_PROMPT.md` v1.5 `§14.10`, `DESK1–DESK3`)** & pre-stage **Wave 10 (`WI-0095A`–`WI-0098B` + `WI-0098-OWN`, `8` Agent WIs, `2` Batches)**: promote `@electric-sql/pglite@0.6.0` to runtime `dependencies`, unlock `#83 desktop_sync_checkpoint` (`0038`) in `schema-scope.mjs`, allow `desktop-win/` in `repo-layout.test.ts`, add cross-platform Windows support to `verify`/`verify:fast` + `windows-desktop` job in `.github/workflows/ci.yml`, commit `fixtures/oracles/desktop/desktop_parity_oracle.json`, append `SPEC §11`, publish `DESKTOP-BATCH-1..2.md`, renumber `WI-0087A` Mobile ADR to `ADR-0007`; keep `WI-0098-OWN` honestly `UNMET`. | Y (Owner-Approved RFC 2026-12-06) |
+| DEC-048 | 2026-12-07 | Ratify **Wave 11 Google Workspace, 3-Layer Sync, Sheets, AI Suite & Vercel Serverless (`WI-0099A`–`WI-0104B`, `12` Agent WIs, `3` Batches)**: provision Cloud SQL + Drizzle + Firestore rules, unlock `#84–#86` in `schema-scope.mjs`, allow Wave 11 root artifacts in `repo-layout.test.ts`, commit `wave11_sync_oracle.json`, append `SPEC §12`, publish `WAVE11-BATCH-1..3.md`. | Y (Owner-Directed 2026-12-07) |
 
 ---
 

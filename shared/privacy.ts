@@ -99,6 +99,9 @@ export const TABLE_DEFAULT_CLASSIFICATION: Record<string, DataClassification> = 
   webhook_subscription: 'system',
   webhook_delivery: 'system',
   feature_flag: 'system',
+  workspace_sync_envelope: 'system',
+  workspace_backup_snapshot: 'system',
+  ai_chat_thread: 'system',
 };
 
 export function classifySchemaColumn(tableName: string, columnName: string): DataClassification {

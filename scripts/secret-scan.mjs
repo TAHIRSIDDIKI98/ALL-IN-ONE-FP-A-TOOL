@@ -51,6 +51,19 @@ export function scanSecrets(rootDir = process.cwd()) {
     violations.push('Missing .gitignore at repo root');
   }
 
+  let publicFirebaseWebKey = null;
+  const firebaseCfgPath = join(rootDir, 'firebase-applet-config.json');
+  if (existsSync(firebaseCfgPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(firebaseCfgPath, 'utf8'));
+      if (parsed && typeof parsed.apiKey === 'string' && typeof parsed.projectId === 'string' && /^AIza[0-9A-Za-z\-_]{35}$/.test(parsed.apiKey)) {
+        publicFirebaseWebKey = parsed.apiKey;
+      }
+    } catch {
+      // Ignore malformed JSON; normal secret patterns will still scan the file.
+    }
+  }
+
   const walk = (dir) => {
     for (const entry of readdirSync(dir)) {
       if (SKIP_DIRS.has(entry)) continue;
@@ -65,7 +78,13 @@ export function scanSecrets(rootDir = process.cwd()) {
         walk(full);
       } else if (TEXT_EXTS.has(extname(entry)) || entry === '.env.example') {
         if (rel === 'scripts/secret-scan.mjs' || rel === 'scripts/gates.test.ts') continue;
-        const content = readFileSync(full, 'utf8');
+        const rawContent = readFileSync(full, 'utf8');
+        const allowFirebasePublicKey =
+          publicFirebaseWebKey !== null &&
+          (rel === 'firebase-applet-config.json' || rel.startsWith('dist/assets/'));
+        const content = allowFirebasePublicKey
+          ? rawContent.split(publicFirebaseWebKey).join('__FIREBASE_PUBLIC_WEB_KEY__')
+          : rawContent;
         for (const { name, re } of SECRET_PATTERNS) {
           if (re.test(content)) {
             violations.push(`${rel}: detected ${name}`);

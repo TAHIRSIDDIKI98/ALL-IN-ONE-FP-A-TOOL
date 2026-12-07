@@ -239,6 +239,13 @@ export const APPROVED_DESKTOP_SYNC_TABLES = [
   'desktop_sync_checkpoint',
 ];
 
+/** Opened in Wave 11 under DEC-048 (SPEC §12.2 Three-Layer Persistence & AI Suite, 0043). */
+export const APPROVED_WAVE11_SYNC_TABLES = [
+  'workspace_sync_envelope',
+  'workspace_backup_snapshot',
+  'ai_chat_thread',
+];
+
 const APPROVED_SET = new Set([
   ...APPROVED_M1_TABLES,
   ...APPROVED_M2_COLLABORATION_TABLES,
@@ -277,6 +284,7 @@ const APPROVED_SET = new Set([
   ...APPROVED_M6_ECOSYSTEM_TABLES,
   ...APPROVED_M6_PARTNER_BENCHMARK_TABLES,
   ...APPROVED_DESKTOP_SYNC_TABLES,
+  ...APPROVED_WAVE11_SYNC_TABLES,
 ]);
 
 export function checkSchemaScope(rootDir = process.cwd(), { requireComplete = false } = {}) {

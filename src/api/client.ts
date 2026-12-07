@@ -723,6 +723,12 @@ export interface ApiClient {
     companyId: string,
     request: CreateApprovalTaskRequest,
   ): Promise<ApprovalTaskSummary>;
+  getWorkspaceSyncStatus(companyId: string, query?: Record<string, string>): Promise<unknown>;
+  pushWorkspaceSync(companyId: string, request: unknown): Promise<unknown>;
+  pullWorkspaceSync(companyId: string): Promise<unknown>;
+  listWorkspaceBackups(companyId: string): Promise<unknown>;
+  createWorkspaceBackup(companyId: string, request: unknown): Promise<unknown>;
+  listAiChatThreads(companyId: string): Promise<unknown>;
   transitionApprovalTask(
     companyId: string,
     taskId: string,
@@ -2412,6 +2418,26 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       ApprovalMatrixRuleSchema.parse(
         await request<unknown>('POST', `/api/companies/${encodeURIComponent(companyId)}/sox/rules`, body),
       ),
+    getWorkspaceSyncStatus: async (companyId, query) => {
+      const params = new URLSearchParams();
+      if (query) {
+        for (const [k, v] of Object.entries(query)) {
+          if (v) params.set(k, v);
+        }
+      }
+      const suffix = params.toString().length > 0 ? `?${params.toString()}` : '';
+      return request<unknown>('GET', `/api/companies/${encodeURIComponent(companyId)}/workspace-sync/status${suffix}`);
+    },
+    pushWorkspaceSync: async (companyId, body) =>
+      request<unknown>('POST', `/api/companies/${encodeURIComponent(companyId)}/workspace-sync/push`, body),
+    pullWorkspaceSync: async (companyId) =>
+      request<unknown>('POST', `/api/companies/${encodeURIComponent(companyId)}/workspace-sync/pull`),
+    listWorkspaceBackups: async (companyId) =>
+      request<unknown>('GET', `/api/companies/${encodeURIComponent(companyId)}/workspace-sync/backups`),
+    createWorkspaceBackup: async (companyId, body) =>
+      request<unknown>('POST', `/api/companies/${encodeURIComponent(companyId)}/workspace-sync/backups`, body),
+    listAiChatThreads: async (companyId) =>
+      request<unknown>('GET', `/api/ai/threads/${encodeURIComponent(companyId)}`),
     listControlAttestations: async (companyId) =>
       z.array(ControlAttestationSchema).parse(
         await request<unknown>('GET', `/api/companies/${encodeURIComponent(companyId)}/sox/attestations`),
