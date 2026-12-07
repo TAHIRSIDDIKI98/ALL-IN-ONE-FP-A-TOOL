@@ -1,0 +1,469 @@
+wi,executor_class,status_claim,reference_kind,raw_reference,classification,resolved_paths
+WI-0001,AGENT,VERIFIED,paired_test,scripts/repo-layout.test.ts::contains all required root documents,FILE_FOUND,scripts/repo-layout.test.ts
+WI-0001,AGENT,VERIFIED,oracle,MASTER_PROMPT §3.3,PROSE_OR_EXTERNAL,
+WI-0002,AGENT,VERIFIED,paired_test,scripts/gates.test.ts::honesty gates,FILE_FOUND,scripts/gates.test.ts
+WI-0002,AGENT,VERIFIED,oracle,Planted violation fixtures,PROSE_OR_EXTERNAL,
+WI-0003,AGENT,VERIFIED,paired_test,shared/errors.test.ts::typed error catalog,FILE_FOUND,shared/errors.test.ts
+WI-0003,AGENT,VERIFIED,oracle,Q2 error.rs & Q3 errors.py,PROSE_OR_EXTERNAL,
+WI-0004,AGENT,VERIFIED,paired_test,core/money/money.test.ts::allocation invariant,FILE_FOUND,core/money/money.test.ts
+WI-0004,AGENT,VERIFIED,oracle,fixtures/oracles/allocation/allocation_oracles.json,FILE_FOUND,fixtures/oracles/allocation/allocation_oracles.json
+WI-0005,AGENT,VERIFIED,paired_test,core/calendar/calendar.test.ts::NRF 2024-2028,FILE_FOUND,core/calendar/calendar.test.ts
+WI-0005,AGENT,VERIFIED,oracle,fixtures/oracles/calendar/,PROSE_OR_EXTERNAL,
+WI-0005B,AGENT,VERIFIED,paired_test,scripts/gates.test.ts::constitution-check,FILE_FOUND,scripts/gates.test.ts
+WI-0005B,AGENT,VERIFIED,paired_test,core/money/money.test.ts,FILE_FOUND,core/money/money.test.ts
+WI-0005B,AGENT,VERIFIED,oracle,"MASTER_PROMPT §11.17, §12.15",PROSE_OR_EXTERNAL,
+WI-0005C,AGENT,VERIFIED,paired_test,scripts/gates.test.ts::INT1-INT13 work-integrity,FILE_FOUND,scripts/gates.test.ts
+WI-0005C,AGENT,VERIFIED,oracle,MASTER_PROMPT §13.1–§13.12,PROSE_OR_EXTERNAL,
+WI-0006,AGENT,VERIFIED,paired_test,core/audit/audit.test.ts::tamper detection,FILE_FOUND,core/audit/audit.test.ts
+WI-0006,AGENT,VERIFIED,oracle,Hand-computed SHA-256 vectors,PROSE_OR_EXTERNAL,
+WI-0007,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0001 M1 spine constraints,FILE_FOUND,server/db/schema.test.ts
+WI-0007,AGENT,VERIFIED,oracle,Independent constraint expectations,PROSE_OR_EXTERNAL,
+WI-0008,AGENT,VERIFIED,paired_test,core/statements/statements.test.ts,FILE_FOUND,core/statements/statements.test.ts
+WI-0008,AGENT,VERIFIED,paired_test,core/variance/variance.test.ts,FILE_FOUND,core/variance/variance.test.ts
+WI-0008,AGENT,VERIFIED,oracle,fixtures/oracles/statements/,PROSE_OR_EXTERNAL,
+WI-0009,AGENT,VERIFIED,paired_test,fixtures/corpus/corpus.test.ts,FILE_FOUND,fixtures/corpus/corpus.test.ts
+WI-0009,AGENT,VERIFIED,paired_test,core/import/import.test.ts,FILE_FOUND,core/import/import.test.ts
+WI-0009,AGENT,VERIFIED,oracle,fixtures/oracles/expected/corpus_expected.json,FILE_FOUND,fixtures/oracles/expected/corpus_expected.json
+WI-0010,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0010,AGENT,VERIFIED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0010,AGENT,VERIFIED,paired_test,e2e/spine-harness.spec.ts,FILE_FOUND,e2e/spine-harness.spec.ts
+WI-0010,AGENT,VERIFIED,oracle,MASTER_PROMPT §9.1–§9.6,PROSE_OR_EXTERNAL,
+WI-0011,AGENT,VERIFIED,paired_test,scripts/gates.test.ts::S-COMMIT block,FILE_FOUND,scripts/gates.test.ts
+WI-0011,AGENT,VERIFIED,oracle,scripts/commit-baseline.json,FILE_FOUND,scripts/commit-baseline.json
+WI-0012,AGENT,VERIFIED,paired_test,server/db/repositories/setup.test.ts,FILE_FOUND,server/db/repositories/setup.test.ts
+WI-0012,AGENT,VERIFIED,paired_test,shared/setup.test.ts,FILE_FOUND,shared/setup.test.ts
+WI-0012,AGENT,VERIFIED,oracle,fixtures/oracles/calendar/nrf-454-2024-2028.json,FILE_FOUND,fixtures/oracles/calendar/nrf-454-2024-2028.json
+WI-0013,AGENT,VERIFIED,paired_test,server/auth/session.test.ts,FILE_FOUND,server/auth/session.test.ts
+WI-0013,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0013,AGENT,VERIFIED,oracle,Session token vectors,PROSE_OR_EXTERNAL,
+WI-0014,AGENT,VERIFIED,paired_test,scripts/schema-parity.test.ts::schema drift,FILE_FOUND,scripts/schema-parity.test.ts
+WI-0014,AGENT,VERIFIED,oracle,db/schema.snapshot.json,FILE_FOUND,db/schema.snapshot.json
+WI-0015,AGENT,VERIFIED,paired_test,server/db/repositories/import.test.ts::commitImport,FILE_FOUND,server/db/repositories/import.test.ts
+WI-0015,AGENT,VERIFIED,oracle,fixtures/messy-exports/erp_mixed_gl.csv,FILE_FOUND,fixtures/messy-exports/erp_mixed_gl.csv
+WI-0016,AGENT,VERIFIED,paired_test,server/db/repositories/reports.test.ts::trial balance,FILE_FOUND,server/db/repositories/reports.test.ts
+WI-0016,AGENT,VERIFIED,oracle,server/db/testing/corpus-fixtures.ts,FILE_FOUND,server/db/testing/corpus-fixtures.ts
+WI-0017,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP import and drill,FILE_FOUND,server/server.test.ts
+WI-0017,AGENT,VERIFIED,oracle,shared/import.ts,FILE_FOUND,shared/import.ts
+WI-0017,AGENT,VERIFIED,oracle,shared/reports.ts,FILE_FOUND,shared/reports.ts
+WI-0018,AGENT,VERIFIED,paired_test,server/db/repositories/reports.test.ts,FILE_FOUND,server/db/repositories/reports.test.ts
+WI-0018,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0018,AGENT,VERIFIED,oracle,corpus_expected.json,FILE_FOUND,fixtures/oracles/expected/corpus_expected.json
+WI-0019,AGENT,VERIFIED,paired_test,src/api/client.test.ts,FILE_FOUND,src/api/client.test.ts
+WI-0019,AGENT,VERIFIED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0019,AGENT,VERIFIED,oracle,src/state/workspaceStore.ts,FILE_FOUND,src/state/workspaceStore.ts
+WI-0020,AGENT,VERIFIED,paired_test,src/api/client.test.ts,FILE_FOUND,src/api/client.test.ts
+WI-0020,AGENT,VERIFIED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0020,AGENT,VERIFIED,oracle,FinancialStatementsPayload,PROSE_OR_EXTERNAL,
+WI-0021,AGENT,VERIFIED,paired_test,e2e/spine-harness.spec.ts::real spine persistence,FILE_FOUND,e2e/spine-harness.spec.ts
+WI-0021,AGENT,VERIFIED,oracle,CI Chromium run 45629264032,PROSE_OR_EXTERNAL,
+WI-0021A,AGENT,VERIFIED,paired_test,scripts/gates.test.ts::rejects boundary hiding violation,FILE_FOUND,scripts/gates.test.ts
+WI-0021A,AGENT,VERIFIED,oracle,scripts/commit-baseline.json,FILE_FOUND,scripts/commit-baseline.json
+WI-0022,AGENT,VERIFIED,paired_test,src/api/client.test.ts,FILE_FOUND,src/api/client.test.ts
+WI-0022,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0022,AGENT,VERIFIED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0022,AGENT,VERIFIED,oracle,erp_mixed_gl.csv,FILE_FOUND,fixtures/messy-exports/erp_mixed_gl.csv
+WI-0023,AGENT,VERIFIED,paired_test,core/chart/chart.test.ts,FILE_FOUND,core/chart/chart.test.ts
+WI-0023,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0023,AGENT,VERIFIED,oracle,SPEC §3.6b reason codes,PROSE_OR_EXTERNAL,
+WI-0024,AGENT,VERIFIED,paired_test,server/server.test.ts::refuses budget commit,FILE_FOUND,server/server.test.ts
+WI-0024,AGENT,VERIFIED,oracle,server/db/repositories/import.ts,FILE_FOUND,server/db/repositories/import.ts
+WI-0025,AGENT,VERIFIED,paired_test,core/budget/budget.test.ts,FILE_FOUND,core/budget/budget.test.ts
+WI-0025,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0025,AGENT,VERIFIED,oracle,fixtures/budget/fy2026-budget.csv,FILE_FOUND,fixtures/budget/fy2026-budget.csv
+WI-0026,AGENT,VERIFIED,paired_test,core/variance/variance.test.ts,FILE_FOUND,core/variance/variance.test.ts
+WI-0026,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0026,AGENT,VERIFIED,oracle,SPEC §3.6d,PROSE_OR_EXTERNAL,
+WI-0027,AGENT,VERIFIED,paired_test,server/export/boardPack.test.ts,FILE_FOUND,server/export/boardPack.test.ts
+WI-0027,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0027,AGENT,VERIFIED,oracle,Hand-written export expectations,PROSE_OR_EXTERNAL,
+WI-0028,AGENT,VERIFIED,paired_test,core/mapping/mapping.test.ts,FILE_FOUND,core/mapping/mapping.test.ts
+WI-0028,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0028,AGENT,VERIFIED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0028,AGENT,VERIFIED,oracle,SPEC §3.6f,PROSE_OR_EXTERNAL,
+WI-0029,AGENT,VERIFIED,paired_test,core/planning/planning.test.ts::all 4 driver kinds,FILE_FOUND,core/planning/planning.test.ts
+WI-0029,AGENT,VERIFIED,oracle,Hand-computed driver oracles,PROSE_OR_EXTERNAL,
+WI-0030,AGENT,VERIFIED,paired_test,server/server.test.ts::planning API,FILE_FOUND,server/server.test.ts
+WI-0030,AGENT,VERIFIED,oracle,Hand-computed HTTP assertions,PROSE_OR_EXTERNAL,
+WI-0031,AGENT,VERIFIED,paired_test,src/api/client.test.ts::planning client,FILE_FOUND,src/api/client.test.ts
+WI-0031,AGENT,VERIFIED,oracle,shared/planning.ts,FILE_FOUND,shared/planning.ts
+WI-0032,AGENT,VERIFIED,paired_test,src/planning.test.tsx::planning workspace,FILE_FOUND,src/planning.test.tsx
+WI-0032,AGENT,VERIFIED,paired_test,e2e/spine-harness.spec.ts,FILE_FOUND,e2e/spine-harness.spec.ts
+WI-0032,AGENT,VERIFIED,oracle,src/planning.test.tsx,FILE_FOUND,src/planning.test.tsx
+WI-0033,AGENT,VERIFIED,paired_test,src/planning.test.tsx::driver authoring,FILE_FOUND,src/planning.test.tsx
+WI-0033,AGENT,VERIFIED,oracle,Port 3000 live smoke,PROSE_OR_EXTERNAL,
+WI-0034,AGENT,VERIFIED,paired_test,core/workflow/workflow.test.ts,FILE_FOUND,core/workflow/workflow.test.ts
+WI-0034,AGENT,VERIFIED,paired_test,server/db/schema.test.ts,FILE_FOUND,server/db/schema.test.ts
+WI-0034,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0034,AGENT,VERIFIED,oracle,SPEC §3.8,PROSE_OR_EXTERNAL,
+WI-0035,AGENT,VERIFIED,paired_test,core/workforce/workforce.test.ts,FILE_FOUND,core/workforce/workforce.test.ts
+WI-0035,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0035,AGENT,VERIFIED,paired_test,src/planning.test.tsx,FILE_FOUND,src/planning.test.tsx
+WI-0035,AGENT,VERIFIED,oracle,fixtures/oracles/workforce/workforce_oracle.json,FILE_FOUND,fixtures/oracles/workforce/workforce_oracle.json
+WI-0036,AGENT,VERIFIED,paired_test,core/variance/variance.test.ts,FILE_FOUND,core/variance/variance.test.ts
+WI-0036,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0036,AGENT,VERIFIED,paired_test,src/planning.test.tsx,FILE_FOUND,src/planning.test.tsx
+WI-0036,AGENT,VERIFIED,oracle,fixtures/oracles/variance/flux_pvm_oracle.json,FILE_FOUND,fixtures/oracles/variance/flux_pvm_oracle.json
+WI-0037,AGENT,VERIFIED,paired_test,server/export/boardPack.test.ts,FILE_FOUND,server/export/boardPack.test.ts
+WI-0037,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0037,AGENT,VERIFIED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0037,AGENT,VERIFIED,oracle,Canonical `BoardPackReport` rows,PROSE_OR_EXTERNAL,
+WI-0038,AGENT,VERIFIED,paired_test,core/metrics/metrics.test.ts,FILE_FOUND,core/metrics/metrics.test.ts
+WI-0038,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0038,AGENT,VERIFIED,paired_test,src/planning.test.tsx,FILE_FOUND,src/planning.test.tsx
+WI-0038,AGENT,VERIFIED,oracle,fixtures/oracles/metrics/dashboard_kpis_oracle.json,FILE_FOUND,fixtures/oracles/metrics/dashboard_kpis_oracle.json
+WI-0039,AGENT,VERIFIED,paired_test,core/packs/packs.test.ts,FILE_FOUND,core/packs/packs.test.ts
+WI-0039,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0039,AGENT,VERIFIED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0039,AGENT,VERIFIED,oracle,fixtures/packs/CHECKSUMS.json,FILE_FOUND,fixtures/packs/CHECKSUMS.json
+WI-0040,AGENT,VERIFIED,paired_test,core/integrations/integrations.test.ts,FILE_FOUND,core/integrations/integrations.test.ts
+WI-0040,AGENT,VERIFIED,paired_test,server/db/schema.test.ts,FILE_FOUND,server/db/schema.test.ts
+WI-0040,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0040,AGENT,VERIFIED,oracle,fixtures/oracles/connectors/connectors_expected.json,FILE_FOUND,fixtures/oracles/connectors/connectors_expected.json
+WI-0041,AGENT,VERIFIED,paired_test,fixtures/corpus/corpus.test.ts,FILE_FOUND,fixtures/corpus/corpus.test.ts
+WI-0041,AGENT,VERIFIED,paired_test,server/db/repositories/reports.test.ts,FILE_FOUND,server/db/repositories/reports.test.ts
+WI-0041,AGENT,VERIFIED,oracle,fixtures/oracles/expected/m2_corpus_expected.json,FILE_FOUND,fixtures/oracles/expected/m2_corpus_expected.json
+WI-0042,AGENT,VERIFIED,paired_test,core/onboarding/onboarding.test.ts,FILE_FOUND,core/onboarding/onboarding.test.ts
+WI-0042,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0042,AGENT,VERIFIED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0042,AGENT,VERIFIED,oracle,buildSyntheticPartnerDataset(),PROSE_OR_EXTERNAL,
+WI-0043,AGENT,VERIFIED,paired_test,core/calendar/calendar.test.ts,FILE_FOUND,core/calendar/calendar.test.ts
+WI-0043,AGENT,VERIFIED,paired_test,scripts/gates.test.ts,FILE_FOUND,scripts/gates.test.ts
+WI-0043,AGENT,VERIFIED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0043,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0043,AGENT,VERIFIED,oracle,/docs/user-guide/manifest.json,FILE_FOUND,docs/user-guide/manifest.json
+WI-0044,AGENT,VERIFIED,paired_test,scripts/gates.test.ts::S-COMMIT block,FILE_FOUND,scripts/gates.test.ts
+WI-0044,AGENT,VERIFIED,oracle,scripts/commit-baseline.json,FILE_FOUND,scripts/commit-baseline.json
+WI-0045,AGENT,VERIFIED,paired_test,core/close/close.test.ts,FILE_FOUND,core/close/close.test.ts
+WI-0045,AGENT,VERIFIED,paired_test,server/db/schema.test.ts,FILE_FOUND,server/db/schema.test.ts
+WI-0045,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0045,AGENT,VERIFIED,paired_test,src/planning.test.tsx,FILE_FOUND,src/planning.test.tsx
+WI-0045,AGENT,VERIFIED,oracle,`db/schema.snapshot.json` (`29` tables),FILE_FOUND,db/schema.snapshot.json
+WI-0046,AGENT,VERIFIED,paired_test,core/exceptions/exceptions.test.ts,FILE_FOUND,core/exceptions/exceptions.test.ts
+WI-0046,AGENT,VERIFIED,paired_test,server/db/schema.test.ts,FILE_FOUND,server/db/schema.test.ts
+WI-0046,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0046,AGENT,VERIFIED,paired_test,src/planning.test.tsx,FILE_FOUND,src/planning.test.tsx
+WI-0046,AGENT,VERIFIED,oracle,fixtures/oracles/exceptions/exceptions_oracle.json,FILE_FOUND,fixtures/oracles/exceptions/exceptions_oracle.json
+WI-0047,AGENT,VERIFIED,paired_test,core/consolidation/consolidation.test.ts,FILE_FOUND,core/consolidation/consolidation.test.ts
+WI-0047,AGENT,VERIFIED,paired_test,server/db/schema.test.ts,FILE_FOUND,server/db/schema.test.ts
+WI-0047,AGENT,VERIFIED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0047,AGENT,VERIFIED,paired_test,src/planning.test.tsx,FILE_FOUND,src/planning.test.tsx
+WI-0047,AGENT,VERIFIED,oracle,fixtures/oracles/consolidation/consolidation_oracle.json,FILE_FOUND,fixtures/oracles/consolidation/consolidation_oracle.json
+WI-0047A,AGENT,VERIFIED,paired_test,scripts/gates.test.ts,FILE_FOUND,scripts/gates.test.ts
+WI-0047A,AGENT,VERIFIED,paired_test,scripts/repo-layout.test.ts,FILE_FOUND,scripts/repo-layout.test.ts
+WI-0047A,AGENT,VERIFIED,oracle,ADR-0004 & MASTER_PROMPT v1.4,PROSE_OR_EXTERNAL,
+WI-0048A,AGENT,VERIFIED,paired_test,core/ai/ai.test.ts::redaction & NLQ & formula,FILE_FOUND,core/ai/ai.test.ts
+WI-0048A,AGENT,VERIFIED,oracle,fixtures/oracles/ai/ai_eval_oracle.json,FILE_FOUND,fixtures/oracles/ai/ai_eval_oracle.json
+WI-R1,AGENT,VERIFIED,paired_test,scripts/repo-layout.test.ts::root layout,FILE_FOUND,scripts/repo-layout.test.ts
+WI-R1,AGENT,VERIFIED,paired_test,scripts/gates.test.ts::license-check,FILE_FOUND,scripts/gates.test.ts
+WI-R1,AGENT,VERIFIED,oracle,package-lock.json & THIRD_PARTY_LICENSES.md,FILE_FOUND_AMBIGUOUS,THIRD_PARTY_LICENSES.md;package-lock.json
+WI-R2,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0008 M3 AI,FILE_FOUND,server/db/schema.test.ts
+WI-R2,AGENT,VERIFIED,paired_test,server/server.test.ts::WI-0048B HTTP AI,FILE_FOUND,server/server.test.ts
+WI-R2,AGENT,VERIFIED,paired_test,server/export/boardPack.test.ts::NAR2 approved commentary,FILE_FOUND,server/export/boardPack.test.ts
+WI-R2,AGENT,VERIFIED,oracle,fixtures/oracles/ai/ai_eval_oracle.json,FILE_FOUND,fixtures/oracles/ai/ai_eval_oracle.json
+WI-R3,AGENT,VERIFIED,paired_test,scripts/gates.test.ts::S-DEBUG multi-method scan,FILE_FOUND,scripts/gates.test.ts
+WI-R3,AGENT,VERIFIED,oracle,Planted `console.error` snippet in `gates.test.ts`,FILE_FOUND,scripts/gates.test.ts
+WI-R4,AGENT,VERIFIED,paired_test,scripts/gates.test.ts::work-integrity ratchet,FILE_FOUND,scripts/gates.test.ts
+WI-R4,AGENT,VERIFIED,oracle,scripts/integrity-ratchet.json,FILE_FOUND,scripts/integrity-ratchet.json
+WI-R5,AGENT,VERIFIED,paired_test,e2e/spine-harness.spec.ts::M3 mounted tabs,FILE_FOUND,e2e/spine-harness.spec.ts
+WI-R5,AGENT,VERIFIED,oracle,MASTER_PROMPT §9.1–§9.6,PROSE_OR_EXTERNAL,
+WI-R6,AGENT,VERIFIED,paired_test,src/api/client.test.ts::AI client,FILE_FOUND,src/api/client.test.ts
+WI-R6,AGENT,VERIFIED,paired_test,src/planning.test.tsx::AiIntelligencePanel 5 states,FILE_FOUND,src/planning.test.tsx
+WI-R6,AGENT,VERIFIED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-R6,AGENT,VERIFIED,oracle,SPEC §7.3 & OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-R7,AGENT,VERIFIED,paired_test,scripts/constitution-check.mjs,FILE_FOUND,scripts/constitution-check.mjs
+WI-R7,AGENT,VERIFIED,paired_test,scripts/work-integrity.mjs,FILE_FOUND,scripts/work-integrity.mjs
+WI-R7,AGENT,VERIFIED,oracle,docs/FABRICATION_DEBT.md,FILE_FOUND,docs/FABRICATION_DEBT.md
+WI-0049A,AGENT,VERIFIED,paired_test,core/modules/capex.test.ts::oracle tie-out & negative checks,FILE_FOUND,core/modules/capex.test.ts
+WI-0049A,AGENT,VERIFIED,oracle,fixtures/oracles/capex/capex_oracle.json,FILE_FOUND,fixtures/oracles/capex/capex_oracle.json
+WI-0049B,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0009 CapEx,FILE_FOUND,server/db/schema.test.ts
+WI-0049B,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP CapEx,FILE_FOUND,server/server.test.ts
+WI-0049B,AGENT,VERIFIED,oracle,fixtures/oracles/capex/capex_oracle.json,FILE_FOUND,fixtures/oracles/capex/capex_oracle.json
+WI-0049C,AGENT,VERIFIED,paired_test,src/api/client.test.ts::CapEx client,FILE_FOUND,src/api/client.test.ts
+WI-0049C,AGENT,VERIFIED,paired_test,src/planning.test.tsx::CapexPanel,FILE_FOUND,src/planning.test.tsx
+WI-0049C,AGENT,VERIFIED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0049C,AGENT,VERIFIED,oracle,SPEC §7.5 & OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0050A,AGENT,VERIFIED,paired_test,core/modules/treasury.test.ts::13-week & runway oracle,FILE_FOUND,core/modules/treasury.test.ts
+WI-0050A,AGENT,VERIFIED,oracle,fixtures/oracles/treasury/treasury_oracle.json,FILE_FOUND,fixtures/oracles/treasury/treasury_oracle.json
+WI-0050B,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0010 Treasury,FILE_FOUND,server/db/schema.test.ts
+WI-0050B,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP Treasury,FILE_FOUND,server/server.test.ts
+WI-0050B,AGENT,VERIFIED,oracle,fixtures/oracles/treasury/treasury_oracle.json,FILE_FOUND,fixtures/oracles/treasury/treasury_oracle.json
+WI-0050C,AGENT,VERIFIED,paired_test,src/api/client.test.ts::Treasury client,FILE_FOUND,src/api/client.test.ts
+WI-0050C,AGENT,VERIFIED,paired_test,src/planning.test.tsx::TreasuryPanel,FILE_FOUND,src/planning.test.tsx
+WI-0050C,AGENT,VERIFIED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0050C,AGENT,VERIFIED,oracle,SPEC §7.6 & OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0051A,AGENT,VERIFIED,paired_test,core/modules/sales.test.ts::quota & commission tiers,FILE_FOUND,core/modules/sales.test.ts
+WI-0051A,AGENT,VERIFIED,oracle,fixtures/oracles/sales/sales_oracle.json,FILE_FOUND,fixtures/oracles/sales/sales_oracle.json
+WI-0051B,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0011 Sales,FILE_FOUND,server/db/schema.test.ts
+WI-0051B,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP Sales,FILE_FOUND,server/server.test.ts
+WI-0051B,AGENT,VERIFIED,oracle,fixtures/oracles/sales/sales_oracle.json,FILE_FOUND,fixtures/oracles/sales/sales_oracle.json
+WI-0051C,AGENT,VERIFIED,paired_test,src/api/client.test.ts,FILE_FOUND,src/api/client.test.ts
+WI-0051C,AGENT,VERIFIED,paired_test,src/planning.test.tsx::SalesPlanningPanel,FILE_FOUND,src/planning.test.tsx
+WI-0051C,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0052A,AGENT,VERIFIED,paired_test,core/metrics/metrics.test.ts::SaaS metrics oracle,FILE_FOUND,core/metrics/metrics.test.ts
+WI-0052A,AGENT,VERIFIED,oracle,fixtures/oracles/metrics/saas_oracle.json,FILE_FOUND,fixtures/oracles/metrics/saas_oracle.json
+WI-0052B,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0012 SaaS,FILE_FOUND,server/db/schema.test.ts
+WI-0052B,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP SaaS metrics,FILE_FOUND,server/server.test.ts
+WI-0052B,AGENT,VERIFIED,oracle,fixtures/oracles/metrics/saas_oracle.json,FILE_FOUND,fixtures/oracles/metrics/saas_oracle.json
+WI-0052C,AGENT,VERIFIED,paired_test,src/planning.test.tsx::SaaS metrics panel,FILE_FOUND,src/planning.test.tsx
+WI-0052C,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0053A,AGENT,VERIFIED,paired_test,core/modules/profitability.test.ts::exact allocation tie-out,FILE_FOUND,core/modules/profitability.test.ts
+WI-0053A,AGENT,VERIFIED,oracle,fixtures/oracles/profitability/profitability_oracle.json,FILE_FOUND,fixtures/oracles/profitability/profitability_oracle.json
+WI-0053B,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0013 Profitability,FILE_FOUND,server/db/schema.test.ts
+WI-0053B,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP Profitability,FILE_FOUND,server/server.test.ts
+WI-0053B,AGENT,VERIFIED,oracle,fixtures/oracles/profitability/profitability_oracle.json,FILE_FOUND,fixtures/oracles/profitability/profitability_oracle.json
+WI-0053C,AGENT,VERIFIED,paired_test,src/api/client.test.ts,FILE_FOUND,src/api/client.test.ts
+WI-0053C,AGENT,VERIFIED,paired_test,src/planning.test.tsx::ProfitabilityPanel,FILE_FOUND,src/planning.test.tsx
+WI-0053C,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0054A,AGENT,VERIFIED,paired_test,core/planning/planning.test.ts::LRP 3-5yr articulation,FILE_FOUND,core/planning/planning.test.ts
+WI-0054A,AGENT,VERIFIED,oracle,fixtures/oracles/planning/lrp_oracle.json,FILE_FOUND,fixtures/oracles/planning/lrp_oracle.json
+WI-0054B,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0014 LRP,FILE_FOUND,server/db/schema.test.ts
+WI-0054B,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP LRP,FILE_FOUND,server/server.test.ts
+WI-0054B,AGENT,VERIFIED,oracle,fixtures/oracles/planning/lrp_oracle.json,FILE_FOUND,fixtures/oracles/planning/lrp_oracle.json
+WI-0054C,AGENT,VERIFIED,paired_test,src/planning.test.tsx::LRP planning view,FILE_FOUND,src/planning.test.tsx
+WI-0054C,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0055A,AGENT,VERIFIED,paired_test,core/integrations/integrations.test.ts::NetSuite and D365,FILE_FOUND,core/integrations/integrations.test.ts
+WI-0055A,AGENT,VERIFIED,oracle,fixtures/oracles/connectors/erp_m3_expected.json,FILE_FOUND,fixtures/oracles/connectors/erp_m3_expected.json
+WI-0055B,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0015 ERPs,FILE_FOUND,server/db/schema.test.ts
+WI-0055B,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP NetSuite D365,FILE_FOUND,server/server.test.ts
+WI-0055B,AGENT,VERIFIED,oracle,fixtures/oracles/connectors/erp_m3_expected.json,FILE_FOUND,fixtures/oracles/connectors/erp_m3_expected.json
+WI-0055C,AGENT,VERIFIED,paired_test,src/spine.test.tsx::Connectors M3 ERPs,FILE_FOUND,src/spine.test.tsx
+WI-0055C,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0056A,AGENT,VERIFIED,paired_test,core/lineage/lineage.test.ts::graph & pre-commit DQ,FILE_FOUND,core/lineage/lineage.test.ts
+WI-0056A,AGENT,VERIFIED,oracle,fixtures/oracles/lineage/lineage_oracle.json,FILE_FOUND,fixtures/oracles/lineage/lineage_oracle.json
+WI-0056B,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0016 Lineage,FILE_FOUND,server/db/schema.test.ts
+WI-0056B,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP Lineage,FILE_FOUND,server/server.test.ts
+WI-0056B,AGENT,VERIFIED,oracle,fixtures/oracles/lineage/lineage_oracle.json,FILE_FOUND,fixtures/oracles/lineage/lineage_oracle.json
+WI-0056C,AGENT,VERIFIED,paired_test,src/planning.test.tsx::lineage drill drawer,FILE_FOUND,src/planning.test.tsx
+WI-0056C,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0057A,AGENT,VERIFIED,paired_test,server/server.test.ts::Excel add-in sync API,FILE_FOUND,server/server.test.ts
+WI-0057A,AGENT,VERIFIED,oracle,fixtures/oracles/spreadsheets/excel_sync_oracle.json,FILE_FOUND,fixtures/oracles/spreadsheets/excel_sync_oracle.json
+WI-0057B,AGENT,VERIFIED,paired_test,src/api/client.test.ts::Excel sync,FILE_FOUND,src/api/client.test.ts
+WI-0057B,AGENT,VERIFIED,paired_test,src/planning.test.tsx::Excel taskpane,FILE_FOUND,src/planning.test.tsx
+WI-0057B,AGENT,VERIFIED,oracle,fixtures/oracles/spreadsheets/excel_sync_oracle.json,FILE_FOUND,fixtures/oracles/spreadsheets/excel_sync_oracle.json
+WI-0057-EXT,EXTERNAL,DEFERRED(M3_EXTERNAL),paired_test,Manual / AppSource Validation Report,PROSE_OR_EXTERNAL,
+WI-0057-EXT,EXTERNAL,DEFERRED(M3_EXTERNAL),oracle,Microsoft AppSource Policy Checklist,PROSE_OR_EXTERNAL,
+WI-0058A,AGENT,VERIFIED,paired_test,server/server.test.ts::Google Sheets add-on sync API,FILE_FOUND,server/server.test.ts
+WI-0058A,AGENT,VERIFIED,oracle,fixtures/oracles/spreadsheets/sheets_sync_oracle.json,FILE_FOUND,fixtures/oracles/spreadsheets/sheets_sync_oracle.json
+WI-0058B,AGENT,VERIFIED,paired_test,src/api/client.test.ts::Sheets sync,FILE_FOUND,src/api/client.test.ts
+WI-0058B,AGENT,VERIFIED,paired_test,src/planning.test.tsx::Sheets sidebar,FILE_FOUND,src/planning.test.tsx
+WI-0058B,AGENT,VERIFIED,oracle,fixtures/oracles/spreadsheets/sheets_sync_oracle.json,FILE_FOUND,fixtures/oracles/spreadsheets/sheets_sync_oracle.json
+WI-0058-EXT,EXTERNAL,DEFERRED(M3_EXTERNAL),paired_test,Manual / Google Cloud OAuth Verification,PROSE_OR_EXTERNAL,
+WI-0058-EXT,EXTERNAL,DEFERRED(M3_EXTERNAL),oracle,Google Workspace Marketplace Review,PROSE_OR_EXTERNAL,
+WI-0059,AGENT,VERIFIED,paired_test,`npm run verify` + CI parity & Playwright run,COMMAND_OR_GATE,
+WI-0059,AGENT,VERIFIED,oracle,docs/m3-gate-review.md,FILE_FOUND,docs/m3-gate-review.md
+WI-0059-OWN,OWNER,DEFERRED(M3_OWNER),paired_test,Owner Written Acknowledgment,PROSE_OR_EXTERNAL,
+WI-0059-OWN,OWNER,DEFERRED(M3_OWNER),oracle,docs/m3-gate-review.md,FILE_FOUND,docs/m3-gate-review.md
+WI-0060A,AGENT,VERIFIED,paired_test,core/montecarlo/montecarlo.test.ts::seeded determinism & tornado,FILE_FOUND,core/montecarlo/montecarlo.test.ts
+WI-0060A,AGENT,VERIFIED,oracle,fixtures/oracles/montecarlo/mc_oracle.json,FILE_FOUND,fixtures/oracles/montecarlo/mc_oracle.json
+WI-0060B,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0017 M4 MC,FILE_FOUND,server/db/schema.test.ts
+WI-0060B,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP MC,FILE_FOUND,server/server.test.ts
+WI-0060B,AGENT,VERIFIED,oracle,fixtures/oracles/montecarlo/mc_oracle.json,FILE_FOUND,fixtures/oracles/montecarlo/mc_oracle.json
+WI-0060C,AGENT,VERIFIED,paired_test,src/planning.test.tsx::MonteCarloPanel,FILE_FOUND,src/planning.test.tsx
+WI-0060C,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0061A,AGENT,VERIFIED,paired_test,core/archiving/archiving.test.ts,FILE_FOUND,core/archiving/archiving.test.ts
+WI-0061A,AGENT,VERIFIED,paired_test,fixtures/corpus/corpus.test.ts,FILE_FOUND,fixtures/corpus/corpus.test.ts
+WI-0061A,AGENT,VERIFIED,paired_test,server/db/schema.test.ts,FILE_FOUND,server/db/schema.test.ts
+WI-0061A,AGENT,VERIFIED,paired_test,server/db/repositories/reports.test.ts,FILE_FOUND,server/db/repositories/reports.test.ts
+WI-0061A,AGENT,VERIFIED,oracle,Committed M4 scale bench baseline,PROSE_OR_EXTERNAL,
+WI-0061B,AGENT,VERIFIED,paired_test,server/server.test.ts::WI-0061B,FILE_FOUND,server/server.test.ts
+WI-0061B,AGENT,VERIFIED,paired_test,src/api/client.test.ts,FILE_FOUND,src/api/client.test.ts
+WI-0061B,AGENT,VERIFIED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0061B,AGENT,VERIFIED,oracle,Scale API latency bench,PROSE_OR_EXTERNAL,
+WI-0062A,AGENT,VERIFIED,paired_test,core/packs/packs.test.ts::all 12 vertical packs,FILE_FOUND,core/packs/packs.test.ts
+WI-0062A,AGENT,VERIFIED,oracle,fixtures/packs/CHECKSUMS.json,FILE_FOUND,fixtures/packs/CHECKSUMS.json
+WI-0062B,AGENT,VERIFIED,paired_test,server/server.test.ts::12 packs,FILE_FOUND,server/server.test.ts
+WI-0062B,AGENT,VERIFIED,paired_test,src/spine.test.tsx::template library,FILE_FOUND,src/spine.test.tsx
+WI-0062B,AGENT,VERIFIED,oracle,fixtures/packs/CHECKSUMS.json,FILE_FOUND,fixtures/packs/CHECKSUMS.json
+WI-0063A,AGENT,VERIFIED,paired_test,core/ops/distributions.test.ts,FILE_FOUND,core/ops/distributions.test.ts
+WI-0063A,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0019 Alerts,FILE_FOUND,server/db/schema.test.ts
+WI-0063A,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP Distributions,FILE_FOUND,server/server.test.ts
+WI-0063A,AGENT,VERIFIED,oracle,fixtures/oracles/ops/alert_payload_oracle.json,FILE_FOUND,fixtures/oracles/ops/alert_payload_oracle.json
+WI-0063B,AGENT,VERIFIED,paired_test,src/api/client.test.ts,FILE_FOUND,src/api/client.test.ts
+WI-0063B,AGENT,VERIFIED,paired_test,src/spine.test.tsx::BoardPack schedules,FILE_FOUND,src/spine.test.tsx
+WI-0063B,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0064A,AGENT,VERIFIED,paired_test,core/auth/dimPolicy.test.ts,FILE_FOUND,core/auth/dimPolicy.test.ts
+WI-0064A,AGENT,VERIFIED,paired_test,server/db/schema.test.ts,FILE_FOUND,server/db/schema.test.ts
+WI-0064A,AGENT,VERIFIED,paired_test,server/server.test.ts::dimension RBAC,FILE_FOUND,server/server.test.ts
+WI-0064A,AGENT,VERIFIED,oracle,Scope policy test matrix,PROSE_OR_EXTERNAL,
+WI-0064B,AGENT,VERIFIED,paired_test,src/spine.test.tsx::Dimension RBAC panel,FILE_FOUND,src/spine.test.tsx
+WI-0064B,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0065A,AGENT,VERIFIED,paired_test,core/auth/sso.test.ts,FILE_FOUND,core/auth/sso.test.ts
+WI-0065A,AGENT,VERIFIED,paired_test,server/auth/session.test.ts,FILE_FOUND,server/auth/session.test.ts
+WI-0065A,AGENT,VERIFIED,paired_test,server/server.test.ts::SSO config,FILE_FOUND,server/server.test.ts
+WI-0065A,AGENT,VERIFIED,oracle,Synthetic SAML/OIDC claim vectors,PROSE_OR_EXTERNAL,
+WI-0065B,AGENT,VERIFIED,paired_test,src/spine.test.tsx::SSO sign-in & setup,FILE_FOUND,src/spine.test.tsx
+WI-0065B,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0065-EXT,OWNER,DEFERRED(M4_OWNER),paired_test,Staging SSO Test Transcript,PROSE_OR_EXTERNAL,
+WI-0065-EXT,OWNER,DEFERRED(M4_OWNER),oracle,Staging Identity Platform,PROSE_OR_EXTERNAL,
+WI-0066A,AGENT,VERIFIED,paired_test,core/compliance/sox.test.ts::SoD & threshold matrix,FILE_FOUND,core/compliance/sox.test.ts
+WI-0066A,AGENT,VERIFIED,oracle,fixtures/oracles/compliance/sox_oracle.json,FILE_FOUND,fixtures/oracles/compliance/sox_oracle.json
+WI-0066B,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0022 SOX,FILE_FOUND,server/db/schema.test.ts
+WI-0066B,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP SOX,FILE_FOUND,server/server.test.ts
+WI-0066B,AGENT,VERIFIED,oracle,fixtures/oracles/compliance/sox_oracle.json,FILE_FOUND,fixtures/oracles/compliance/sox_oracle.json
+WI-0066C,AGENT,VERIFIED,paired_test,src/planning.test.tsx::SoxControlsPanel,FILE_FOUND,src/planning.test.tsx
+WI-0066C,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0067A,AGENT,VERIFIED,paired_test,core/compliance/dsr.test.ts,FILE_FOUND,core/compliance/dsr.test.ts
+WI-0067A,AGENT,VERIFIED,paired_test,shared/privacy.test.ts::100% column coverage,FILE_FOUND,shared/privacy.test.ts
+WI-0067A,AGENT,VERIFIED,oracle,db/schema.snapshot.json,FILE_FOUND,db/schema.snapshot.json
+WI-0067B,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0023 DSR,FILE_FOUND,server/db/schema.test.ts
+WI-0067B,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP DSR erasure,FILE_FOUND,server/server.test.ts
+WI-0067B,AGENT,VERIFIED,oracle,Synthetic PII erasure test fixture,PROSE_OR_EXTERNAL,
+WI-0067C,AGENT,VERIFIED,paired_test,src/spine.test.tsx::Privacy DSR portal,FILE_FOUND,src/spine.test.tsx
+WI-0067C,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0068A,AGENT,VERIFIED,paired_test,core/ops/observability.test.ts,FILE_FOUND,core/ops/observability.test.ts
+WI-0068A,AGENT,VERIFIED,paired_test,server/server.test.ts::request_id trace & FinOps,FILE_FOUND,server/server.test.ts
+WI-0068A,AGENT,VERIFIED,oracle,Synthetic trace & cost fixtures,PROSE_OR_EXTERNAL,
+WI-0068B,AGENT,VERIFIED,paired_test,server/auth/session.test.ts::key rotation rehearsal,FILE_FOUND,server/auth/session.test.ts
+WI-0068B,AGENT,VERIFIED,oracle,"MASTER_PROMPT §11.11, §12.14",PROSE_OR_EXTERNAL,
+WI-0069A,AGENT,VERIFIED,paired_test,core/ops/billing.test.ts,FILE_FOUND,core/ops/billing.test.ts
+WI-0069A,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0024 Billing,FILE_FOUND,server/db/schema.test.ts
+WI-0069A,AGENT,VERIFIED,paired_test,server/server.test.ts::HTTP Billing,FILE_FOUND,server/server.test.ts
+WI-0069A,AGENT,VERIFIED,oracle,fixtures/oracles/billing/entitlements_oracle.json,FILE_FOUND,fixtures/oracles/billing/entitlements_oracle.json
+WI-0069B,AGENT,VERIFIED,paired_test,server/server.test.ts::Stripe webhook & cancel,FILE_FOUND,server/server.test.ts
+WI-0069B,AGENT,VERIFIED,oracle,Signed synthetic Stripe webhook payloads,PROSE_OR_EXTERNAL,
+WI-0069C,AGENT,VERIFIED,paired_test,src/spine.test.tsx::BillingPanel,FILE_FOUND,src/spine.test.tsx
+WI-0069C,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0069-OWN,OWNER,DEFERRED(M4_OWNER),paired_test,Stripe Dashboard Receipt,PROSE_OR_EXTERNAL,
+WI-0069-OWN,OWNER,DEFERRED(M4_OWNER),oracle,Stripe Merchant Setup,PROSE_OR_EXTERNAL,
+WI-0070A,AGENT,VERIFIED,paired_test,core/ops/webhooks.test.ts,FILE_FOUND,core/ops/webhooks.test.ts
+WI-0070A,AGENT,VERIFIED,paired_test,server/db/schema.test.ts::0025 API,FILE_FOUND,server/db/schema.test.ts
+WI-0070A,AGENT,VERIFIED,paired_test,server/server.test.ts::Public API v1 & Flags,FILE_FOUND,server/server.test.ts
+WI-0070A,AGENT,VERIFIED,oracle,`docs/openapi/v1.json` (generated),FILE_FOUND,docs/openapi/v1.json
+WI-0070B,AGENT,VERIFIED,paired_test,src/spine.test.tsx::ApiWebhooksPanel,FILE_FOUND,src/spine.test.tsx
+WI-0070B,AGENT,VERIFIED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0071,AGENT,VERIFIED,paired_test,src/state/offlineGuard.test.ts,FILE_FOUND,src/state/offlineGuard.test.ts
+WI-0071,AGENT,VERIFIED,paired_test,src/planning.test.tsx::STATE3 conflict rollback,FILE_FOUND,src/planning.test.tsx
+WI-0071,AGENT,VERIFIED,paired_test,src/spine.test.tsx::PWA manifest,FILE_FOUND,src/spine.test.tsx
+WI-0071,AGENT,VERIFIED,oracle,Service Worker offline matrix,PROSE_OR_EXTERNAL,
+WI-0072,AGENT,VERIFIED,paired_test,server/server.test.ts::chaos injection,FILE_FOUND,server/server.test.ts
+WI-0072,AGENT,VERIFIED,oracle,Chaos failure matrix,PROSE_OR_EXTERNAL,
+WI-0073,AGENT,VERIFIED,paired_test,e2e/spine-harness.spec.ts::full a11y & responsive,FILE_FOUND,e2e/spine-harness.spec.ts
+WI-0073,AGENT,VERIFIED,paired_test,core boundary suite,PROSE_OR_EXTERNAL,
+WI-0073,AGENT,VERIFIED,oracle,Golden XLSX/PDF/PPTX exports,PROSE_OR_EXTERNAL,
+WI-0074,AGENT,VERIFIED,paired_test,`npm run verify` + CI full E2E,COMMAND_OR_GATE,
+WI-0074,AGENT,VERIFIED,oracle,docs/m4-gate-review.md,FILE_FOUND,docs/m4-gate-review.md
+WI-0075-EXT,EXTERNAL,DEFERRED(M4_EXTERNAL),paired_test,External Auditor Evidence Collection,PROSE_OR_EXTERNAL,
+WI-0075-EXT,EXTERNAL,DEFERRED(M4_EXTERNAL),oracle,AICPA Trust Services Criteria,PROSE_OR_EXTERNAL,
+WI-0076-EXT,EXTERNAL,DEFERRED(M4_EXTERNAL),paired_test,Vendor Pen-Test Re-Test Report,PROSE_OR_EXTERNAL,
+WI-0076-EXT,EXTERNAL,DEFERRED(M4_EXTERNAL),oracle,OWASP ASVS L2 / STRIDE scope,PROSE_OR_EXTERNAL,
+WI-0077-OWN,OWNER,DEFERRED(M4_OWNER),paired_test,Owner Production Drill Log,PROSE_OR_EXTERNAL,
+WI-0077-OWN,OWNER,DEFERRED(M4_OWNER),oracle,Neon PITR & Cloud Run revisions,PROSE_OR_EXTERNAL,
+WI-0078-OWN,OWNER,DEFERRED(M4_OWNER),paired_test,Owner Commercial Launch Sign-off,PROSE_OR_EXTERNAL,
+WI-0078-OWN,OWNER,DEFERRED(M4_OWNER),oracle,Legal & Stripe Live Check,PROSE_OR_EXTERNAL,
+WI-0079A,AGENT,VERIFIED,paired_test,core/integrations/integrations.test.ts::HRIS CRM Billing Bank,FILE_FOUND,core/integrations/integrations.test.ts
+WI-0079A,AGENT,VERIFIED,oracle,fixtures/oracles/connectors/m5_feeds_expected.json,FILE_FOUND,fixtures/oracles/connectors/m5_feeds_expected.json
+WI-0079B,AGENT,IN_PROGRESS,paired_test,server/server.test.ts::M5 HRIS/CRM/Bank,FILE_FOUND,server/server.test.ts
+WI-0079B,AGENT,IN_PROGRESS,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0079B,AGENT,IN_PROGRESS,oracle,fixtures/oracles/connectors/m5_feeds_expected.json,FILE_FOUND,fixtures/oracles/connectors/m5_feeds_expected.json
+WI-0080A,AGENT,VERIFIED,paired_test,core/integrations/integrations.test.ts::SAP S4 & Oracle Fusion,FILE_FOUND,core/integrations/integrations.test.ts
+WI-0080A,AGENT,VERIFIED,oracle,fixtures/oracles/connectors/sap_oracle_expected.json,FILE_FOUND,fixtures/oracles/connectors/sap_oracle_expected.json
+WI-0080B,AGENT,IN_PROGRESS,paired_test,server/db/schema.test.ts::0027 SAP Oracle,FILE_FOUND,server/db/schema.test.ts
+WI-0080B,AGENT,IN_PROGRESS,paired_test,server/server.test.ts::HTTP SAP Oracle,FILE_FOUND,server/server.test.ts
+WI-0080B,AGENT,IN_PROGRESS,oracle,fixtures/oracles/connectors/sap_oracle_expected.json,FILE_FOUND,fixtures/oracles/connectors/sap_oracle_expected.json
+WI-0080-EXT,EXTERNAL,DEFERRED(M5_EXTERNAL),paired_test,Vendor Partner Certification Portal,PROSE_OR_EXTERNAL,
+WI-0080-EXT,EXTERNAL,DEFERRED(M5_EXTERNAL),oracle,SAP ICC & BFN Test Scripts,PROSE_OR_EXTERNAL,
+WI-0081A,AGENT,VERIFIED,paired_test,core/integrations/integrations.test.ts::Warehouse connectors,FILE_FOUND,core/integrations/integrations.test.ts
+WI-0081A,AGENT,VERIFIED,oracle,fixtures/oracles/connectors/warehouse_ingest_expected.json,FILE_FOUND,fixtures/oracles/connectors/warehouse_ingest_expected.json
+WI-0081B,AGENT,IN_PROGRESS,paired_test,server/server.test.ts::Warehouse ingest,FILE_FOUND,server/server.test.ts
+WI-0081B,AGENT,IN_PROGRESS,oracle,fixtures/oracles/connectors/warehouse_ingest_expected.json,FILE_FOUND,fixtures/oracles/connectors/warehouse_ingest_expected.json
+WI-0082A,AGENT,IN_PROGRESS,paired_test,server/db/schema.test.ts::0029 BI views,FILE_FOUND,server/db/schema.test.ts
+WI-0082A,AGENT,IN_PROGRESS,paired_test,server/server.test.ts::BI read-only isolation,FILE_FOUND,server/server.test.ts
+WI-0082A,AGENT,IN_PROGRESS,oracle,fixtures/oracles/bi/star_schema_expected.json,FILE_FOUND,fixtures/oracles/bi/star_schema_expected.json
+WI-0082B,AGENT,IN_PROGRESS,paired_test,server/server.test.ts::HTTP BI export,FILE_FOUND,server/server.test.ts
+WI-0082B,AGENT,IN_PROGRESS,paired_test,src/spine.test.tsx::BI settings,FILE_FOUND,src/spine.test.tsx
+WI-0082B,AGENT,IN_PROGRESS,oracle,fixtures/oracles/bi/star_schema_expected.json,FILE_FOUND,fixtures/oracles/bi/star_schema_expected.json
+WI-0083,AGENT,IN_PROGRESS,paired_test,server/server.test.ts::Slack/Teams interactive webhooks,FILE_FOUND,server/server.test.ts
+WI-0083,AGENT,IN_PROGRESS,oracle,Signed Slack/Teams interaction vectors,PROSE_OR_EXTERNAL,
+WI-0084A,AGENT,IN_PROGRESS,paired_test,core/compliance/residency.test.ts,FILE_FOUND,core/compliance/residency.test.ts
+WI-0084A,AGENT,IN_PROGRESS,paired_test,server/db/schema.test.ts::0030 Residency,FILE_FOUND,server/db/schema.test.ts
+WI-0084A,AGENT,IN_PROGRESS,oracle,Region routing test matrix,PROSE_OR_EXTERNAL,
+WI-0084B,AGENT,IN_PROGRESS,paired_test,server/server.test.ts::HTTP Residency,FILE_FOUND,server/server.test.ts
+WI-0084B,AGENT,IN_PROGRESS,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0084B,AGENT,IN_PROGRESS,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0085A,AGENT,VERIFIED,paired_test,core/benchmarks/benchmarks.test.ts::k-anonymity & percentiles,FILE_FOUND,core/benchmarks/benchmarks.test.ts
+WI-0085A,AGENT,VERIFIED,oracle,fixtures/oracles/benchmarks/benchmarks_v1_oracle.json,FILE_FOUND,fixtures/oracles/benchmarks/benchmarks_v1_oracle.json
+WI-0085B,AGENT,IN_PROGRESS,paired_test,server/server.test.ts::HTTP Benchmarks,FILE_FOUND,server/server.test.ts
+WI-0085B,AGENT,IN_PROGRESS,paired_test,src/planning.test.tsx::Benchmarks overlay,FILE_FOUND,src/planning.test.tsx
+WI-0085B,AGENT,IN_PROGRESS,oracle,fixtures/oracles/benchmarks/benchmarks_v1_oracle.json,FILE_FOUND,fixtures/oracles/benchmarks/benchmarks_v1_oracle.json
+WI-0086A,AGENT,IN_PROGRESS,paired_test,core/marketplace/registry.test.ts,FILE_FOUND,core/marketplace/registry.test.ts
+WI-0086A,AGENT,IN_PROGRESS,paired_test,server/db/schema.test.ts::0032 Marketplace,FILE_FOUND,server/db/schema.test.ts
+WI-0086A,AGENT,IN_PROGRESS,oracle,Signed vs tampered manifest fixtures,PROSE_OR_EXTERNAL,
+WI-0086B,AGENT,IN_PROGRESS,paired_test,server/server.test.ts::Marketplace HTTP,FILE_FOUND,server/server.test.ts
+WI-0086B,AGENT,IN_PROGRESS,paired_test,src/spine.test.tsx::Marketplace drawer,FILE_FOUND,src/spine.test.tsx
+WI-0086B,AGENT,IN_PROGRESS,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0087A,AGENT,VERIFIED,paired_test,shared/mobile.test.ts,FILE_FOUND,shared/mobile.test.ts
+WI-0087A,AGENT,VERIFIED,paired_test,scripts/constitution-check.mjs,FILE_FOUND,scripts/constitution-check.mjs
+WI-0087A,AGENT,VERIFIED,oracle,`/v1` OpenAPI schema + ADR-0007,PROSE_OR_EXTERNAL,
+WI-0087B,AGENT,IN_PROGRESS,paired_test,src/spine.test.tsx::375px mobile approvals,FILE_FOUND,src/spine.test.tsx
+WI-0087B,AGENT,IN_PROGRESS,paired_test,scripts/secret-scan.mjs,FILE_FOUND,scripts/secret-scan.mjs
+WI-0087B,AGENT,IN_PROGRESS,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0087-EXT,EXTERNAL,DEFERRED(M5_EXTERNAL),paired_test,Apple App Store Connect & Play Console,PROSE_OR_EXTERNAL,
+WI-0087-EXT,EXTERNAL,DEFERRED(M5_EXTERNAL),oracle,Store Guidelines & Privacy Nutrition Labels,PROSE_OR_EXTERNAL,
+WI-0088,AGENT,IN_PROGRESS,paired_test,`npm run verify` + CI E2E + Neon parity,COMMAND_OR_GATE,
+WI-0088,AGENT,IN_PROGRESS,oracle,docs/m5-gate-review.md,FILE_FOUND,docs/m5-gate-review.md
+WI-0088-OWN,OWNER,DEFERRED(M5_OWNER),paired_test,Owner Written Acknowledgment,PROSE_OR_EXTERNAL,
+WI-0088-OWN,OWNER,DEFERRED(M5_OWNER),oracle,docs/m5-gate-review.md,FILE_FOUND,docs/m5-gate-review.md
+WI-0089A,AGENT,NOT_STARTED,paired_test,core/modules/ma.test.ts::purchase accounting & dilution,FILE_FOUND,core/modules/ma.test.ts
+WI-0089A,AGENT,NOT_STARTED,oracle,fixtures/oracles/ma/ma_oracle.json,FILE_FOUND,fixtures/oracles/ma/ma_oracle.json
+WI-0089B,AGENT,NOT_STARTED,paired_test,server/db/schema.test.ts::0033 M&A,FILE_FOUND,server/db/schema.test.ts
+WI-0089B,AGENT,NOT_STARTED,paired_test,server/server.test.ts::HTTP M&A,FILE_FOUND,server/server.test.ts
+WI-0089B,AGENT,NOT_STARTED,oracle,fixtures/oracles/ma/ma_oracle.json,FILE_FOUND,fixtures/oracles/ma/ma_oracle.json
+WI-0089C,AGENT,NOT_STARTED,paired_test,src/planning.test.tsx::MaFundraisingPanel,FILE_FOUND,src/planning.test.tsx
+WI-0089C,AGENT,NOT_STARTED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0090A,AGENT,NOT_STARTED,paired_test,core/plugins/sandbox.test.ts::fuel limit & isolation,FILE_FOUND,core/plugins/sandbox.test.ts
+WI-0090A,AGENT,NOT_STARTED,oracle,fixtures/oracles/plugins/plugin_vm_oracle.json,FILE_FOUND,fixtures/oracles/plugins/plugin_vm_oracle.json
+WI-0090B,AGENT,NOT_STARTED,paired_test,server/server.test.ts::HTTP Plugin VM,FILE_FOUND,server/server.test.ts
+WI-0090B,AGENT,NOT_STARTED,paired_test,src/planning.test.tsx,FILE_FOUND,src/planning.test.tsx
+WI-0090B,AGENT,NOT_STARTED,oracle,fixtures/oracles/plugins/plugin_vm_oracle.json,FILE_FOUND,fixtures/oracles/plugins/plugin_vm_oracle.json
+WI-0091A,AGENT,NOT_STARTED,paired_test,core/ai/ai.test.ts::multi-step copilot proposals,FILE_FOUND,core/ai/ai.test.ts
+WI-0091A,AGENT,NOT_STARTED,oracle,fixtures/oracles/ai/copilot_eval_oracle.json,FILE_FOUND,fixtures/oracles/ai/copilot_eval_oracle.json
+WI-0091B,AGENT,NOT_STARTED,paired_test,server/server.test.ts::HTTP AI Copilot,FILE_FOUND,server/server.test.ts
+WI-0091B,AGENT,NOT_STARTED,oracle,fixtures/oracles/ai/copilot_eval_oracle.json,FILE_FOUND,fixtures/oracles/ai/copilot_eval_oracle.json
+WI-0091C,AGENT,NOT_STARTED,paired_test,src/planning.test.tsx::AI Copilot trace,FILE_FOUND,src/planning.test.tsx
+WI-0091C,AGENT,NOT_STARTED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0092A,AGENT,NOT_STARTED,paired_test,core/marketplace/payouts.test.ts,FILE_FOUND,core/marketplace/payouts.test.ts
+WI-0092A,AGENT,NOT_STARTED,paired_test,server/server.test.ts::Ecosystem payouts & revocation,FILE_FOUND,server/server.test.ts
+WI-0092A,AGENT,NOT_STARTED,oracle,fixtures/oracles/marketplace/payout_oracle.json,FILE_FOUND,fixtures/oracles/marketplace/payout_oracle.json
+WI-0092B,AGENT,NOT_STARTED,paired_test,src/spine.test.tsx::Ecosystem admin,FILE_FOUND,src/spine.test.tsx
+WI-0092B,AGENT,NOT_STARTED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0093A,AGENT,NOT_STARTED,paired_test,server/db/schema.test.ts::0037 Benchmarks,FILE_FOUND,server/db/schema.test.ts
+WI-0093A,AGENT,NOT_STARTED,paired_test,server/server.test.ts::Partner benchmarks,FILE_FOUND,server/server.test.ts
+WI-0093A,AGENT,NOT_STARTED,oracle,fixtures/oracles/benchmarks/partner_benchmarks_oracle.json,FILE_FOUND,fixtures/oracles/benchmarks/partner_benchmarks_oracle.json
+WI-0093B,AGENT,NOT_STARTED,paired_test,src/planning.test.tsx::Partner benchmark comparison,FILE_FOUND,src/planning.test.tsx
+WI-0093B,AGENT,NOT_STARTED,oracle,OneFPA_UI_UX_Reference.html,FILE_FOUND_AMBIGUOUS,docs/ui-ux-reference/OneFPA_UI_UX_Reference.html;ui-ux-reference/OneFPA_UI_UX_Reference.html
+WI-0093-OWN,OWNER,DEFERRED(M6_OWNER),paired_test,Signed Partner Agreements,PROSE_OR_EXTERNAL,
+WI-0093-OWN,OWNER,DEFERRED(M6_OWNER),oracle,Legal Commercial Contracts,PROSE_OR_EXTERNAL,
+WI-0094,AGENT,NOT_STARTED,paired_test,`npm run verify` + CI full E2E + Neon parity,COMMAND_OR_GATE,
+WI-0094,AGENT,NOT_STARTED,oracle,docs/m6-gate-review.md & docs/AUDIT_PACKAGE.md,FILE_FOUND_AMBIGUOUS,docs/AUDIT_PACKAGE.md;docs/m6-gate-review.md
+WI-0094-OWN,OWNER,DEFERRED(M6_OWNER),paired_test,Owner Final Release Sign-off,PROSE_OR_EXTERNAL,
+WI-0094-OWN,OWNER,DEFERRED(M6_OWNER),oracle,Complete `AUDIT_PACKAGE.md`,FILE_FOUND,docs/AUDIT_PACKAGE.md
+WI-0095A,AGENT,NOT_STARTED,paired_test,server/db/client.test.ts,FILE_FOUND,server/db/client.test.ts
+WI-0095A,AGENT,NOT_STARTED,paired_test,server/auth/session.test.ts,FILE_FOUND,server/auth/session.test.ts
+WI-0095A,AGENT,NOT_STARTED,paired_test,server/server.test.ts::WI-0095A,FILE_FOUND,server/server.test.ts
+WI-0095A,AGENT,NOT_STARTED,oracle,fixtures/oracles/desktop/desktop_parity_oracle.json,FILE_FOUND,fixtures/oracles/desktop/desktop_parity_oracle.json
+WI-0095B,AGENT,NOT_STARTED,paired_test,server/workers/pool.test.ts,FILE_FOUND,server/workers/pool.test.ts
+WI-0095B,AGENT,NOT_STARTED,paired_test,server/server.test.ts::WI-0095B,FILE_FOUND,server/server.test.ts
+WI-0095B,AGENT,NOT_STARTED,oracle,fixtures/oracles/montecarlo/mc_oracle.json,FILE_FOUND,fixtures/oracles/montecarlo/mc_oracle.json
+WI-0096A,AGENT,NOT_STARTED,paired_test,server/export/boardPack.test.ts::WI-0096A,FILE_FOUND,server/export/boardPack.test.ts
+WI-0096A,AGENT,NOT_STARTED,paired_test,server/server.test.ts,FILE_FOUND,server/server.test.ts
+WI-0096A,AGENT,NOT_STARTED,oracle,fixtures/oracles/desktop/desktop_parity_oracle.json,FILE_FOUND,fixtures/oracles/desktop/desktop_parity_oracle.json
+WI-0096B,AGENT,NOT_STARTED,paired_test,desktop-win/OneFPA.Compute.Tests/ParityOracleTests.cs,FILE_NOT_FOUND,desktop-win/OneFPA.Compute.Tests/ParityOracleTests.cs
+WI-0096B,AGENT,NOT_STARTED,paired_test,scripts/repo-layout.test.ts,FILE_FOUND,scripts/repo-layout.test.ts
+WI-0096B,AGENT,NOT_STARTED,oracle,fixtures/oracles/desktop/desktop_parity_oracle.json,FILE_FOUND,fixtures/oracles/desktop/desktop_parity_oracle.json
+WI-0097A,AGENT,NOT_STARTED,paired_test,desktop-win/OneFPA.Host.Tests/HostSecurityTests.cs,FILE_FOUND,desktop-win/OneFPA.Host.Tests/HostSecurityTests.cs
+WI-0097A,AGENT,NOT_STARTED,oracle,fixtures/oracles/desktop/desktop_parity_oracle.json,FILE_FOUND,fixtures/oracles/desktop/desktop_parity_oracle.json
+WI-0097B,AGENT,NOT_STARTED,paired_test,shared/spreadsheets.test.ts,FILE_FOUND,shared/spreadsheets.test.ts
+WI-0097B,AGENT,NOT_STARTED,paired_test,src/planning.test.tsx::WI-0097B,FILE_FOUND,src/planning.test.tsx
+WI-0097B,AGENT,NOT_STARTED,paired_test,desktop-win/OneFPA.Host.Tests,PROSE_OR_EXTERNAL,
+WI-0097B,AGENT,NOT_STARTED,oracle,fixtures/oracles/spreadsheets/excel_sync_oracle.json,FILE_FOUND,fixtures/oracles/spreadsheets/excel_sync_oracle.json
+WI-0098A,AGENT,NOT_STARTED,paired_test,core/ops/desktopSync.test.ts,FILE_FOUND,core/ops/desktopSync.test.ts
+WI-0098A,AGENT,NOT_STARTED,paired_test,server/db/schema.test.ts,FILE_FOUND,server/db/schema.test.ts
+WI-0098A,AGENT,NOT_STARTED,paired_test,server/server.test.ts::WI-0098A,FILE_FOUND,server/server.test.ts
+WI-0098A,AGENT,NOT_STARTED,paired_test,src/spine.test.tsx,FILE_FOUND,src/spine.test.tsx
+WI-0098A,AGENT,NOT_STARTED,oracle,fixtures/oracles/desktop/desktop_parity_oracle.json,FILE_FOUND,fixtures/oracles/desktop/desktop_parity_oracle.json
+WI-0098B,AGENT,NOT_STARTED,paired_test,server/compute/dotnetBridge.test.ts,FILE_FOUND,server/compute/dotnetBridge.test.ts
+WI-0098B,AGENT,NOT_STARTED,paired_test,npm run verify,COMMAND_OR_GATE,
+WI-0098B,AGENT,NOT_STARTED,paired_test,node scripts/session-contract.mjs,FILE_FOUND,scripts/session-contract.mjs
+WI-0098B,AGENT,NOT_STARTED,oracle,fixtures/oracles/desktop/desktop_parity_oracle.json,FILE_FOUND,fixtures/oracles/desktop/desktop_parity_oracle.json
+WI-0098-OWN,OWNER,DEFERRED(DESKTOP_OWNER),paired_test,Owner Hardware & Authenticode Verification,PROSE_OR_EXTERNAL,
+WI-0098-OWN,OWNER,DEFERRED(DESKTOP_OWNER),oracle,docs/desktop-gate-review.md,FILE_FOUND,docs/desktop-gate-review.md

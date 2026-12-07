@@ -1,0 +1,117 @@
+HEAD:desktop-win/packaging/Package.appxmanifest:5:  UNSIGNED: the publisher below is a development placeholder. Release signing requires the
+HEAD:scripts/fabrication.mjs:107:      if (attrName !== 'placeholder' && attrName !== 'aria-label' && attrName !== 'title') {
+HEAD:scripts/gates.test.ts:599:  it.concurrent('INT1-INT13 work-integrity fails on TODO placeholder, dead button, empty catch, console.(log|error|warn|debug), assertionless test, cut-line breach, or missing attestation', async () => {
+HEAD:scripts/work-integrity.mjs:6: *  - S-PLACEHOLDER (INT2): zero TODO/FIXME/XXX/HACK/"not implemented"/lorem/dummy stubs in product code
+HEAD:scripts/work-integrity.mjs:36:  'I attest under the Work-Integrity Codex that: (1) every §13.1 condition is true; (2) I ran the tests and pasted real output; (3) I introduced no placeholder, stub, suppression, fake value, or partial state; (4) error/empty/edge/negative cases are handled and tested; (5) no gate regressed; (6) this attestation is truthful.';
+HEAD:scripts/work-integrity.mjs:56:  // Comment-level checks (TODO/FIXME/XXX/HACK/@ts-ignore/eslint-disable)
+HEAD:scripts/work-integrity.mjs:60:    if (/\b(?:TODO|FIXME|XXX|HACK)\b/.test(line)) {
+HEAD:scripts/work-integrity.mjs:61:      violations.push(`S-PLACEHOLDER ${relPath}:${lineNo} banned placeholder marker: ${line.trim()}`);
+HEAD:scripts/work-integrity.mjs:103:    // B1: throw new Error("not implemented")
+HEAD:scripts/work-integrity.mjs:107:        violations.push(`S-PLACEHOLDER ${relPath}:${lineOf(node)} banned "not implemented" stub`);
+HEAD:server/compute/dotnetBridge.test.ts:141:    // The publisher is an explicit, honest placeholder, not a plausible-looking real identity.
+HEAD:server/db/repositories/import.ts:457:   * G4 is not implemented yet: a budget belongs in `plan_version`/`plan_line`, which the read models
+HEAD:src/components/ApiWebhooksPanel.tsx:287:                placeholder="BI Warehouse Export Key"
+HEAD:src/components/ApiWebhooksPanel.tsx:363:                placeholder="https://hooks.company.example/onefpa"
+HEAD:src/components/ApiWebhooksPanel.tsx:377:                placeholder="whsec_••••••••"
+HEAD:src/components/BenchmarksPanel.tsx:175:                placeholder="78.00, 68.00, 82.00, 72.00, 75.00"
+HEAD:src/components/BudgetImportPanel.tsx:249:          placeholder="account_code,period,amount"
+HEAD:src/components/CapexPanel.tsx:540:                    placeholder="Optional (e.g. P09)"
+HEAD:src/components/CloseManagementPanel.tsx:445:            placeholder="task_key (e.g. tax_review)"
+HEAD:src/components/CloseManagementPanel.tsx:453:            placeholder="Task title"
+HEAD:src/components/CloseManagementPanel.tsx:461:            placeholder="Prerequisites (comma keys)"
+HEAD:src/components/CloseManagementPanel.tsx:563:                        placeholder="Sign-off / reopen note"
+HEAD:src/components/CloseManagementPanel.tsx:621:            placeholder="Audit reason (min 5 chars)"
+HEAD:src/components/ColdArchivePanel.tsx:266:                  placeholder="Minimum 3 characters"
+HEAD:src/components/ColdArchivePanel.tsx:390:                    placeholder="Indefinite"
+HEAD:src/components/ConnectorsPanel.tsx:374:                  placeholder="Primary GL Feed"
+HEAD:src/components/ConnectorsPanel.tsx:386:                  placeholder="sheet-id or realm-id"
+HEAD:src/components/ConnectorsPanel.tsx:396:                  placeholder="Stored hashed server-side"
+HEAD:src/components/ConnectorsPanel.tsx:454:                  placeholder="2026-04-30"
+HEAD:src/components/ConnectorsPanel.tsx:481:                placeholder={placeholderPayloadHint(selectedConnector?.sourceSystem ?? sourceSystem)}
+HEAD:src/components/ConsolidationPanel.tsx:484:              placeholder="Code (e.g. ENT-UK)"
+HEAD:src/components/ConsolidationPanel.tsx:492:              placeholder="Entity name"
+HEAD:src/components/ConsolidationPanel.tsx:500:              placeholder="CCY (GBP)"
+HEAD:src/components/ConsolidationPanel.tsx:509:              placeholder="Parent code (optional)"
+HEAD:src/components/ConsolidationPanel.tsx:543:              placeholder="Parent code"
+HEAD:src/components/ConsolidationPanel.tsx:551:              placeholder="Child code"
+HEAD:src/components/ConsolidationPanel.tsx:559:              placeholder="Ownership %"
+HEAD:src/components/ConsolidationPanel.tsx:690:              placeholder="From entity"
+HEAD:src/components/ConsolidationPanel.tsx:698:              placeholder="From account"
+HEAD:src/components/ConsolidationPanel.tsx:706:              placeholder="To entity"
+HEAD:src/components/ConsolidationPanel.tsx:714:              placeholder="To account"
+HEAD:src/components/ConsolidationPanel.tsx:797:            placeholder="Entity"
+HEAD:src/components/ConsolidationPanel.tsx:804:            placeholder="Account"
+HEAD:src/components/DashboardsPanel.tsx:448:                placeholder="Key, label, or formula..."
+HEAD:src/components/DimensionRbacPanel.tsx:147:                placeholder="e.g. Engineering"
+HEAD:src/components/DistributionsDrawer.tsx:218:                    placeholder="Weekly Board Pack"
+HEAD:src/components/DistributionsDrawer.tsx:242:                      placeholder="0 8 * * 1"
+HEAD:src/components/DistributionsDrawer.tsx:268:                      placeholder="finance@example.com"
+HEAD:src/components/DistributionsDrawer.tsx:335:                      placeholder="cash_floor_breach"
+HEAD:src/components/DistributionsDrawer.tsx:346:                      placeholder="ending_cash"
+HEAD:src/components/DistributionsDrawer.tsx:372:                      placeholder="50000.00"
+HEAD:src/components/DistributionsDrawer.tsx:398:                      placeholder="https://hooks.slack.com/..."
+HEAD:src/components/ExceptionsInboxPanel.tsx:531:                    placeholder="Explanation or waiver note…"
+HEAD:src/components/FluxPvmPanel.tsx:104:              placeholder="0.00"
+HEAD:src/components/FluxPvmPanel.tsx:363:                        placeholder="SKU_A"
+HEAD:src/components/FluxPvmPanel.tsx:373:                        placeholder="Enterprise Seat"
+HEAD:src/components/FluxPvmPanel.tsx:384:                        placeholder="100"
+HEAD:src/components/FluxPvmPanel.tsx:395:                        placeholder="10.00"
+HEAD:src/components/FluxPvmPanel.tsx:406:                        placeholder="120"
+HEAD:src/components/FluxPvmPanel.tsx:417:                        placeholder="11.00"
+HEAD:src/components/MonteCarloPanel.tsx:626:                placeholder="All modeled accounts"
+HEAD:src/components/OnboardingPipelinePanel.tsx:344:              placeholder="entry_ref,date,account_code,description,debit,credit"
+HEAD:src/components/PlanningWorkspace.tsx:528:            placeholder="FY2026 Base Forecast"
+HEAD:src/components/PlanningWorkspace.tsx:603:                    placeholder="rev_core"
+HEAD:src/components/PlanningWorkspace.tsx:637:                      placeholder="4000"
+HEAD:src/components/PlanningWorkspace.tsx:656:                    placeholder="Core subscription plan"
+HEAD:src/components/PlanningWorkspace.tsx:676:                    placeholder="1000.00"
+HEAD:src/components/PlanningWorkspace.tsx:697:                      placeholder="1000.00"
+HEAD:src/components/PlanningWorkspace.tsx:714:                      placeholder="0.05"
+HEAD:src/components/PlanningWorkspace.tsx:756:                        placeholder="4000"
+HEAD:src/components/PlanningWorkspace.tsx:774:                      placeholder="0.30"
+HEAD:src/components/PlanningWorkspace.tsx:797:                        placeholder="50.00"
+HEAD:src/components/PlanningWorkspace.tsx:814:                        placeholder="20"
+HEAD:src/components/PlanningWorkspace.tsx:859:                                  placeholder={row.unitPrice || 'default'}
+HEAD:src/components/PlanningWorkspace.tsx:877:                                  placeholder={row.volume || 'default'}
+HEAD:src/components/PlanningWorkspace.tsx:941:                      placeholder="1250.00"
+HEAD:src/components/PlanningWorkspace.tsx:1333:                                  placeholder="Rejection reason"
+HEAD:src/components/PlanningWorkspace.tsx:1393:                placeholder="Sign off Q2 forecast v1"
+HEAD:src/components/PlanningWorkspace.tsx:1495:                    placeholder="4000"
+HEAD:src/components/PlanningWorkspace.tsx:1535:                    placeholder="pl.revenue.service"
+HEAD:src/components/PlanningWorkspace.tsx:1553:                placeholder={`Confirm Q1 assumption with @${workflow.members[0]?.email ?? 'reviewer@company.com'}`}
+HEAD:src/components/PlanningWorkspace.tsx:1669:                placeholder="reviewer@onefpa.test"
+HEAD:src/components/PlanningWorkspace.tsx:1678:                placeholder="Reviewer Name"
+HEAD:src/components/PrivacyDsrPanel.tsx:140:                  placeholder="subject@example.com"
+HEAD:src/components/PrivacyDsrPanel.tsx:157:                  placeholder={`Type "${companyName}"`}
+HEAD:src/components/ProfitabilityPanel.tsx:502:                                placeholder="GL auto"
+HEAD:src/components/ResidencyPanel.tsx:155:                placeholder="e.g. Audit exception #4482"
+HEAD:src/components/SoxControlsPanel.tsx:209:                placeholder="Leave blank for none"
+HEAD:src/components/SoxControlsPanel.tsx:294:                placeholder="I attest that financial control was operating effectively..."
+HEAD:src/components/SsoConfigPanel.tsx:79:          clientSecret: clientSecret.trim() || 'placeholder-secret',
+HEAD:src/components/SsoConfigPanel.tsx:154:                placeholder="https://idp.company.com/sso"
+HEAD:src/components/SsoConfigPanel.tsx:168:                placeholder="company.com, subsidiary.com"
+HEAD:src/components/SsoConfigPanel.tsx:179:                placeholder="AA:BB:CC:DD:EE:FF"
+HEAD:src/components/SsoConfigPanel.tsx:193:                placeholder="urn:onefpa:client"
+HEAD:src/components/SsoConfigPanel.tsx:204:                placeholder="Enter secret to update"
+HEAD:src/components/WorkforcePanel.tsx:175:            placeholder={`Workforce Plan FY${String(workspace.fiscalYear)}`}
+HEAD:src/components/WorkforcePanel.tsx:239:                      placeholder="ENG-001"
+HEAD:src/components/WorkforcePanel.tsx:253:                      placeholder="Senior Engineer"
+HEAD:src/components/WorkforcePanel.tsx:267:                      placeholder="Engineering"
+HEAD:src/components/WorkforcePanel.tsx:297:                        placeholder="5100"
+HEAD:src/components/WorkforcePanel.tsx:334:                      placeholder="1.00"
+HEAD:src/components/WorkforcePanel.tsx:348:                      placeholder="120000.00"
+HEAD:src/components/WorkforcePanel.tsx:362:                      placeholder="0.20"
+HEAD:src/components/WorkforcePanel.tsx:376:                      placeholder="0.10"
+HEAD:src/components/WorkforcePanel.tsx:432:                      placeholder="1.00"
+HEAD:src/components/WorkforcePanel.tsx:465:                      placeholder="0.00"
+HEAD:src/m5_m6.test.tsx:152:    // A populated bar must not render a placeholder em dash for a real value.
+HEAD:src/pages/CoaMapperPage.tsx:377:          placeholder="Search packs by name, key or description..."
+HEAD:src/pages/CoaMapperPage.tsx:824:            placeholder={CHART_TEMPLATE}
+HEAD:src/pages/CoaMapperPage.tsx:985:          placeholder={CHART_TEMPLATE}
+HEAD:src/pages/ImportWizardPage.tsx:342:          placeholder="entry_ref,date,account_code,description,debit,credit"
+HEAD:src/pages/ModelGridPage.tsx:420:                placeholder="Code or name"
+HEAD:src/pages/SetupWizardPage.tsx:142:                placeholder="Northwind Components Inc."
+HEAD:src/pages/SignInPage.tsx:188:              placeholder="finance.lead@company.example"
+HEAD:src/pages/SignInPage.tsx:201:              placeholder="Finance Lead"
+HEAD:src/pages/SignInPage.tsx:253:              placeholder="e.g. 11111111-2222-3333-4444-555555555555"
+HEAD:src/pages/SignInPage.tsx:264:              placeholder="user@company.com"
