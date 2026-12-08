@@ -13,6 +13,7 @@ import {
   verifyDesktopLoopbackRequest,
   DESKTOP_LOCAL_IDENTITY,
   assertFirebaseEmailVerified,
+  checkDesktopLoopbackChannel,
 } from './session.js';
 
 import * as fs from 'node:fs';
@@ -294,15 +295,43 @@ describe('WI-0095A desktop loopback auth (DESK1, SEC1–SEC2)', () => {
     expect(forged).not.toBeNull();
     expect((forged as { ok: false; status: number }).status).toBe(401);
 
-    // An absent remote address (proxied test harness) is still gated by host + token.
-    const noAddr = verifyDesktopLoopbackRequest({
-      desktopMode: true,
-      expectedToken: TOKEN,
-      providedToken: TOKEN,
-      hostHeader: '[::1]:3000',
-      remoteAddress: null,
+    // An absent or blank peer address fails closed: the Host header alone is client-controlled.
+    for (const remoteAddress of [null, '', '   ']) {
+      const noAddr = verifyDesktopLoopbackRequest({
+        desktopMode: true,
+        expectedToken: TOKEN,
+        providedToken: TOKEN,
+        hostHeader: '[::1]:3000',
+        remoteAddress,
+      });
+      expect(noAddr).toEqual({ ok: false, status: 403, code: 'DESKTOP_LOOPBACK_ONLY' });
+      expect(
+        checkDesktopLoopbackChannel({ desktopMode: true, hostHeader: '[::1]:3000', remoteAddress }),
+      ).toEqual({ ok: false, status: 403, code: 'DESKTOP_LOOPBACK_ONLY' });
+    }
+
+    // A loopback peer address still passes the channel check.
+    expect(
+      checkDesktopLoopbackChannel({ desktopMode: true, hostHeader: 'localhost:3000', remoteAddress: '::1' }),
+    ).toBeNull();
+  });
+
+  it('resolves a desktop-token-only verifier for a packaged install and keeps web production fail-closed', async () => {
+    const desktop = await resolveTokenVerifier({ NODE_ENV: 'production' }, { desktopMode: true });
+    expect(desktop.verifier.kind).toBe('desktop-token-only');
+    expect(desktop.sandboxSecret).toBeNull();
+    expect(desktop.note).toBe('desktop-token-only');
+    await expect(desktop.verifier.verify('sbx1.payload.signature')).rejects.toMatchObject({
+      code: 'TOKEN_INVALID',
     });
-    expect((noAddr as { ok: true }).ok).toBe(true);
+
+    await expect(resolveTokenVerifier({ NODE_ENV: 'production' })).rejects.toThrow('SESSION_VERIFIER_MISSING');
+    await expect(resolveTokenVerifier({ NODE_ENV: 'production' }, { desktopMode: false })).rejects.toThrow(
+      'SESSION_VERIFIER_MISSING',
+    );
+
+    const sandbox = await resolveTokenVerifier({ NODE_ENV: 'development', SANDBOX_AUTH_SECRET: 'x'.repeat(32) });
+    expect(sandbox.verifier.kind).toBe('sandbox-hmac');
   });
 });
 

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import express, { type Request, type Response } from 'express';
 import { createSpineApp } from './app.js';
 import { createWebHostApp } from './hostApp.js';
+import { createDesktopSpine, resolveDesktopLaunch } from './desktopBoot.js';
 import { resolveTokenVerifier } from './auth/session.js';
 import { openDatabase, openPersistentPgliteDatabase, type DatabaseHandle } from './db/client.js';
 import { applyMigrations } from './db/migrate.js';
@@ -83,7 +84,20 @@ async function startServer(): Promise<void> {
   };
 
   if (desktopMode) {
-    const { db, spineApp, sessionNote } = await initSpine();
+    // Validates the per-launch token and pins host/port before any store is opened.
+    const launch = resolveDesktopLaunch(process.env);
+    const dataDir = process.env['ONEFPA_DATA_DIR'];
+    const db =
+      process.env['DATABASE_URL'] === undefined && dataDir !== undefined && dataDir.trim().length > 0
+        ? await openPersistentPgliteDatabase(dataDir)
+        : await openDatabase({ DATABASE_URL: process.env['DATABASE_URL'] });
+    if (db.driver === 'pglite') {
+      const applied = await applyMigrations(db);
+      process.stdout.write(
+        `${JSON.stringify({ event: 'sandbox_migrations', count: applied.length })}\n`,
+      );
+    }
+    const { spineApp, sessionNote } = await createDesktopSpine(process.env, db);
     const distDir = join(process.cwd(), 'dist');
     const indexHtml = join(distDir, 'index.html');
     spineApp.use(express.static(distDir));
@@ -95,14 +109,14 @@ async function startServer(): Promise<void> {
       res.sendFile(indexHtml);
     });
 
-    const httpServer = spineApp.listen(port, host, () => {
+    const httpServer = spineApp.listen(launch.port, launch.host, () => {
       const address = httpServer.address();
-      const actualPort = typeof address === 'object' && address !== null ? address.port : port;
+      const actualPort = typeof address === 'object' && address !== null ? address.port : launch.port;
       process.stdout.write(`ONEFPA_READY_URL=http://127.0.0.1:${actualPort}\n`);
       process.stdout.write(
         `${JSON.stringify({
           event: 'server_started',
-          host,
+          host: launch.host,
           port: actualPort,
           version: APP_VERSION,
           schemaRevision: SCHEMA_REVISION_ID,
