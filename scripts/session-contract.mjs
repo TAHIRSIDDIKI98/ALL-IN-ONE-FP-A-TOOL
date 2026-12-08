@@ -11,8 +11,10 @@
  *    containing non-empty UNFINISHED and EXACT NEXT STEP sections.
  *  - SC4_CLAIMS: docs/CLAIMS.json enforces <=4h TTL leases, rejects overlapping unexpired claims
  *    on the same WI, and (when --active-wi is provided) requires a valid unexpired claim.
- *  - SC5_COMMIT_WI: Every non-merge, non-docs-only git commit after SESSION_START.md introduction
- *    cites a WI id (WI-####[A-Z]? | WI-D\d+ | WI-R\d+).
+ *  - SC5_COMMIT_WI: Every non-merge, non-docs-only git commit after the enforcement boundary
+ *    (SESSION_START.md introduction, or `scripts/commit-baseline.json` ->
+ *    `sessionContractEnforcedFrom` when an owner decision re-baselined it) cites a WI id
+ *    (WI-####[A-Z]? | WI-D\d+ | WI-R\d+).
  *  - SC6_COMMIT_SESSION_LOG: Every checked feature/code commit has a matching SESSION_LOG.md row
  *    (by commit SHA prefix or WI id).
  *  - SC7_EXECUTOR_FORBIDDEN: Executor diffs (via --role executor --changed-files or executor
@@ -275,6 +277,56 @@ function checkClaims(rootDir, opts, violations) {
   }
 }
 
+/**
+ * Resolves the SC5/SC6 enforcement boundary.
+ *
+ * Default boundary: the first commit that introduced SESSION_START.md.
+ * Owner-decided re-baseline: `scripts/commit-baseline.json` may declare
+ * `sessionContractEnforcedFrom` (full 40-hex sha, same commit as the S-COMMIT
+ * `enforcedFrom` boundary). Commits at or before that boundary are grandfathered
+ * published history; every commit after it is checked.
+ */
+export function resolveSessionContractBoundary(rootDir, runGit, opts, violations) {
+  if (opts.allCommits) return null;
+
+  const baselinePath = join(rootDir, 'scripts', 'commit-baseline.json');
+  if (existsSync(baselinePath)) {
+    let declared = null;
+    try {
+      const parsed = JSON.parse(readFileSync(baselinePath, 'utf8'));
+      if (parsed && typeof parsed === 'object' && parsed.sessionContractEnforcedFrom !== undefined) {
+        declared = parsed.sessionContractEnforcedFrom;
+      }
+    } catch {
+      violations.push('SC5_COMMIT_WI: scripts/commit-baseline.json is not valid JSON');
+      return null;
+    }
+    if (declared !== null) {
+      if (typeof declared !== 'string' || !/^[0-9a-f]{40}$/.test(declared)) {
+        violations.push(
+          'SC5_COMMIT_WI: scripts/commit-baseline.json sessionContractEnforcedFrom must be a full 40-character lowercase commit hash',
+        );
+        return null;
+      }
+      const ancestry = runGit(['merge-base', '--is-ancestor', declared, 'HEAD']);
+      if (ancestry.status !== 0) {
+        violations.push(
+          `SC5_COMMIT_WI: session-contract enforcement boundary ${declared.slice(0, 7)} is not an ancestor of HEAD — restore the published baseline`,
+        );
+        return null;
+      }
+      return declared;
+    }
+  }
+
+  const intro = runGit(['log', '--diff-filter=A', '--reverse', '--format=%H', '--', 'SESSION_START.md']);
+  const firstSha = (intro.stdout ?? '').trim().split('\n')[0]?.trim();
+  if (firstSha && /^[0-9a-f]{40}$/.test(firstSha)) {
+    return firstSha;
+  }
+  return null;
+}
+
 function checkGitCommitsAndAuthority(rootDir, sessionRows, opts, violations) {
   if (opts.role === 'executor' && Array.isArray(opts.changedFiles)) {
     for (const file of opts.changedFiles) {
@@ -289,15 +341,9 @@ function checkGitCommitsAndAuthority(rootDir, sessionRows, opts, violations) {
   const runGit = (args) =>
     spawnSync('git', args, { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
-  // Determine enforcement boundary: the first commit that introduced SESSION_START.md
-  let rangeArg = null;
-  if (!opts.allCommits) {
-    const intro = runGit(['log', '--diff-filter=A', '--reverse', '--format=%H', '--', 'SESSION_START.md']);
-    const firstSha = (intro.stdout ?? '').trim().split('\n')[0]?.trim();
-    if (firstSha && /^[0-9a-f]{40}$/.test(firstSha)) {
-      rangeArg = `${firstSha}..HEAD`;
-    }
-  }
+  // Determine enforcement boundary (owner-decided re-baseline, else SESSION_START.md introduction)
+  const boundary = resolveSessionContractBoundary(rootDir, runGit, opts, violations);
+  const rangeArg = boundary === null ? null : `${boundary}..HEAD`;
 
   const format = '--format=%H|||%P|||%s|||%b===END===';
   const logArgs = rangeArg ? ['log', format, rangeArg] : ['log', format];

@@ -39,6 +39,7 @@ const DecisionScoringSchema = z.object({
   companyId: z.string().uuid().optional(),
   input: z.string().min(1),
   questions: z.record(
+    z.string(),
     z.object({
       type: z.enum(['noul', 'choice', 'score']),
       instructions: z.string().min(1),
@@ -48,7 +49,7 @@ const DecisionScoringSchema = z.object({
             true_description: z.string().optional(),
             false_description: z.string().optional(),
           }),
-          z.record(z.string()),
+          z.record(z.string(), z.string()),
           z.array(z.string()),
         ])
         .optional(),

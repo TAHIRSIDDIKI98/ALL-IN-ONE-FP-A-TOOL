@@ -136,7 +136,7 @@ export const DsrRequestSchema = z.object({
   requestedBy: z.string().uuid(),
   dueAt: z.string(),
   completedAt: z.string().nullable(),
-  resultSummaryJson: z.record(z.unknown()),
+  resultSummaryJson: z.record(z.string(), z.unknown()),
   createdAt: z.string(),
 });
 export type DsrRequest = z.infer<typeof DsrRequestSchema>;

@@ -21,22 +21,22 @@
 | 4 | Batch 1 | `WI-0063B` | Distributions & Alerts Drawer UI (`/board-pack`) | `docs/packets/WI-0063B.md` | `VERIFIED` | `S-010` | `A` | `NEON_AUDITED_PASS (S-016)` |
 | 5 | Batch 2 | `WI-0064A` | Dimension RBAC Core & API (`0020`) | `docs/packets/M4-BATCH-2.md` (§WI-0064A) | `VERIFIED` | `S-011` | `A` | `NEON_AUDITED_PASS (S-016)` |
 | 6 | Batch 2 | `WI-0064B` | Dimension RBAC UI (`/setup` + `/statements`) | `docs/packets/M4-BATCH-2.md` (§WI-0064B) | `VERIFIED` | `S-012` | `A` | `NEON_AUDITED_PASS (S-016)` |
-| 7 | Batch 2 | `WI-0065A` | SSO SAML/OIDC Core & API (`0021`) | `docs/packets/M4-BATCH-2.md` (§WI-0065A) | `VERIFIED` | `S-012` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 7 | Batch 2 | `WI-0065A` | SSO SAML/OIDC Core & API (`0021`) | `docs/packets/M4-BATCH-2.md` (§WI-0065A) | `IN_PROGRESS` | `S-012` | `A` | `NEON_AUDITED_PASS (S-016)` -> `DEMOTED_BY_AUDIT (DEC-050; Arena audit 78ac742)` |
 | 8 | Batch 2 | `WI-0065B` | SSO Sign-In & Setup UI (`/sign-in` + `/setup`) | `docs/packets/M4-BATCH-2.md` (§WI-0065B) | `VERIFIED` | `S-012` | `A` | `NEON_AUDITED_PASS (S-016)` |
 | 9 | Batch 3 | `WI-0066A` | SOX SoD & Threshold Core (`sox_oracle.json`) | `docs/packets/M4-BATCH-3.md` (§WI-0066A) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
-| 10 | Batch 3 | `WI-0066B` | SOX API (`0022`) & Approval SoD Enforcement | `docs/packets/M4-BATCH-3.md` (§WI-0066B) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 10 | Batch 3 | `WI-0066B` | SOX API (`0022`) & Approval SoD Enforcement | `docs/packets/M4-BATCH-3.md` (§WI-0066B) | `IN_PROGRESS` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` -> `DEMOTED_BY_AUDIT (DEC-050; Arena audit 78ac742)` |
 | 11 | Batch 3 | `WI-0066C` | SOX Controls UI (`/model-grid?tab=close`) | `docs/packets/M4-BATCH-3.md` (§WI-0066C) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
-| 12 | Batch 3 | `WI-0067A` | Privacy Data Map & DSR Core | `docs/packets/M4-BATCH-3.md` (§WI-0067A) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
-| 13 | Batch 3 | `WI-0067B` | DSR Erasure Cascade API (`0023`) | `docs/packets/M4-BATCH-3.md` (§WI-0067B) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 12 | Batch 3 | `WI-0067A` | Privacy Data Map & DSR Core | `docs/packets/M4-BATCH-3.md` (§WI-0067A) | `IN_PROGRESS` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` -> `DEMOTED_BY_AUDIT (DEC-050; Arena audit 78ac742)` |
+| 13 | Batch 3 | `WI-0067B` | DSR Erasure Cascade API (`0023`) | `docs/packets/M4-BATCH-3.md` (§WI-0067B) | `IN_PROGRESS` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` -> `DEMOTED_BY_AUDIT (DEC-050; Arena audit 78ac742)` |
 | 14 | Batch 3 | `WI-0067C` | Privacy & DSR Portal UI (`/setup`) | `docs/packets/M4-BATCH-3.md` (§WI-0067C) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
 | 15 | Batch 4 | `WI-0068A` | Structured `request_id` Tracing & FinOps Core | `docs/packets/M4-BATCH-4.md` (§WI-0068A) | `VERIFIED` | `S-014` | `A` | `NEON_AUDITED_PASS (S-016)` |
 | 16 | Batch 4 | `WI-0068B` | Dual-Key JWT Rotation Rehearsal (`session.ts`) | `docs/packets/M4-BATCH-4.md` (§WI-0068B) | `VERIFIED` | `S-014` | `A` | `NEON_AUDITED_PASS (S-016)` |
 | 17 | Batch 4 | `WI-0069A` | Billing & Entitlements API (`0024`) | `docs/packets/M4-BATCH-4.md` (§WI-0069A) | `VERIFIED` | `S-014` | `A` | `NEON_AUDITED_PASS (S-016)` |
-| 18 | Batch 4 | `WI-0069B` | Signed Stripe Webhook & Portal API | `docs/packets/M4-BATCH-4.md` (§WI-0069B) | `VERIFIED` | `S-014` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 18 | Batch 4 | `WI-0069B` | Signed Stripe Webhook & Portal API | `docs/packets/M4-BATCH-4.md` (§WI-0069B) | `IN_PROGRESS` | `S-014` | `A` | `NEON_AUDITED_PASS (S-016)` -> `DEMOTED_BY_AUDIT (DEC-050; Arena audit 78ac742)` |
 | 19 | Batch 4 | `WI-0069C` | Billing & Usage UI (`/setup`) | `docs/packets/M4-BATCH-4.md` (§WI-0069C) | `VERIFIED` | `S-014` | `A` | `NEON_AUDITED_PASS (S-016)` |
-| 20 | Batch 5 | `WI-0070A` | Public API v1, HMAC Webhooks & Flags (`0025`) | `docs/packets/M4-BATCH-5.md` (§WI-0070A) | `VERIFIED` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` |
-| 21 | Batch 5 | `WI-0070B` | API Keys, Webhooks & Flags UI (`/setup`) | `docs/packets/M4-BATCH-5.md` (§WI-0070B) | `VERIFIED` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` |
-| 22 | Batch 5 | `WI-0071` | PWA Read-Only Offline Cache & Conflict Rollback | `docs/packets/M4-BATCH-5.md` (§WI-0071) | `VERIFIED` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` |
+| 20 | Batch 5 | `WI-0070A` | Public API v1, HMAC Webhooks & Flags (`0025`) | `docs/packets/M4-BATCH-5.md` (§WI-0070A) | `IN_PROGRESS` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` -> `DEMOTED_BY_AUDIT (DEC-050; Arena audit 78ac742)` |
+| 21 | Batch 5 | `WI-0070B` | API Keys, Webhooks & Flags UI (`/setup`) | `docs/packets/M4-BATCH-5.md` (§WI-0070B) | `IN_PROGRESS` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` -> `DEMOTED_BY_AUDIT (DEC-050; Arena audit 78ac742)` |
+| 22 | Batch 5 | `WI-0071` | PWA Read-Only Offline Cache & Conflict Rollback | `docs/packets/M4-BATCH-5.md` (§WI-0071) | `IN_PROGRESS` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` -> `DEMOTED_BY_AUDIT (DEC-050; Arena audit 78ac742)` |
 | 23 | Batch 5 | `WI-0072` | Chaos Failure-Injection Suite & Incident Runbook | `docs/packets/M4-BATCH-5.md` (§WI-0072) | `VERIFIED` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` |
 | 24 | Batch 6 | `WI-0073` | `/core` Boundary/Mutation, A11y/RTL/375px & Export | `docs/packets/M4-BATCH-6.md` (§WI-0073) | `VERIFIED` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` |
 | 25 | Batch 6 | `WI-0074` | M4 Launch Deep Audit (`docs/m4-gate-review.md`) | `docs/packets/M4-BATCH-6.md` (§WI-0074) | `VERIFIED` | `S-015` | `A` | `NEON_AUDITED_PASS (S-016)` |
@@ -57,9 +57,9 @@
 | 6 | M5-B2 | `WI-0081B` | Warehouse Ingest API (`0028`) & UI | `docs/packets/M5-BATCH-2.md` (§WI-0081B) + `docs/m5-audit-report.md` | `EXISTS_UNVERIFIED` | `S-023` | `A` | `PENDING_NEON_AUDIT (M5-A07 closed)` |
 | 7 | M5-B2 | `WI-0082A` | BI Serving Star Schema (`0029` views + manifest) | `docs/packets/M5-BATCH-2.md` (§WI-0082A) + `docs/m5-audit-report.md` | `EXISTS_UNVERIFIED` | `S-023` | `A` | `PENDING_NEON_AUDIT (M5-A02 closed)` |
 | 8 | M5-B2 | `WI-0082B` | BI Serving `/v1/bi/exports` API & `/setup` UI | `docs/packets/M5-BATCH-2.md` (§WI-0082B) + `docs/m5-audit-report.md` | `EXISTS_UNVERIFIED` | `S-023` | `A` | `PENDING_NEON_AUDIT (M5-A02, M5-A07 closed)` |
-| 9 | M5-B2 | `WI-0083` | Slack & Teams Signed Interactive Approvals | `docs/packets/M5-BATCH-2.md` (§WI-0083) + `docs/m5-audit-report.md` | `EXISTS_UNVERIFIED` | `S-023` | `A` | `PENDING_NEON_AUDIT (M5-A03 closed)` |
+| 9 | M5-B2 | `WI-0083` | Slack & Teams Signed Interactive Approvals | `docs/packets/M5-BATCH-2.md` (§WI-0083) + `docs/m5-audit-report.md` | `IN_PROGRESS` | `S-023` | `A` | `PENDING_NEON_AUDIT (M5-A03 closed)` |
 | 10 | M5-B3 | `WI-0084A` | Data Residency Core (`0030`) & Egress Guard | `docs/packets/M5-BATCH-3.md` (§WI-0084A) + `docs/m5-audit-report.md` | `EXISTS_UNVERIFIED` | `S-023` | `A` | `PENDING_NEON_AUDIT (M5-A04 closed)` |
-| 11 | M5-B3 | `WI-0084B` | Data Residency API (`409` Lock) & `/setup` UI | `docs/packets/M5-BATCH-3.md` (§WI-0084B) + `docs/m5-audit-report.md` | `EXISTS_UNVERIFIED` | `S-023` | `A` | `PENDING_NEON_AUDIT (M5-A04, M5-A07 closed)` |
+| 11 | M5-B3 | `WI-0084B` | Data Residency API (`409` Lock) & `/setup` UI | `docs/packets/M5-BATCH-3.md` (§WI-0084B) + `docs/m5-audit-report.md` | `IN_PROGRESS` | `S-023` | `A` | `PENDING_NEON_AUDIT (M5-A04, M5-A07 closed)` |
 | 12 | M5-B3 | `WI-0085A` | Benchmarks v1 Core (`k>=5` Anonymity Engine) | `docs/packets/M5-BATCH-3.md` (§WI-0085A) | `VERIFIED` | `S-022*` | `A` | `NEON_AUDITED_PASS (S-022)` |
 | 13 | M5-B3 | `WI-0085B` | Benchmarks v1 API (`0031`) & Dashboard Overlay | `docs/packets/M5-BATCH-3.md` (§WI-0085B) + `docs/m5-audit-report.md` | `EXISTS_UNVERIFIED` | `S-023` | `A` | `PENDING_NEON_AUDIT (M5-A05, M5-A07 closed)` |
 | 14 | M5-B4 | `WI-0086A` | Marketplace Registry (`0032`) & Ed25519 Verifier | `docs/packets/M5-BATCH-4.md` (§WI-0086A) + `docs/m5-audit-report.md` | `EXISTS_UNVERIFIED` | `S-023` | `A` | `PENDING_NEON_AUDIT (M5-A06 closed)` |
@@ -92,11 +92,11 @@
 | 32 | DESK-B1 | `WI-0095A` | Persistent Disk PGLite, Loopback Auth & Backup | `docs/packets/DESKTOP-BATCH-1.md` (§WI-0095A) | `EXISTS_UNVERIFIED` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
 | 33 | DESK-B1 | `WI-0095B` | Bounded Node `worker_threads` Offload Pool | `docs/packets/DESKTOP-BATCH-1.md` (§WI-0095B) | `EXISTS_UNVERIFIED` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
 | 34 | DESK-B1 | `WI-0096A` | Native Formula-Rich `.xlsx` Board Pack Exports | `docs/packets/DESKTOP-BATCH-1.md` (§WI-0096A) | `EXISTS_UNVERIFIED` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
-| 35 | DESK-B1 | `WI-0096B` | C# `.NET 9` OpenXML & 128-bit `decimal` PoC | `docs/packets/DESKTOP-BATCH-1.md` (§WI-0096B) | `EXISTS_UNVERIFIED` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
+| 35 | DESK-B1 | `WI-0096B` | C# `.NET 9` OpenXML & 128-bit `decimal` PoC | `docs/packets/DESKTOP-BATCH-1.md` (§WI-0096B) | `IN_PROGRESS` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
 | 36 | DESK-B2 | `WI-0097A` | Thin C# `.NET 9` Edge WebView2 Host & DPAPI Vault | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0097A) | `EXISTS_UNVERIFIED` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
 | 37 | DESK-B2 | `WI-0097B` | One-Click Local HKCU Desktop Excel Sideloader | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0097B) | `EXISTS_UNVERIFIED` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
 | 38 | DESK-B2 | `WI-0098A` | Optional Local-Cloud Sync Bridge (`0038`) & UI | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0098A) | `EXISTS_UNVERIFIED` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
-| 39 | DESK-B2 | `WI-0098B` | Stage 2 NDJSON Bridge, MSIX & Desktop Exit Audit | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0098B) | `IN_PROGRESS_PARTIAL` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
+| 39 | DESK-B2 | `WI-0098B` | Stage 2 NDJSON Bridge, MSIX & Desktop Exit Audit | `docs/packets/DESKTOP-BATCH-2.md` (§WI-0098B) | `IN_PROGRESS` | `S-024` | `A` | `PENDING_NEON_AUDIT` |
 
 ---
 
@@ -106,18 +106,18 @@
 
 | # | Batch | WI ID | Title | Packet File & Section | Status | Session | Account | Neon Audit |
 |---|---|---|---|---|---|---|---|---|
-| 40 | W11-B1 | `WI-0099A` | Google Auth Convergence & Memory-Only OAuth | `docs/packets/WAVE11-BATCH-1.md` (§WI-0099A) | `EXISTS_UNVERIFIED` | `S-026` | `A` | `PENDING_NEON_AUDIT` |
-| 41 | W11-B1 | `WI-0099B` | Gemini AI Suite Auth, 20MB Limit & Grounding | `docs/packets/FLASH-W11-FIX.md` (§WI-0105A) | `IN_PROGRESS_PARTIAL` | `S-026/S-028` | `A` | `NEON_REJECTED_S028 (test-api-key/Mock/actorUserId -> WI-0105A)` |
-| 42 | W11-B1 | `WI-0100A` | Pure 3-Layer Sync & Rolling Retention Kernel | `docs/packets/WAVE11-BATCH-1.md` (§WI-0100A) | `EXISTS_UNVERIFIED` | `S-026` | `A` | `PENDING_NEON_AUDIT` |
-| 43 | W11-B1 | `WI-0100B` | Migration `0043_wave11_sync.sql`, Privacy & Repo | `docs/packets/WAVE11-BATCH-1.md` (§WI-0100B) | `EXISTS_UNVERIFIED` | `S-026` | `A` | `PENDING_NEON_AUDIT` |
-| 44 | W11-B2 | `WI-0101A` | IndexedDB Local-First Store & Mutation Outbox | `docs/packets/WAVE11-BATCH-2.md` (§WI-0101A) | `EXISTS_UNVERIFIED` | `S-027` | `A` | `PENDING_NEON_AUDIT` |
-| 45 | W11-B2 | `WI-0101B` | 3-Layer Sync HTTP Routes & Cloud/Firestore Sync | `docs/packets/FLASH-W11-FIX.md` (§WI-0105B) | `IN_PROGRESS_PARTIAL` | `S-027/S-028` | `A` | `NEON_REJECTED_S028 (hardcoded current-user uid -> WI-0105B)` |
-| 46 | W11-B2 | `WI-0102A` | Google Drive Hidden `appDataFolder` Sync | `docs/packets/FLASH-W11-FIX.md` (§WI-0105B) | `IN_PROGRESS_PARTIAL` | `S-027/S-028` | `A` | `NEON_REJECTED_S028 (sha256 empty fallback -> WI-0105B)` |
-| 47 | W11-B2 | `WI-0102B` | Visible `"FP&A App"` Folder & 5-Snapshot Retention | `docs/packets/FLASH-W11-FIX.md` (§WI-0105B) | `IN_PROGRESS_PARTIAL` | `S-027/S-028` | `A` | `NEON_REJECTED_S028 (unused pull / void err -> WI-0105B)` |
-| 48 | W11-B3 | `WI-0103A` | Keyless Google Picker & Dynamic Sheets Tabs I/O | `docs/packets/WAVE11-BATCH-3.md` (§WI-0103A) | `EXISTS_UNVERIFIED` | `S-027` | `A` | `PENDING_NEON_AUDIT` |
-| 49 | W11-B3 | `WI-0103B` | Wave 11 UI Panels Inside 7 Spine Routes | `docs/packets/FLASH-W11-FIX.md` (§WI-0105B) | `IN_PROGRESS_PARTIAL` | `S-027/S-028` | `A` | `NEON_REJECTED_S028 (unwired Picker/AI UI -> WI-0105B)` |
-| 50 | W11-B3 | `WI-0104A` | Stateless Vercel `/api/index.ts` & Warm Pool | `docs/packets/WAVE11-BATCH-3.md` (§WI-0104A) | `EXISTS_UNVERIFIED` | `S-027` | `A` | `PENDING_NEON_AUDIT` |
-| 51 | W11-B3 | `WI-0104B` | Wave 11 Integration Parity & Gate Review | `docs/packets/FLASH-AUDIT-CLOSE.md` (§WI-0108) | `IN_PROGRESS_PARTIAL` | `S-027/S-028` | `A` | `NEON_REJECTED_S028 (re-audit after WI-0105 -> WI-0108)` |
+| 40 | W11-B1 | `WI-0099A` | Google Auth Convergence & Memory-Only OAuth | `docs/packets/WAVE11-BATCH-1.md` (§WI-0099A) | `IN_PROGRESS` | `S-026` | `A` | `PENDING_NEON_AUDIT` |
+| 41 | W11-B1 | `WI-0099B` | Gemini AI Suite Auth, 20MB Limit & Grounding | `docs/packets/FLASH-W11-FIX.md` (§WI-0105A) | `IN_PROGRESS` | `S-026/S-028` | `A` | `NEON_REJECTED_S028 (test-api-key/Mock/actorUserId -> WI-0105A)` |
+| 42 | W11-B1 | `WI-0100A` | Pure 3-Layer Sync & Rolling Retention Kernel | `docs/packets/WAVE11-BATCH-1.md` (§WI-0100A) | `IN_PROGRESS` | `S-026` | `A` | `PENDING_NEON_AUDIT` |
+| 43 | W11-B1 | `WI-0100B` | Migration `0043_wave11_sync.sql`, Privacy & Repo | `docs/packets/WAVE11-BATCH-1.md` (§WI-0100B) | `IN_PROGRESS` | `S-026` | `A` | `PENDING_NEON_AUDIT` |
+| 44 | W11-B2 | `WI-0101A` | IndexedDB Local-First Store & Mutation Outbox | `docs/packets/WAVE11-BATCH-2.md` (§WI-0101A) | `IN_PROGRESS` | `S-027` | `A` | `PENDING_NEON_AUDIT` |
+| 45 | W11-B2 | `WI-0101B` | 3-Layer Sync HTTP Routes & Cloud/Firestore Sync | `docs/packets/FLASH-W11-FIX.md` (§WI-0105B) | `EXISTS_UNVERIFIED` | `S-027/S-028` | `A` | `NEON_REJECTED_S028 (hardcoded current-user uid -> WI-0105B)` |
+| 46 | W11-B2 | `WI-0102A` | Google Drive Hidden `appDataFolder` Sync | `docs/packets/FLASH-W11-FIX.md` (§WI-0105B) | `IN_PROGRESS` | `S-027/S-028` | `A` | `NEON_REJECTED_S028 (sha256 empty fallback -> WI-0105B)` |
+| 47 | W11-B2 | `WI-0102B` | Visible `"FP&A App"` Folder & 5-Snapshot Retention | `docs/packets/FLASH-W11-FIX.md` (§WI-0105B) | `EXISTS_UNVERIFIED` | `S-027/S-028` | `A` | `NEON_REJECTED_S028 (unused pull / void err -> WI-0105B)` |
+| 48 | W11-B3 | `WI-0103A` | Keyless Google Picker & Dynamic Sheets Tabs I/O | `docs/packets/WAVE11-BATCH-3.md` (§WI-0103A) | `IN_PROGRESS` | `S-027` | `A` | `PENDING_NEON_AUDIT` |
+| 49 | W11-B3 | `WI-0103B` | Wave 11 UI Panels Inside 7 Spine Routes | `docs/packets/FLASH-W11-FIX.md` (§WI-0105B) | `EXISTS_UNVERIFIED` | `S-027/S-028` | `A` | `NEON_REJECTED_S028 (unwired Picker/AI UI -> WI-0105B)` |
+| 50 | W11-B3 | `WI-0104A` | Stateless Vercel `/api/index.ts` & Warm Pool | `docs/packets/WAVE11-BATCH-3.md` (§WI-0104A) | `IN_PROGRESS` | `S-027` | `A` | `PENDING_NEON_AUDIT` |
+| 51 | W11-B3 | `WI-0104B` | Wave 11 Integration Parity & Gate Review | `docs/packets/FLASH-AUDIT-CLOSE.md` (§WI-0108) | `EXISTS_UNVERIFIED` | `S-027/S-028` | `A` | `NEON_REJECTED_S028 (re-audit after WI-0105 -> WI-0108)` |
 
 ---
 
@@ -127,12 +127,12 @@
 
 | # | Batch | WI ID | Title | Packet File & Section | Status | Session | Account | Neon Audit |
 |---|---|---|---|---|---|---|---|---|
-| 52 | W12-FIX | `WI-0105A` | Remediate AI Suite Key, Mock & `actorUserId` UUID | `docs/packets/FLASH-W11-FIX.md` (§WI-0105A) | `EXISTS_UNVERIFIED` | `S-029` | `A` | `PENDING_NEON_AUDIT` |
-| 53 | W12-FIX | `WI-0105B` | Remediate Sync UID, Drive SHA-256 & 7-Spine UI | `docs/packets/FLASH-W11-FIX.md` (§WI-0105B) | `EXISTS_UNVERIFIED` | `S-029` | `A` | `PENDING_NEON_AUDIT` |
-| 54 | W12-WIN | `WI-0106` | Win11 Host Path, MSIX PNGs, xUnit & Agent Kit (`closes WI-0098B`) | `docs/packets/FLASH-WIN11-READY.md` (§WI-0106) | `EXISTS_UNVERIFIED` | `S-029` | `A` | `PENDING_NEON_AUDIT` |
+| 52 | W12-FIX | `WI-0105A` | Remediate AI Suite Key, Mock & `actorUserId` UUID | `docs/packets/FLASH-W11-FIX.md` (§WI-0105A) | `IN_PROGRESS` | `S-029` | `A` | `PENDING_NEON_AUDIT` |
+| 53 | W12-FIX | `WI-0105B` | Remediate Sync UID, Drive SHA-256 & 7-Spine UI | `docs/packets/FLASH-W11-FIX.md` (§WI-0105B) | `IN_PROGRESS` | `S-029` | `A` | `PENDING_NEON_AUDIT` |
+| 54 | W12-WIN | `WI-0106` | Win11 Host Path, MSIX PNGs, xUnit & Agent Kit (`closes WI-0098B`) | `docs/packets/FLASH-WIN11-READY.md` (§WI-0106) | `IN_PROGRESS` | `S-029` | `A` | `PENDING_NEON_AUDIT` |
 | 55 | W12-POL | `WI-0107A` | AI Document-to-Budget Extract & Review (`/import`) | `docs/packets/FLASH-FPA-POLISH.md` (§WI-0107A) | `EXISTS_UNVERIFIED` | `S-029` | `A` | `PENDING_NEON_AUDIT` |
 | 56 | W12-POL | `WI-0107B` | Interactive Sensitivity Sliders (`/model-grid?tab=planning`) | `docs/packets/FLASH-FPA-POLISH.md` (§WI-0107B) | `EXISTS_UNVERIFIED` | `S-029` | `A` | `PENDING_NEON_AUDIT` |
-| 57 | W12-POL | `WI-0107C` | Custom KPI Formula Builder (`/statements?tab=dashboards`) | `docs/packets/FLASH-FPA-POLISH.md` (§WI-0107C) | `EXISTS_UNVERIFIED` | `S-029` | `A` | `PENDING_NEON_AUDIT` |
+| 57 | W12-POL | `WI-0107C` | Custom KPI Formula Builder (`/statements?tab=dashboards`) | `docs/packets/FLASH-FPA-POLISH.md` (§WI-0107C) | `IN_PROGRESS` | `S-029` | `A` | `PENDING_NEON_AUDIT` |
 | 58 | W12-AUD | `WI-0108` | Final Gate Verification & Master Report Sync | `docs/packets/FLASH-AUDIT-CLOSE.md` (§WI-0108) | `EXISTS_UNVERIFIED` | `S-029` | `A` | `PENDING_NEON_AUDIT` |
 
 *(Non-Agent gates skipped automatically by Executors: `WI-0057-EXT`, `WI-0058-EXT`, `WI-0059-OWN`, `WI-0065-EXT`, `WI-0069-OWN`, `WI-0075-EXT`, `WI-0076-EXT`, `WI-0077-OWN`, `WI-0078-OWN`, `WI-0080-EXT`, `WI-0087-EXT`, `WI-0088-OWN`, `WI-0093-OWN`, `WI-0094-OWN`, `WI-0098-OWN` — 15 total.)*
@@ -862,3 +862,14 @@
 - **Unfinished / Deviations / Traps Hit**: `.NET 9` desktop compilation, xUnit `dotnet test`, EV signing (`WI-0098-OWN`), and Neon `S-030` promotion audit occur outside this Executor session.
 - **Commit**: `local-sandbox (no .git)`
 
+
+### [DEC-050] — Governance Re-Baseline & Plan-of-Record Reconciliation | Session: S-030 | Account: A | UTC: 2026-12-08T11:20:00Z
+- **Status**: `DEC-050 RATIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
+- **Packet Followed**: `docs/reports/ARENA-FULL-AUDIT/AUDIT_REPORT_78AC742.md` (owner-directed remediation)
+- **Files Created**: `docs/handover/H-030.md`, `.github/workflows/ci.yml`
+- **Files Modified**: `scripts/commit-baseline.json`, `scripts/session-contract.mjs`, `scripts/gates.test.ts`, `scripts/integrity-ratchet.json`, `docs/SCOPE_REGISTER.md`, `docs/WORK_PLAN.md`, `docs/WORK_PLAN.csv`, `TASKBOARD.md`, `docs/DECISIONS.md`, `SESSION_START.md`, `docs/SESSION_LOG.md`, `docs/EXECUTOR_LOG.md`, `MASTER_PROMPT.md`, `fixtures/oracles/calendar/README.md`, `fixtures/oracles/calendar/CHECKSUMS.json`
+- **Migrations / Schema Snapshot**: `None` (`86` base SQL tables + `5` BI views frozen)
+- **Tests Run & Real Output**: `npm run verify` (17/17 gates green, vitest green, `tsc` client + server `0`); `node scripts/work-integrity.mjs --update-ratchet` (real run)
+- **Key Checks Verified**: S-COMMIT (`INT8`) and session-contract `SC5`/`SC6` now enforce from `d6575e1` (first compliant commit after audit HEAD `78ac742`); `32` published commits and the `11` pre-audit commits without WI ids / session rows are grandfathered without history rewrite; plan of record reconciled to disk (`115` `VERIFIED`, `37` `EXISTS_UNVERIFIED`, `24` `IN_PROGRESS`, `15` `DEFERRED`); eight `VERIFIED` WIs disproved by the audit demoted to `IN_PROGRESS`; calendar fixture README no longer cites a non-existent `core/calendar.rs`.
+- **Unfinished / Deviations / Traps Hit**: audit findings `F-01`–`F-38` remain open and are remediated in the following commits of this session; Playwright E2E, Windows 11 / `.NET 9`, and remote Neon parity are unverifiable in this sandbox.
+- **Commit**: `d6575e1` (dependency remediation, WI-0001) + this governance commit

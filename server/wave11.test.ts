@@ -105,7 +105,7 @@ describe('Wave 11 AI Suite & 3-Layer Sync Backend Tests', () => {
         .post(`/api/companies/${companyId}/workspace-sync/backups`)
         .set('Authorization', `Bearer ${token}`)
         .send({
-          id: `22222222-3333-4444-5555-${String(i).padStart(12, '0')}`,
+          id: `22222222-3333-4444-8555-${String(i).padStart(12, '0')}`,
           snapshotSha256: `${String(i).repeat(12)}${'0'.repeat(52)}`,
           snapshotJson: JSON.stringify({ version: i }),
           label: `Backup #${i}`
