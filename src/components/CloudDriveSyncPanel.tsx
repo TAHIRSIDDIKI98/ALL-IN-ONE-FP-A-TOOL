@@ -6,7 +6,16 @@ import {
   writeAppDataEnvelope,
   uploadRollingDriveBackup,
 } from '../services/googleDriveSync.js';
-import { createApiClient } from '../api/client.js';
+import {
+  ZERO_SHA256,
+  SYNC_CONFLICT_CODE,
+  SyncConflictError,
+  flushSyncOutbox,
+  type ConflictResolution,
+  type SyncPushResponse,
+} from '../services/cloudSyncService.js';
+import { createApiClient, ApiClientError } from '../api/client.js';
+import type { WorkspaceEnvelope } from '../../shared/wave11Sync.js';
 
 interface CloudDriveSyncPanelProps {
   companyId: string;
@@ -27,6 +36,25 @@ export const CloudDriveSyncPanel: React.FC<CloudDriveSyncPanelProps> = ({
   const [resolutionChoice, setResolutionChoice] = useState<'local' | 'cloud' | 'manual'>('local');
   const [pendingCount, setPendingCount] = useState<number>(0);
   const [backups, setBackups] = useState<Array<{ id: string; label: string; created_at: string }>>([]);
+  const [cloudSha256, setCloudSha256] = useState<string | null>(null);
+  const [baseSha256, setBaseSha256] = useState<string | null>(null);
+  const [localSha256, setLocalSha256] = useState<string | null>(null);
+
+  const shortHash = (hash: string | null): string => (hash ? `${hash.slice(0, 12)}…` : 'unknown');
+
+  const isConflictError = (err: unknown): boolean =>
+    err instanceof SyncConflictError ||
+    (err instanceof ApiClientError && err.code === SYNC_CONFLICT_CODE);
+
+  const markConflict = (err: unknown): void => {
+    setConflictDetected(true);
+    setSyncStatus('conflict');
+    setError(
+      err instanceof Error && err.message.length > 0
+        ? `${SYNC_CONFLICT_CODE}: ${err.message}`
+        : SYNC_CONFLICT_CODE,
+    );
+  };
 
   const apiClient = useMemo(
     () => createApiClient({ getToken: () => authToken ?? getCachedGoogleAccessToken() }),
@@ -41,6 +69,8 @@ export const CloudDriveSyncPanel: React.FC<CloudDriveSyncPanelProps> = ({
       const mutations = await listPendingMutations(companyId);
       setPendingCount(mutations.length);
       const localEnv = await loadLocalEnvelope(companyId);
+      setLocalSha256(localEnv?.sha256 ?? null);
+      setBaseSha256(localEnv?.baseSha256 ?? null);
       if (localEnv) {
         setSyncStatus('local_loaded');
       }
@@ -52,15 +82,26 @@ export const CloudDriveSyncPanel: React.FC<CloudDriveSyncPanelProps> = ({
       }
 
       try {
-        const statusRes = (await apiClient.getWorkspaceSyncStatus(companyId)) as {
+        // The server can only detect a divergence when the client states the ancestor it synced
+        // from, so the local digest and its recorded base are always sent.
+        const statusRes = (await apiClient.getWorkspaceSyncStatus(companyId, {
+          localSha256: localEnv?.sha256 ?? ZERO_SHA256,
+          baseSha256: localEnv?.baseSha256 ?? ZERO_SHA256,
+        })) as {
           status?: string;
           requiresManualChoice?: boolean;
+          cloudSha256?: string;
+          baseSha256?: string;
         };
         if (statusRes) {
           setSyncStatus(statusRes.status ?? 'synced');
-          if (statusRes.requiresManualChoice) {
-            setConflictDetected(true);
-          }
+          setCloudSha256(statusRes.cloudSha256 ?? null);
+          setBaseSha256(statusRes.baseSha256 ?? localEnv?.baseSha256 ?? null);
+          setConflictDetected(
+            statusRes.requiresManualChoice === true ||
+              statusRes.status === 'conflict' ||
+              statusRes.status === 'remote_ahead',
+          );
         }
       } catch (err: unknown) {
         setError(err instanceof Error ? `Cloud sync status unavailable: ${err.message}` : 'CLOUD_STATUS_FAILED');
@@ -102,6 +143,31 @@ export const CloudDriveSyncPanel: React.FC<CloudDriveSyncPanelProps> = ({
     }
   };
 
+  const applyCloudEnvelope = async (): Promise<boolean> => {
+    const pullRes = (await apiClient.pullWorkspaceSync(companyId)) as {
+      envelope: { encrypted_payload?: string; payload_sha256?: string } | null;
+      baseSha256?: string;
+    };
+    if (!pullRes.envelope) {
+      setDriveWarning('No cloud envelope exists yet for this company.');
+      return false;
+    }
+    const parsed = JSON.parse(pullRes.envelope.encrypted_payload ?? '{}') as WorkspaceEnvelope;
+    const sha = pullRes.baseSha256 ?? pullRes.envelope.payload_sha256 ?? ZERO_SHA256;
+    await saveLocalEnvelope(
+      companyId,
+      { ...parsed, accounts: (parsed.accounts ?? []).map((a) => ({ code: a.code, amount: a.amount })) },
+      sha,
+      sha,
+    );
+    setLocalSha256(sha);
+    setBaseSha256(sha);
+    setCloudSha256(sha);
+    setConflictDetected(false);
+    setSyncStatus('cloud_pulled');
+    return true;
+  };
+
   const handlePushSync = async () => {
     try {
       setError(null);
@@ -111,23 +177,82 @@ export const CloudDriveSyncPanel: React.FC<CloudDriveSyncPanelProps> = ({
       if (!local) {
         throw new Error('NO_LOCAL_ENVELOPE');
       }
-      await apiClient.pushWorkspaceSync(companyId, {
+
+      let resolution: ConflictResolution | undefined;
+      if (conflictDetected) {
+        if (resolutionChoice === 'cloud') {
+          await applyCloudEnvelope();
+          return;
+        }
+        if (resolutionChoice === 'manual') {
+          setDriveWarning('Manual review selected: nothing was written. Export both copies before deciding.');
+          return;
+        }
+        resolution = 'keep_local';
+      }
+
+      const pushRes = (await apiClient.pushWorkspaceSync(companyId, {
         envelope: local.envelope,
-        baseSha256: local.sha256,
-        resolution: conflictDetected ? resolutionChoice : undefined,
-      });
+        // An unknown ancestor is sent as the empty digest; the server then refuses the write
+        // unless the cloud really is empty or the user explicitly chooses "Keep Local".
+        baseSha256: local.baseSha256 ?? ZERO_SHA256,
+        resolution,
+      })) as SyncPushResponse;
+
+      const newBase = pushRes.baseSha256 ?? local.sha256;
+      await saveLocalEnvelope(companyId, local.envelope, local.sha256, newBase);
+      setBaseSha256(newBase);
+      setCloudSha256(newBase);
 
       if (getCachedGoogleAccessToken()) {
         await writeAppDataEnvelope(companyId, local.envelope, null);
       }
 
+      await flushSyncOutbox(apiClient, companyId);
+      setPendingCount((await listPendingMutations(companyId)).length);
       setConflictDetected(false);
       setSyncStatus('synced');
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'PUSH_FAILED';
-      setError(message);
-      if (message.includes('CONFLICT')) {
-        setConflictDetected(true);
+      if (isConflictError(err)) {
+        markConflict(err);
+      } else {
+        const message = err instanceof Error ? err.message : 'PUSH_FAILED';
+        setError(message);
+        if (message.includes('CONFLICT')) {
+          setConflictDetected(true);
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePullFromCloud = async () => {
+    try {
+      setError(null);
+      setDriveWarning(null);
+      setLoading(true);
+      await applyCloudEnvelope();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'CLOUD_PULL_FAILED');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReplayOutbox = async () => {
+    try {
+      setError(null);
+      setDriveWarning(null);
+      setLoading(true);
+      const flushed = await flushSyncOutbox(apiClient, companyId);
+      setPendingCount((await listPendingMutations(companyId)).length);
+      setDriveWarning(flushed > 0 ? `Replayed ${flushed} queued envelope(s).` : 'No replayable queued envelopes.');
+    } catch (err: unknown) {
+      if (isConflictError(err)) {
+        markConflict(err);
+      } else {
+        setError(err instanceof Error ? err.message : 'OUTBOX_REPLAY_FAILED');
       }
     } finally {
       setLoading(false);
@@ -151,7 +276,10 @@ export const CloudDriveSyncPanel: React.FC<CloudDriveSyncPanelProps> = ({
           accounts: driveFile.envelope.accounts.map((a) => ({ code: a.code, amount: a.amount })),
         },
         driveFile.sha256,
+        driveFile.sha256,
       );
+      setLocalSha256(driveFile.sha256);
+      setBaseSha256(driveFile.sha256);
       setSyncStatus('drive_pulled');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'DRIVE_PULL_FAILED');
@@ -278,6 +406,9 @@ export const CloudDriveSyncPanel: React.FC<CloudDriveSyncPanelProps> = ({
         <div className="p-4 bg-amber-950/80 border border-amber-700 text-amber-200 rounded space-y-3">
           <h3 className="font-semibold text-amber-100">Sync Conflict Detected</h3>
           <p className="text-sm">Remote cloud envelope and local envelope have diverged. Choose a resolution strategy:</p>
+          <p className="text-xs font-mono text-amber-100">
+            local {shortHash(localSha256)} · base {shortHash(baseSha256)} · cloud {shortHash(cloudSha256)}
+          </p>
           <div className="flex gap-4 items-center">
             <label className="text-sm flex items-center gap-2">
               <input
@@ -320,6 +451,8 @@ export const CloudDriveSyncPanel: React.FC<CloudDriveSyncPanelProps> = ({
           <h3 className="text-sm font-medium text-slate-300 mb-1">Layer 2: Cloud SQL / Firestore</h3>
           <p className="text-lg font-semibold capitalize text-emerald-400">{syncStatus}</p>
           <p className="text-xs text-slate-400 mt-1">Serverless authoritative state.</p>
+          <p className="text-xs font-mono text-slate-400 mt-1">base {shortHash(baseSha256)}</p>
+          <p className="text-xs font-mono text-slate-400">cloud {shortHash(cloudSha256)}</p>
         </div>
         <div className="p-4 bg-slate-800/60 rounded border border-slate-700">
           <h3 className="text-sm font-medium text-slate-300 mb-1">Layer 3: Google Drive AppData</h3>
@@ -339,11 +472,27 @@ export const CloudDriveSyncPanel: React.FC<CloudDriveSyncPanelProps> = ({
         </button>
         <button
           type="button"
+          onClick={() => void handlePullFromCloud()}
+          disabled={loading}
+          className="px-4 py-2 bg-sky-700 hover:bg-sky-600 disabled:opacity-50 text-white font-medium rounded text-sm transition-colors"
+        >
+          Pull from Cloud
+        </button>
+        <button
+          type="button"
           onClick={() => void handlePullFromDrive()}
           disabled={loading}
           className="px-4 py-2 bg-indigo-700 hover:bg-indigo-600 disabled:opacity-50 text-white font-medium rounded text-sm transition-colors"
         >
           Pull from Drive AppData
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleReplayOutbox()}
+          disabled={loading || pendingCount === 0}
+          className="px-4 py-2 bg-amber-700 hover:bg-amber-600 disabled:opacity-50 text-white font-medium rounded text-sm transition-colors"
+        >
+          Replay Queued ({pendingCount})
         </button>
         <button
           type="button"

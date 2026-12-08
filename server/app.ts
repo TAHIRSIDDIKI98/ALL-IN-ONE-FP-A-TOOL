@@ -6322,6 +6322,9 @@ export function createSpineApp(context: SpineContext) {
 
 
 
+  const ZERO_SHA256 = '0'.repeat(64);
+  const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+
   const WorkspaceSyncPushRequestSchema = z.object({
     envelope: WorkspaceEnvelopeSchema,
     baseSha256: z.string().regex(/^[0-9a-f]{64}$/),
@@ -6342,15 +6345,23 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { companyId } = await requireCompanyActor(req);
-        const readHash = (key: string): string => {
+        // `baseSha256` is the last cloud digest this client synced with (the common ancestor).
+        // Without it the server used to assume base == cloud, which made `conflict` unreachable.
+        const readHash = (key: string): string | null => {
           const raw = req.query[key];
-          return typeof raw === 'string' && raw.trim().length === 64 ? raw.trim() : '0'.repeat(64);
+          if (raw === undefined) return null;
+          if (typeof raw !== 'string' || !SHA256_HEX_RE.test(raw.trim())) {
+            throw new AppError('VALIDATION_FAILED', {
+              details: { issues: [`${key}: expected 64 lowercase hex characters`] },
+            });
+          }
+          return raw.trim();
         };
-        const localSha256 = readHash('localSha256');
-        const driveSha256 = readHash('driveSha256');
+        const localSha256 = readHash('localSha256') ?? ZERO_SHA256;
         const cloudEnv = await getLatestWorkspaceEnvelope(db, companyId);
-        const cloudSha256 = cloudEnv ? String(cloudEnv.payload_sha256) : '0'.repeat(64);
-        const baseSha256 = cloudSha256;
+        const cloudSha256 = cloudEnv ? String(cloudEnv.payload_sha256) : ZERO_SHA256;
+        const baseSha256 = readHash('baseSha256') ?? cloudSha256;
+        const driveSha256 = readHash('driveSha256') ?? baseSha256;
         const audit = await verifyCompanyAuditLog(db, companyId);
 
         if (!audit.valid) {
@@ -6358,7 +6369,10 @@ export function createSpineApp(context: SpineContext) {
             status: 'blocked',
             action: 'AUDIT_CHAIN_BROKEN',
             requiresManualChoice: false,
+            baseSha256,
+            localSha256,
             cloudSha256,
+            driveSha256,
             schemaVersion: cloudEnv ? Number(cloudEnv.schema_version) : 1,
             updatedAt: cloudEnv ? String(cloudEnv.updated_at) : new Date().toISOString(),
           });
@@ -6377,7 +6391,10 @@ export function createSpineApp(context: SpineContext) {
           status: evaluation.status,
           action: evaluation.action,
           requiresManualChoice: evaluation.requiresManualChoice,
+          baseSha256,
+          localSha256,
           cloudSha256,
+          driveSha256,
           schemaVersion: cloudEnv ? Number(cloudEnv.schema_version) : 1,
           updatedAt: cloudEnv ? String(cloudEnv.updated_at) : new Date().toISOString(),
         });
@@ -6396,6 +6413,11 @@ export function createSpineApp(context: SpineContext) {
         const { companyId, userId } = await requireCompanyActor(req);
         await requireSyncEditor(companyId, userId);
         const body = parseBody(WorkspaceSyncPushRequestSchema, req.body);
+        if (body.envelope.companyId !== companyId) {
+          throw new AppError('VALIDATION_FAILED', {
+            details: { issues: ['envelope.companyId: must match the route company'] },
+          });
+        }
         const audit = await verifyCompanyAuditLog(db, companyId);
         if (!audit.valid) {
           throw new AppError('AUDIT_CHAIN_BROKEN');
@@ -6405,17 +6427,49 @@ export function createSpineApp(context: SpineContext) {
         const envelopeSha256 = computed.sha256;
 
         const cloudEnv = await getLatestWorkspaceEnvelope(db, companyId);
-        const cloudSha256 = cloudEnv ? String(cloudEnv.payload_sha256) : '0'.repeat(64);
+        const cloudSha256 = cloudEnv ? String(cloudEnv.payload_sha256) : ZERO_SHA256;
+        // The client states the digest it last synced with; a stale base means the cloud (or the
+        // Drive mirror) moved on and an unconditional write would destroy the other side's work.
+        const baseSha256 = body.baseSha256;
+        const driveSha256 = body.driveSha256 ?? baseSha256;
         const evaluation = evaluateThreeLayerSync({
-          baseSha256: cloudSha256,
+          baseSha256,
           localSha256: envelopeSha256,
           cloudSha256,
-          driveSha256: body.driveSha256 ?? cloudSha256,
+          driveSha256,
           auditChainValid: audit.valid,
         });
 
-        if (evaluation.status === 'conflict' && body.resolution === undefined) {
-          throw new AppError('SYNC_CONFLICT_MANUAL_REVIEW');
+        if (evaluation.status !== 'in_sync' && evaluation.status !== 'local_ahead') {
+          // Only an explicit `keep_local` resolves a divergence. `pull_cloud`/`pull_drive` mean the
+          // client intends to pull, and `manual_review` means a human decides, so neither may write.
+          if (body.resolution !== 'keep_local') {
+            throw new AppError('SYNC_CONFLICT_MANUAL_REVIEW', {
+              details: {
+                status: evaluation.status,
+                action: evaluation.action,
+                requiresManualChoice: true,
+                baseSha256,
+                localSha256: envelopeSha256,
+                cloudSha256,
+                driveSha256,
+                resolution: body.resolution ?? null,
+              },
+            });
+          }
+        }
+
+        if (envelopeSha256 === cloudSha256 && cloudEnv) {
+          res.status(200).json({
+            envelope: cloudEnv,
+            status: 'in_sync',
+            action: 'noop',
+            pushed: false,
+            baseSha256: cloudSha256,
+            previousCloudSha256: cloudSha256,
+            resolution: null,
+          });
+          return;
         }
 
         const updated = await upsertWorkspaceEnvelope(db, {
@@ -6426,12 +6480,21 @@ export function createSpineApp(context: SpineContext) {
           payloadSha256: envelopeSha256,
           manifestJson: JSON.stringify(body.envelope.accounts),
           encryptedPayload: JSON.stringify(body.envelope),
+          syncContext: {
+            baseSha256,
+            previousCloudSha256: cloudSha256,
+            resolution: body.resolution ?? null,
+          },
         });
 
         res.status(200).json({
           envelope: updated,
           status: 'in_sync',
           action: 'noop',
+          pushed: true,
+          baseSha256: envelopeSha256,
+          previousCloudSha256: cloudSha256,
+          resolution: body.resolution ?? null,
         });
       } catch (error) {
         next(error);
@@ -6451,7 +6514,8 @@ export function createSpineApp(context: SpineContext) {
           throw new AppError('AUDIT_CHAIN_BROKEN');
         }
         const envelope = await getLatestWorkspaceEnvelope(db, companyId);
-        res.status(200).json({ envelope });
+        const cloudSha256 = envelope ? String(envelope.payload_sha256) : ZERO_SHA256;
+        res.status(200).json({ envelope, baseSha256: cloudSha256 });
       } catch (error) {
         next(error);
       }

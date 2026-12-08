@@ -3,8 +3,17 @@ import type { WorkspaceEnvelope, AiChatThread } from '../../shared/wave11Sync.js
 const DB_NAME = 'onefpa_workspace_v1';
 const DB_VERSION = 1;
 
+export interface LocalEnvelopeRecord {
+  companyId: string;
+  envelope: WorkspaceEnvelope;
+  sha256: string;
+  /** Cloud digest this copy was last synced with; `null` means "unknown, ask the server". */
+  baseSha256: string | null;
+  updatedAt: string;
+}
+
 const memoryFallback = {
-  envelopes: new Map<string, { companyId: string; envelope: WorkspaceEnvelope; sha256: string; updatedAt: string }>(),
+  envelopes: new Map<string, LocalEnvelopeRecord>(),
   outbox: new Map<string, { id: string; companyId: string; kind: string; payloadJson: string; createdAt: string }>(),
   ai_threads: new Map<string, AiChatThread>(),
 };
@@ -47,31 +56,49 @@ export async function saveLocalEnvelope(
   companyId: string,
   envelope: WorkspaceEnvelope,
   sha256: string,
-): Promise<{ companyId: string; sha256: string; updatedAt: string }> {
+  baseSha256: string | null = null,
+): Promise<{ companyId: string; sha256: string; baseSha256: string | null; updatedAt: string }> {
   if (hasForbiddenSecrets(envelope)) {
     throw new Error('SECURITY_VIOLATION: Attempted to persist authentication secrets in local storage store.');
   }
   const updatedAt = new Date().toISOString();
-  const record = { companyId, envelope, sha256, updatedAt };
+  const record: LocalEnvelopeRecord = { companyId, envelope, sha256, baseSha256, updatedAt };
 
   const db = await openDb();
   if (!db) {
     memoryFallback.envelopes.set(companyId, record);
-    return { companyId, sha256, updatedAt };
+    return { companyId, sha256, baseSha256, updatedAt };
   }
 
   return new Promise((resolve, reject) => {
     const tx = db.transaction('envelopes', 'readwrite');
     const store = tx.objectStore('envelopes');
     const req = store.put(record);
-    req.onsuccess = () => resolve({ companyId, sha256, updatedAt });
+    req.onsuccess = () => resolve({ companyId, sha256, baseSha256, updatedAt });
     req.onerror = () => reject(req.error);
   });
 }
 
-export async function loadLocalEnvelope(
-  companyId: string,
-): Promise<{ companyId: string; envelope: WorkspaceEnvelope; sha256: string; updatedAt: string } | null> {
+function normalizeEnvelopeRecord(raw: unknown): LocalEnvelopeRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as Partial<LocalEnvelopeRecord> & { baseSha256?: unknown };
+  if (typeof candidate.companyId !== 'string' || typeof candidate.sha256 !== 'string' || !candidate.envelope) {
+    return null;
+  }
+  return {
+    companyId: candidate.companyId,
+    envelope: candidate.envelope,
+    sha256: candidate.sha256,
+    // Records written before base tracking existed carry no ancestor: keep that explicit as `null`
+    // rather than inventing a base that would authorise an overwrite.
+    baseSha256: typeof candidate.baseSha256 === 'string' && /^[0-9a-f]{64}$/.test(candidate.baseSha256)
+      ? candidate.baseSha256
+      : null,
+    updatedAt: typeof candidate.updatedAt === 'string' ? candidate.updatedAt : new Date(0).toISOString(),
+  };
+}
+
+export async function loadLocalEnvelope(companyId: string): Promise<LocalEnvelopeRecord | null> {
   const db = await openDb();
   if (!db) {
     return memoryFallback.envelopes.get(companyId) ?? null;
@@ -81,7 +108,7 @@ export async function loadLocalEnvelope(
     const tx = db.transaction('envelopes', 'readonly');
     const store = tx.objectStore('envelopes');
     const req = store.get(companyId);
-    req.onsuccess = () => resolve(req.result ?? null);
+    req.onsuccess = () => resolve(normalizeEnvelopeRecord(req.result));
     req.onerror = () => reject(req.error);
   });
 }
