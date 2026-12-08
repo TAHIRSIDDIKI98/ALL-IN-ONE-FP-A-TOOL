@@ -369,13 +369,14 @@ function checkGitCommitsAndAuthority(rootDir, sessionRows, opts, violations) {
       );
     }
 
-    // SC6: Feature commit must map to a SESSION_LOG.md row (by SHA prefix or cited WI id)
+    // SC6: Feature commit must map to a SESSION_LOG.md row (by SHA prefix or cited WI id).
+    // A row that records the commit SHA is authoritative: several sessions can claim the same WI,
+    // so falling back to the first WI match would attribute a later session's commit to an earlier
+    // (possibly executor) session and fire SC7 against the wrong author.
     const short7 = hash.slice(0, 7);
-    const matchedRow = sessionRows.find((row) => {
-      if (row.commits.includes(short7) || row.commits.includes(hash)) return true;
-      if (wiMatch && row.wiClaimed.includes(wiMatch[0])) return true;
-      return false;
-    });
+    const shaRow = sessionRows.find((row) => row.commits.includes(short7) || row.commits.includes(hash));
+    const wiRow = wiMatch ? sessionRows.find((row) => row.wiClaimed.includes(wiMatch[0])) : undefined;
+    const matchedRow = shaRow ?? wiRow;
     if (!matchedRow) {
       violations.push(
         `SC6_COMMIT_SESSION_LOG: Feature commit ${short7} ("${subject}") has no corresponding docs/SESSION_LOG.md row`,

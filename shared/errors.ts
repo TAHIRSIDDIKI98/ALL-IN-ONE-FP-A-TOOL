@@ -40,6 +40,7 @@ export const ERROR_CODES = [
   'SYNC_CONFLICT_MANUAL_REVIEW',
   'AUDIT_CHAIN_BROKEN',
   'INTEGRATION_NOT_CONFIGURED',
+  'SCHEMA_NOT_READY',
   'INTERNAL_ERROR',
 ] as const;
 
@@ -273,6 +274,12 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorSpec> = {
     retryable: true,
     defaultUserMessage: 'This integration is not configured on the server.',
     hint: 'Set the integration signing secret in the server environment and retry.',
+  },
+  SCHEMA_NOT_READY: {
+    httpStatus: 503,
+    retryable: true,
+    defaultUserMessage: 'The database schema is behind this build of the server.',
+    hint: 'Run the release migration step (npm run db:migrate) against this database, then retry.',
   },
   INTERNAL_ERROR: {
     httpStatus: 500,

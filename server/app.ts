@@ -45,6 +45,7 @@ import {
 } from './auth/session.js';
 import type { DatabaseHandle } from './db/client.js';
 import type { SqlExecutor } from './db/migrate.js';
+import { APP_VERSION, SCHEMA_REVISION_ID, findMissingSchemaObjects } from './db/schemaRevision.js';
 import {
   ImportCommitRequestSchema,
   ImportCommitResultSchema,
@@ -1011,18 +1012,44 @@ export function createSpineApp(context: SpineContext) {
   app.use(standardJson);
 
   app.get('/healthz', (_req: Request, res: Response) => {
-    res.status(200).json({ ok: true, service: 'onefpa-api', milestone: 'M1' });
+    res.status(200).json({
+      ok: true,
+      service: 'onefpa-api',
+      version: APP_VERSION,
+      schemaRevision: SCHEMA_REVISION_ID,
+    });
   });
 
   app.get('/readyz', async (_req: Request, res: Response, next: NextFunction) => {
     try {
       await db.query('SELECT 1 AS ready');
-      res.status(200).json({ ok: true, database: db.driver });
     } catch {
       next(
         new AppError('INTERNAL_ERROR', {
           userMessage: 'The database is not accepting queries.',
           details: { dependency: 'database' },
+        }),
+      );
+      return;
+    }
+    try {
+      // "Ready" means this build can actually serve: a database behind the revision is refused
+      // instead of answering with empty or partial data.
+      const missing = await findMissingSchemaObjects(db);
+      if (missing.length > 0) {
+        next(
+          new AppError('SCHEMA_NOT_READY', {
+            details: { dependency: 'schema', schemaRevision: SCHEMA_REVISION_ID, missing: [...missing] },
+          }),
+        );
+        return;
+      }
+      res.status(200).json({ ok: true, database: db.driver, schemaRevision: SCHEMA_REVISION_ID });
+    } catch {
+      next(
+        new AppError('INTERNAL_ERROR', {
+          userMessage: 'The database schema could not be verified.',
+          details: { dependency: 'schema' },
         }),
       );
     }
@@ -5104,6 +5131,12 @@ export function createSpineApp(context: SpineContext) {
       return;
     }
     next();
+  });
+
+  // Unknown public-API paths answer with the typed JSON envelope, never with the SPA shell or the
+  // Express default HTML page (`WI-0104A`).
+  app.use('/v1', (_req: Request, _res: Response, next: NextFunction) => {
+    next(new AppError('NOT_FOUND'));
   });
 
   // M&A Purchase Accounting & Fundraising Routes (WI-0089B)

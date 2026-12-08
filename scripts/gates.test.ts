@@ -883,6 +883,47 @@ function buildCleanContinuityWs(opts?: { withGit?: boolean }) {
     expect(sc8.violations.join('\n')).toContain('SC8_NEON_AUDIT: TASKBOARD.md marks WI-D1 as VERIFIED without a Neon audit record');
   });
 
+  it('SC6 attributes a commit to the row that records its SHA before any WI-id fallback', () => {
+    const { ws, hash } = buildCleanContinuityWs({ withGit: true });
+    const git = (args: string[]) => {
+      const res = spawnSync('git', args, { cwd: ws, encoding: 'utf8' });
+      expect(res.status).toBe(0);
+      return res.stdout.trim();
+    };
+    const logPath = join(ws, 'docs', 'SESSION_LOG.md');
+    const executorRow = `| S-002 | B | Gemini 3.5 Flash-Lite | 2026-12-04T21:10:00Z | 2026-12-04T21:20:00Z | WI-D7 | — | PASS | IN_PROGRESS | docs/handover/H-001.md | ${hash} |\n`;
+    const neonRow = (sha: string) =>
+      `| S-003 | A | Gemini 4 Neon | 2026-12-05T21:10:00Z | 2026-12-05T21:20:00Z | WI-D7 | ${sha} | PASS | IN_PROGRESS | docs/handover/H-001.md | ${hash} |\n`;
+
+    mkdirSync(join(ws, 'scripts'), { recursive: true });
+    writeFileSync(join(ws, 'scripts', 'ratchet.json'), '{}\n');
+    git(['add', 'scripts/ratchet.json']);
+    git([
+      '-c',
+      'user.email=owner@test.local',
+      '-c',
+      'user.name=Owner',
+      'commit',
+      '-q',
+      '-m',
+      'chore(gates): refresh ratchet',
+      '-m',
+      'WI-D7',
+    ]);
+    const sha = git(['rev-parse', '--short=7', 'HEAD']);
+    const baseLog = readFileSync(logPath, 'utf8');
+
+    // An earlier executor row claims the same WI but never recorded this SHA; a later Neon row does.
+    writeFileSync(logPath, `${baseLog}${executorRow}${neonRow(sha)}`);
+    const attributed = checkSessionContract(ws).violations.join('\n');
+    expect(attributed).not.toContain('SC7_EXECUTOR_FORBIDDEN');
+    expect(attributed).not.toContain('SC6_COMMIT_SESSION_LOG');
+
+    // Without the SHA anywhere, the WI fallback still attributes the commit to the executor row.
+    writeFileSync(logPath, `${baseLog}${executorRow}`);
+    expect(checkSessionContract(ws).violations.join('\n')).toContain('SC7_EXECUTOR_FORBIDDEN');
+  });
+
   it('DEC-050 session-contract re-baseline grandfathers pre-boundary commits and still fails post-boundary ones', () => {
     const { ws } = buildCleanContinuityWs({ withGit: true });
     const git = (args: string[]) => {

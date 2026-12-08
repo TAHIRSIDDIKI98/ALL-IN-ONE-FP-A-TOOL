@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import express, { type NextFunction, type Request, type Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import { createSpineApp } from './app.js';
+import { createWebHostApp } from './hostApp.js';
 import { resolveTokenVerifier } from './auth/session.js';
 import { openDatabase, openPersistentPgliteDatabase, type DatabaseHandle } from './db/client.js';
 import { applyMigrations } from './db/migrate.js';
+import { APP_VERSION, SCHEMA_REVISION_ID } from './db/schemaRevision.js';
 
 function readCliArg(flag: string): string | undefined {
   const args = process.argv.slice(2);
@@ -102,7 +104,8 @@ async function startServer(): Promise<void> {
           event: 'server_started',
           host,
           port: actualPort,
-          milestone: 'M1',
+          version: APP_VERSION,
+          schemaRevision: SCHEMA_REVISION_ID,
           mode: isProd ? 'production' : 'development',
           database: db.driver,
           desktopMode: true,
@@ -148,7 +151,6 @@ async function startServer(): Promise<void> {
 
   // Web mode: bind the HTTP listener immediately so container/preview readiness probes connect
   // right away while PGLite migrations and Vite dev middleware initialize concurrently.
-  const hostApp = express();
   let spineReady = false;
   let activeDb: DatabaseHandle | null = null;
   let activeVite: { middlewares: express.RequestHandler; close: () => Promise<void> } | null = null;
@@ -161,7 +163,8 @@ async function startServer(): Promise<void> {
         event: 'server_ready',
         host,
         port,
-        milestone: 'M1',
+        version: APP_VERSION,
+        schemaRevision: SCHEMA_REVISION_ID,
         mode: isProd ? 'production' : 'development',
         database: res.db.driver,
         desktopMode: false,
@@ -195,46 +198,12 @@ async function startServer(): Promise<void> {
     process.exit(1);
   });
 
-  hostApp.get('/healthz', (_req: Request, res: Response) => {
-    res.status(200).json({ ok: true, service: 'onefpa-api', milestone: 'M1', ready: spineReady });
+  const hostApp = createWebHostApp({
+    spine: spinePromise,
+    vite: vitePromise,
+    isProd,
+    spineReady: () => spineReady,
   });
-
-  hostApp.use((req: Request, res: Response, next: NextFunction) => {
-    if (req.path === '/readyz' || req.path.startsWith('/api/') || req.path === '/api') {
-      spinePromise
-        .then((spineApp) => {
-          spineApp(req, res, next);
-        })
-        .catch(next);
-      return;
-    }
-    if (!isProd) {
-      vitePromise
-        .then((vite) => {
-          if (vite) {
-            vite.middlewares(req, res, next);
-            return;
-          }
-          next();
-        })
-        .catch(next);
-      return;
-    }
-    next();
-  });
-
-  if (isProd) {
-    const distDir = join(process.cwd(), 'dist');
-    const indexHtml = join(distDir, 'index.html');
-    hostApp.use(express.static(distDir));
-    hostApp.get('{*splat}', (_req: Request, res: Response, next) => {
-      if (!existsSync(indexHtml)) {
-        next();
-        return;
-      }
-      res.sendFile(indexHtml);
-    });
-  }
 
   const httpServer = hostApp.listen(port, host, () => {
     const address = httpServer.address();
@@ -244,7 +213,8 @@ async function startServer(): Promise<void> {
         event: 'server_started',
         host,
         port: actualPort,
-        milestone: 'M1',
+        version: APP_VERSION,
+        schemaRevision: SCHEMA_REVISION_ID,
         mode: isProd ? 'production' : 'development',
         desktopMode: false,
       })}\n`,

@@ -194,11 +194,16 @@ describe('M1 Express spine API (/server/app.ts)', () => {
   it('serves /healthz and a real database-backed /readyz', async () => {
     const health = await fetch(`${baseUrl}/healthz`);
     expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true, service: 'onefpa-api', milestone: 'M1' });
+    expect(await health.json()).toEqual({
+      ok: true,
+      service: 'onefpa-api',
+      version: '0.1.0',
+      schemaRevision: '0043',
+    });
 
     const ready = await fetch(`${baseUrl}/readyz`);
     expect(ready.status).toBe(200);
-    expect(await ready.json()).toEqual({ ok: true, database: 'pglite' });
+    expect(await ready.json()).toEqual({ ok: true, database: 'pglite', schemaRevision: '0043' });
   });
 
   it('returns typed 401 envelopes for missing, malformed, forged, and expired sessions', async () => {

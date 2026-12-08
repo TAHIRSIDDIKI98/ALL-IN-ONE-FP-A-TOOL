@@ -8,7 +8,27 @@
   ],
   "routes": [
     {
+      "src": "/api",
+      "dest": "api/index.ts"
+    },
+    {
       "src": "/api/(.*)",
+      "dest": "api/index.ts"
+    },
+    {
+      "src": "/v1",
+      "dest": "api/index.ts"
+    },
+    {
+      "src": "/v1/(.*)",
+      "dest": "api/index.ts"
+    },
+    {
+      "src": "/healthz",
+      "dest": "api/index.ts"
+    },
+    {
+      "src": "/readyz",
       "dest": "api/index.ts"
     },
     {
