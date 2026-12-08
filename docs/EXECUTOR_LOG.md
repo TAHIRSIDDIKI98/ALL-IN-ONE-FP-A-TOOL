@@ -27,7 +27,7 @@
 | 10 | Batch 3 | `WI-0066B` | SOX API (`0022`) & Approval SoD Enforcement | `docs/packets/M4-BATCH-3.md` (§WI-0066B) | `IN_PROGRESS` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` -> `DEMOTED_BY_AUDIT (DEC-050; Arena audit 78ac742)` |
 | 11 | Batch 3 | `WI-0066C` | SOX Controls UI (`/model-grid?tab=close`) | `docs/packets/M4-BATCH-3.md` (§WI-0066C) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
 | 12 | Batch 3 | `WI-0067A` | Privacy Data Map & DSR Core | `docs/packets/M4-BATCH-3.md` (§WI-0067A) | `IN_PROGRESS` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` -> `DEMOTED_BY_AUDIT (DEC-050; Arena audit 78ac742)` |
-| 13 | Batch 3 | `WI-0067B` | DSR Erasure Cascade API (`0023`) | `docs/packets/M4-BATCH-3.md` (§WI-0067B) | `IN_PROGRESS` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` -> `DEMOTED_BY_AUDIT (DEC-050; Arena audit 78ac742)` |
+| 13 | Batch 3 | `WI-0067B` | DSR Erasure Cascade API (`0023`) | `docs/packets/M4-BATCH-3.md` (§WI-0067B) | `IN_PROGRESS` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` -> `DEMOTED_BY_AUDIT (DEC-050; Arena audit 78ac742)` -> `REMEDIATION_COMMITTED (0135d57; DEC-051)`, awaiting Neon re-audit |
 | 14 | Batch 3 | `WI-0067C` | Privacy & DSR Portal UI (`/setup`) | `docs/packets/M4-BATCH-3.md` (§WI-0067C) | `VERIFIED` | `S-013` | `A` | `NEON_AUDITED_PASS (S-016)` |
 | 15 | Batch 4 | `WI-0068A` | Structured `request_id` Tracing & FinOps Core | `docs/packets/M4-BATCH-4.md` (§WI-0068A) | `VERIFIED` | `S-014` | `A` | `NEON_AUDITED_PASS (S-016)` |
 | 16 | Batch 4 | `WI-0068B` | Dual-Key JWT Rotation Rehearsal (`session.ts`) | `docs/packets/M4-BATCH-4.md` (§WI-0068B) | `VERIFIED` | `S-014` | `A` | `NEON_AUDITED_PASS (S-016)` |
@@ -300,6 +300,7 @@
 - **Key Checks Verified**: DSR requests API, PII erasure cascade redacting `display_name` and `comment.body` while keeping `audit_log` integrity intact (`verifyCompanyAuditLog` passing).
 - **Unfinished / Deviations / Traps Hit**: None
 - **Commit**: `local-sandbox (no .git)`
+- **Arena remediation (`S-030`, `0135d57`, `DEC-051`)**: the audit reproduced the subject's e-mail, Firebase uid, chat threads, copilot sessions, notifications, sync envelopes and backups after a request had been marked completed, and found a second unerasable copy of every access export inside `audit_log`. The cascade now covers every rewritable text/JSON column, deletes subject content, revokes API keys, pseudonymises `app_user`, strips DSR summaries, refreshes payload digests and refuses to complete while a rescan finds residue (`DSR_RESIDUE_REMAINS`); the ledger pseudonymises identifiers and digests free text at write time; exports are generated on demand and never stored. Verified by `server/server.test.ts` FIX-03 (2 tests), `server/db/repositories/dsrErasure.test.ts` (6), `server/audit/index.test.ts` (3), `src/api/client.test.ts` (2). The WI stays `IN_PROGRESS` until an independent Neon audit record exists.
 
 ### [WI-0067C] — Privacy & DSR Portal UI (`/setup`) | Session: S-013 | Account: A | UTC: 2026-12-05T04:30:00Z
 - **Status**: `EXISTS_UNVERIFIED` | **Neon Audit**: `PENDING_NEON_AUDIT`
