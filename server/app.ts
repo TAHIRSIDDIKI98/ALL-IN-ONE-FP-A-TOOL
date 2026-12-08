@@ -84,7 +84,7 @@ import { evaluateFinOpsBudget } from '../core/ops/observability.js';
 import { getSubscriptionState, upsertSubscriptionState, assertCompanyEntitled, applyStripeWebhookEvent } from './db/repositories/billing.js';
 import { UpsertSubscriptionRequestSchema, SubscriptionStateSchema } from '../shared/billing.js';
 import { verifyStripeWebhookSignature } from './billing/stripe.js';
-import { listDsrRequests, createDsrRequest, executeDsrRequest } from './db/repositories/dsr.js';
+import { listDsrRequests, createDsrRequest, executeDsrRequest, downloadDsrExport } from './db/repositories/dsr.js';
 import { getCompanyDataRegion, listResidencyEvents, logResidencyPolicyEvent } from './db/repositories/residency.js';
 import { DataRegionSchema, CheckResidencyEgressRequestSchema, ResidencyPolicyEventSchema } from '../shared/residency.js';
 import { evaluateRegionEgress } from '../core/compliance/residency.js';
@@ -4683,6 +4683,43 @@ export function createSpineApp(context: SpineContext) {
           return executeDsrRequest(tx, companyId, userId, requestId, new Date().toISOString(), execPayload);
         });
         res.status(200).json(DsrRequestSchema.parse(executed));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // The access/portability bundle is generated on demand and never persisted (`WI-0067B`, F-02).
+  app.get(
+    '/api/companies/:companyId/dsr/:id/export',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner'],
+          'Only company owners can download Data Subject Rights (DSR) exports.',
+        );
+        const rawId = req.params['id'];
+        const requestId = typeof rawId === 'string' ? rawId : Array.isArray(rawId) ? rawId[0] : undefined;
+        if (!requestId) throw new AppError('VALIDATION_FAILED', { userMessage: 'Missing DSR request ID.' });
+
+        const download = await db.transaction(async (tx) => {
+          return downloadDsrExport(tx, companyId, userId, requestId, new Date().toISOString());
+        });
+        res.setHeader('Content-Disposition', `attachment; filename="onefpa-dsr-export-${requestId}.json"`);
+        res.status(200).json({
+          requestId,
+          requestKind: download.request.requestKind,
+          subjectEmailHash: download.request.subjectEmailHash,
+          generatedAt: download.generatedAt,
+          recordsExported: download.recordsExported,
+          exportBundleSha256: download.exportBundleSha256,
+          exportBundle: download.exportBundle,
+        });
       } catch (error) {
         next(error);
       }

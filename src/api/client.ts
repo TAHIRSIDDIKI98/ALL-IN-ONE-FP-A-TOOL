@@ -70,8 +70,10 @@ import {
 import {
   DsrRequestSchema,
   CreateDsrRequestSchema,
+  DsrExportResponseSchema,
   type DsrRequest,
   type CreateDsrRequest,
+  type DsrExportResponse,
 } from '../../shared/privacy.js';
 import type { SubscriptionState, UpsertSubscriptionRequest } from '../../shared/billing.js';
 import type { ErpCompanyCodeMap, ErpCompanyCodeProvider, UpsertErpCompanyCodeMapRequest } from '../../shared/integrations.js';
@@ -640,6 +642,7 @@ export interface ApiClient {
   listDsrRequests(companyId: string): Promise<readonly DsrRequest[]>;
   createDsrRequest(companyId: string, request: CreateDsrRequest): Promise<DsrRequest>;
   executeDsrRequest(companyId: string, requestId: string): Promise<DsrRequest>;
+  downloadDsrExport(companyId: string, requestId: string): Promise<DsrExportResponse>;
   listApiKeys(companyId: string): Promise<readonly ApiKeyRecordDto[]>;
   createApiKey(companyId: string, request: CreateApiKeyInput): Promise<CreateApiKeyResponseDto>;
   revokeApiKey(companyId: string, keyId: string): Promise<{ readonly revoked: boolean }>;
@@ -2479,6 +2482,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     executeDsrRequest: async (companyId, requestId) =>
       DsrRequestSchema.parse(
         await request<unknown>('POST', `/api/companies/${encodeURIComponent(companyId)}/dsr/${encodeURIComponent(requestId)}/execute`),
+      ),
+    downloadDsrExport: async (companyId, requestId) =>
+      DsrExportResponseSchema.parse(
+        await request<unknown>('GET', `/api/companies/${encodeURIComponent(companyId)}/dsr/${encodeURIComponent(requestId)}/export`),
       ),
     listApiKeys: async (companyId) => {
       const raw = await request<{ readonly keys: unknown[] }>(

@@ -10,6 +10,81 @@ import {
   type AuditVerificationResult,
 } from '../../core/audit/index.js';
 import type { SqlExecutor } from '../db/migrate.js';
+import { createHash } from 'node:crypto';
+
+const EMAIL_KEY_RE = /email/i;
+const NAME_KEY_RE = /^(?:display_?name|full_?name)$/i;
+// A field that already holds a one-way digest (subjectEmailHash, firebaseUidSha256) is not an
+// identifier: hashing it again would break the correlation the ledger relies on.
+const DIGEST_KEY_RE = /(?:hash|sha256|digest)$/i;
+// User-authored free text. The ledger proves what was written without keeping a second copy of the
+// text in a table no erasure can reach.
+const CONTENT_KEY_RE = /^(?:title|body|note|reason|decision_?reason|comment|message|text|prompt|description)$/i;
+const EMAIL_IN_TEXT_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+
+function pseudonym(normalized: string): string {
+  return `sha256:${createHash('sha256').update(normalized, 'utf8').digest('hex')}`;
+}
+
+function contentDigest(text: string): string {
+  return `text-sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`;
+}
+
+/** Replaces every e-mail address inside a string with its pseudonym; other text is kept. */
+function pseudonymiseText(value: string): string {
+  return value.replace(EMAIL_IN_TEXT_RE, (match) => pseudonym(match.toLowerCase()));
+}
+
+/**
+ * Ledger pseudonymisation policy (`WI-0067B`, audit F-01).
+ *
+ * `audit_log` is append-only (`trg_audit_log_append_only`), so an erasure request can never rewrite
+ * a row that already carries a subject's e-mail or display name. The ledger therefore stores a
+ * pseudonym for those values from the moment they are written:
+ *   1. declared identifier fields (`*email*`, `displayName`, `fullName`) become `sha256:<hex>` of
+ *      their normalized value - the chain still proves who did what (`actor_id` is unchanged and
+ *      the pseudonym is stable across rows);
+ *   2. an e-mail address inside any other string becomes the same pseudonym;
+ *   3. user-authored free text (`title`, `note`, `reason`, ...) is replaced by its digest.
+ * A later erasure therefore has nothing to remove from the ledger. Text under a key that is not
+ * declared here (a scenario or plan name, for instance) stays readable, and the erasure summary
+ * reports how many ledger rows still mention the subject.
+ */
+export function pseudonymiseAuditPayload(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return pseudonymiseText(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(pseudonymiseAuditPayload);
+  }
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  const proto = Object.getPrototypeOf(value) as unknown;
+  if (proto !== Object.prototype && proto !== null) {
+    // Date, Buffer and other non-plain objects are serialized by the chain hasher as they are.
+    return value;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof entry === 'string' && entry.length > 0 && !DIGEST_KEY_RE.test(key)) {
+      if (EMAIL_KEY_RE.test(key)) {
+        out[key] = pseudonym(entry.trim().toLowerCase());
+        continue;
+      }
+      if (NAME_KEY_RE.test(key)) {
+        out[key] = pseudonym(entry.trim());
+        continue;
+      }
+      if (CONTENT_KEY_RE.test(key)) {
+        out[key] = contentDigest(entry);
+        continue;
+      }
+    }
+    out[key] = pseudonymiseAuditPayload(entry);
+  }
+  return out;
+}
 
 interface AuditRowDb extends Record<string, unknown> {
   id: string;
@@ -61,7 +136,11 @@ export async function appendAuditLog(
   );
 
   const prevHash = latest.rows[0]?.entry_hash ?? GENESIS_PREV_HASH;
-  const entry = createAuditChainEntry(prevHash, payload);
+  const entry = createAuditChainEntry(prevHash, {
+    ...payload,
+    oldPayload: pseudonymiseAuditPayload(payload.oldPayload),
+    newPayload: pseudonymiseAuditPayload(payload.newPayload),
+  });
 
   const inserted = await tx.query<{ id: string }>(
     `INSERT INTO audit_log (

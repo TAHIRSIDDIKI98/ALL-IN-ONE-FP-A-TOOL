@@ -18,10 +18,14 @@ describe('WI-0003 Typed Error Catalog & Shared Contracts (Port P12, §3.2, §5.2
     // 34 baseline codes + the two Wave 10 desktop-sync codes (`WI-0098A`): divergence and a broken
     // audit chain both need their own 409 contract rather than being folded into VALIDATION_FAILED
     // + INTEGRATION_NOT_CONFIGURED (503) so a missing webhook secret fails closed (`WI-0083`)
-    // + SCHEMA_NOT_READY (503) so a database behind this build is never served (`WI-0104A`).
-    expect(ERROR_CODES.length).toBe(38);
+    // + SCHEMA_NOT_READY (503) so a database behind this build is never served (`WI-0104A`)
+    // + DSR_RESIDUE_REMAINS (500) so an erasure that left subject-linked rows is never marked
+    //   completed (`WI-0067B`).
+    expect(ERROR_CODES.length).toBe(39);
     expect(ERROR_CATALOG.INTEGRATION_NOT_CONFIGURED.httpStatus).toBe(503);
     expect(ERROR_CATALOG.SCHEMA_NOT_READY.httpStatus).toBe(503);
+    expect(ERROR_CATALOG.DSR_RESIDUE_REMAINS.httpStatus).toBe(500);
+    expect(ERROR_CATALOG.DSR_RESIDUE_REMAINS.retryable).toBe(false);
     for (const code of ERROR_CODES) {
       const err = new AppError(code, { details: { probe: 'ok' } });
       const parsed = ErrorBodySchema.parse(err.toBody());

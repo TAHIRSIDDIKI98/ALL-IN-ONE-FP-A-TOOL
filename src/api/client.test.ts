@@ -4479,3 +4479,54 @@ describe('WI-0093B licensed partner benchmark client methods', () => {
     expect(JSON.parse(currentFetch.calls[1]!.body ?? '{}').vintage).toBe('2026-Q1');
   });
 });
+
+describe('WI-0067B DSR export download (audit F-02)', () => {
+  const COMPANY_ID = '11111111-1111-4111-8111-111111111111';
+  const REQUEST_ID = '44444444-4444-4444-8444-444444444444';
+  const exportBody = {
+    requestId: REQUEST_ID,
+    requestKind: 'access',
+    subjectEmailHash: 'a'.repeat(64),
+    generatedAt: '2026-12-08T00:00:00.000Z',
+    recordsExported: 1,
+    exportBundleSha256: 'b'.repeat(64),
+    exportBundle: {
+      profiles: [
+        {
+          userId: '55555555-5555-4555-8555-555555555555',
+          displayName: 'Carol Probe',
+          role: 'editor',
+          emailMasked: 'c***@probe.test',
+          createdAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      comments: [],
+      approvalTasks: [],
+      dsrRequests: [],
+      recordsExported: 1,
+    },
+  };
+
+  it('downloads the on-demand bundle from the export route and validates its shape', async () => {
+    const { fetchImpl, calls } = fakeFetch(() => ({ status: 200, body: exportBody }));
+    const client = createApiClient({ getToken: () => 'sandbox.jwt.token', fetchImpl });
+
+    const download = await client.downloadDsrExport(COMPANY_ID, REQUEST_ID);
+
+    expect(download.recordsExported).toBe(1);
+    expect(download.exportBundle.profiles[0]?.emailMasked).toBe('c***@probe.test');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.method).toBe('GET');
+    expect(calls[0]?.url).toBe(`/api/companies/${COMPANY_ID}/dsr/${REQUEST_ID}/export`);
+  });
+
+  it('rejects a bundle whose digest is not a SHA-256 hex string', async () => {
+    const { fetchImpl } = fakeFetch(() => ({
+      status: 200,
+      body: { ...exportBody, exportBundleSha256: 'not-a-digest' },
+    }));
+    const client = createApiClient({ getToken: () => 'sandbox.jwt.token', fetchImpl });
+
+    await expect(client.downloadDsrExport(COMPANY_ID, REQUEST_ID)).rejects.toThrow();
+  });
+});

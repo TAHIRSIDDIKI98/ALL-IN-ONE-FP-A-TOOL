@@ -79,6 +79,31 @@ export function PrivacyDsrPanel(props: PrivacyDsrPanelProps): ReactElement {
     });
   };
 
+  const handleDownload = (requestId: string): void => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    startTransition(async () => {
+      try {
+        const data = await client.downloadDsrExport(companyId, requestId);
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        if (typeof URL.createObjectURL === 'function') {
+          const url = URL.createObjectURL(blob);
+          const anchor = document.createElement('a');
+          anchor.href = url;
+          anchor.download = `onefpa-dsr-export-${requestId}.json`;
+          document.body.appendChild(anchor);
+          anchor.click();
+          anchor.remove();
+          URL.revokeObjectURL(url);
+        }
+        setSuccessMsg(`Export downloaded (${data.recordsExported} records).`);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to download the DSR export.');
+      }
+    });
+  };
+
   if (loading) {
     return (
       <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
@@ -215,6 +240,15 @@ export function PrivacyDsrPanel(props: PrivacyDsrPanelProps): ReactElement {
                             </button>
                           ) : (
                             <span className="text-slate-400 font-medium">Completed</span>
+                          )}
+                          {req.status === 'completed' && (req.requestKind === 'access' || req.requestKind === 'port') && (
+                            <button
+                              type="button"
+                              onClick={() => handleDownload(req.id)}
+                              className="ml-2 rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              Download export
+                            </button>
                           )}
                         </td>
                       </tr>
