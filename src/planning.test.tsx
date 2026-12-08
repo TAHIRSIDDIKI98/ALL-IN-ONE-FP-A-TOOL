@@ -56,7 +56,8 @@ import {
   WorkflowPanel,
 } from './components/PlanningWorkspace.js';
 import { WorkforcePanel } from './components/WorkforcePanel.js';
-import ModelGridPage, { ActualsGrid } from './pages/ModelGridPage.js';
+import ModelGridPage, { ActualsGrid, SensitivitySlidersPanel } from './pages/ModelGridPage.js';
+import polishOracle from '../fixtures/oracles/wave12/fpa_polish_oracle.json' with { type: 'json' };
 import {
   availableTaskActions,
   buildCommentRequestPayload,
@@ -3566,6 +3567,53 @@ describe('M2 Flux Waterfall & PVM Bridge view inside StatementsPage (WI-0036)', 
       expect(src, `${file} missing Home handler`).toContain('Home');
       expect(src, `${file} missing End handler`).toContain('End');
     }
+  });
+
+  it('WI-0107B: renders SensitivitySlidersPanel with range sliders and server-computed baseline, shocked, and delta figures cleanly', () => {
+    const vec = polishOracle.sensitivitySliderVectors[0]!;
+    const html = renderToStaticMarkup(
+      createElement(SensitivitySlidersPanel, {
+        currency: 'USD',
+        revShockPct: vec.revenueShockPct,
+        cogsShockPct: vec.cogsShockPct,
+        busy: null,
+        preview: {
+          fiscalYear: 2026,
+          currencyScale: 2,
+          periods: vec.periods,
+          lines: [],
+          baselineTotalsByAccount: vec.expectedTotalBaselineByAccount,
+          totalsByAccount: vec.expectedTotalShockedByAccount,
+          deltasByAccount: vec.expectedTotalDeltaByAccount,
+          totalsByPeriod: { P01: '148000.00', P02: '148000.00', P03: '148000.00' },
+          grandTotal: '444000.00',
+        },
+        error: null,
+        notice: null,
+        onChangeRevPct: noop,
+        onChangeCogsPct: noop,
+        onReset: noop,
+        onPreviewImpact: noop,
+        onSaveShockedScenario: noop,
+      }),
+    );
+
+    expect(html).toContain('Interactive What-If Sensitivity Sliders');
+    expect(html).toContain('data-testid="sensitivity-rev-slider"');
+    expect(html).toContain('data-testid="sensitivity-cogs-slider"');
+    expect(html).toContain('min="-50"');
+    expect(html).toContain('max="50"');
+    expect(html).toContain('10%');
+    expect(html).toContain('-5%');
+    expect(html).toContain('300000.00');
+    expect(html).toContain('330000.00');
+    expect(html).toContain('30000.00');
+    expect(html).toContain('114000.00');
+    expect(html).toContain('-6000.00');
+    expect(html).toContain('Save Shocked Scenario');
+    expect(html).toContain('tabular-nums');
+    expect(html).not.toContain('rounded-full');
+    expect(html).not.toContain('<h1');
   });
 });
 

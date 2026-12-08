@@ -64,6 +64,8 @@ import {
   upsertWorkspaceEnvelope,
   listWorkspaceBackupSnapshots,
   recordWorkspaceBackupSnapshot,
+  listCustomKpiDefinitions,
+  upsertCustomKpiDefinitions,
 } from './db/repositories/wave11Sync.js';
 import { WorkspaceEnvelopeSchema, ConflictResolutionChoiceSchema } from '../shared/wave11Sync.js';
 import { importChart, listChartAccounts } from './db/repositories/chart.js';
@@ -311,9 +313,14 @@ import {
   upsertSalesQuotas,
 } from './db/repositories/sales.js';
 import {
+  CustomKpiEvaluateRequestSchema,
+  CustomKpiEvaluateResponseSchema,
+  CustomKpiListResponseSchema,
+  CustomKpiSaveRequestSchema,
   DashboardReportTemplateIdSchema,
   DashboardSummaryResponseSchema,
 } from '../shared/dashboards.js';
+import { evaluateCustomKpiFormula, type CurrencyScale } from '../core/metrics/index.js';
 import { getDashboardSummary } from './db/repositories/dashboards.js';
 import {
   SaasCohortFactInputSchema,
@@ -940,7 +947,8 @@ export function createSpineApp(context: SpineContext) {
     requireAuth,
     requireCompanyActor: async (req, _res, next) => {
       try {
-        await requireCompanyActor(req);
+        const actor = await requireCompanyActor(req);
+        (req as unknown as { actorUserId?: string }).actorUserId = actor.userId;
         next();
       } catch (err) {
         next(err);
@@ -2110,6 +2118,160 @@ export function createSpineApp(context: SpineContext) {
           templateId: parsedTemplate.data,
         });
         res.status(200).json(DashboardSummaryResponseSchema.parse(report));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  /**
+   * M4 Analyst Custom KPI Formula Builder (SPEC §13.3 WI-0107C):
+   * Evaluates strictly via /core/metrics recursive-descent Decimal AST (zero eval/Function)
+   * and persists workspace custom KPIs in #86 ai_chat_thread under `__sys:custom_kpis`.
+   */
+  const resolveCompanyKpiVariables = async (companyId: string): Promise<Record<string, string>> => {
+    const vars: Record<string, string> = {};
+    const latestPeriod = await db.query<{ code: string; fiscal_year: number }>(
+      `SELECT fp.code, fp.fiscal_year
+         FROM gl_entry ge
+         JOIN fiscal_period fp ON fp.id = ge.period_id
+        WHERE ge.company_id = $1 AND fp.is_adjustment = false
+        ORDER BY fp.fiscal_year DESC, fp.period_no DESC
+        LIMIT 1`,
+      [companyId],
+    );
+    const periodRow = latestPeriod.rows[0];
+    if (periodRow !== undefined) {
+      const summary = await getDashboardSummary(db, {
+        companyId,
+        throughPeriodCode: periodRow.code,
+        fiscalYear: periodRow.fiscal_year,
+        templateId: 'executive_summary',
+      });
+      for (const kpi of summary.kpis) {
+        if (kpi.value !== null) {
+          vars[kpi.key] = kpi.value;
+          if (kpi.key.startsWith('pnl.')) {
+            vars[`pl.${kpi.key.slice(4)}`] = kpi.value;
+          }
+        }
+      }
+    }
+    return vars;
+  };
+
+  app.post(
+    '/api/companies/:companyId/kpis/custom/evaluate',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const body = parseBody(CustomKpiEvaluateRequestSchema, req.body);
+        const companyVars = await resolveCompanyKpiVariables(companyId);
+        const mergedVariables: Record<string, string> = {
+          ...companyVars,
+          ...body.variables,
+        };
+        const outcome = evaluateCustomKpiFormula({
+          formula: body.formula,
+          variables: mergedVariables,
+          scale: body.scale as CurrencyScale,
+        });
+        if (!outcome.ok) {
+          throw new AppError('VALIDATION_FAILED', {
+            userMessage: outcome.message,
+            details: {
+              errorCode: outcome.errorCode,
+              issues: [`${outcome.errorCode}: ${outcome.message}`],
+            },
+          });
+        }
+        res.status(200).json(
+          CustomKpiEvaluateResponseSchema.parse({
+            ok: true,
+            value: outcome.value,
+            note: outcome.note,
+            formula: body.formula,
+            scale: body.scale,
+          }),
+        );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/companies/:companyId/kpis/custom',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId } = await requireCompanyActor(req);
+        const kpis = await listCustomKpiDefinitions(db, companyId);
+        res.status(200).json(CustomKpiListResponseSchema.parse({ companyId, kpis }));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/kpis/custom',
+    requireAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await requireCompanyRole(
+          db,
+          companyId,
+          userId,
+          ['owner', 'editor'],
+          'Only workspace owners and editors may save custom KPI formulas.',
+        );
+        const body = parseBody(CustomKpiSaveRequestSchema, req.body);
+        const companyVars = await resolveCompanyKpiVariables(companyId);
+        const mergedVariables: Record<string, string> = {
+          ...companyVars,
+          ...body.variables,
+        };
+        const outcome = evaluateCustomKpiFormula({
+          formula: body.formula,
+          variables: mergedVariables,
+          scale: body.scale as CurrencyScale,
+        });
+        if (!outcome.ok) {
+          throw new AppError('VALIDATION_FAILED', {
+            userMessage: outcome.message,
+            details: {
+              errorCode: outcome.errorCode,
+              issues: [`${outcome.errorCode}: ${outcome.message}`],
+            },
+          });
+        }
+        const existing = await listCustomKpiDefinitions(db, companyId);
+        const targetId = body.id ?? randomUUID();
+        const nowIso = new Date().toISOString();
+        const nextDef = {
+          id: targetId,
+          key: body.key.trim(),
+          label: body.label.trim(),
+          formula: body.formula.trim(),
+          unit: body.unit,
+          scale: body.scale,
+          lastValue: outcome.value,
+          note: outcome.note,
+          updatedAt: nowIso,
+        };
+        const updated = [
+          ...existing.filter((item) => item.id !== targetId && item.key !== nextDef.key),
+          nextDef,
+        ];
+        const saved = await upsertCustomKpiDefinitions(db, {
+          companyId,
+          actorId: userId,
+          kpis: updated,
+        });
+        res.status(201).json(CustomKpiListResponseSchema.parse({ companyId, kpis: saved }));
       } catch (error) {
         next(error);
       }
@@ -6295,6 +6457,53 @@ export function createSpineApp(context: SpineContext) {
           label: body.label,
         });
         res.status(201).json({ backup });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/companies/:companyId/workspace-sync/backups/restore',
+    requireAuth,
+    standardJson,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { companyId, userId } = await requireCompanyActor(req);
+        await requireSyncEditor(companyId, userId);
+        const body = parseBody(z.object({
+          snapshotSha256: z.string().min(64),
+          snapshotJson: z.string().min(2),
+        }), req.body);
+
+        const parsedEnvelope = JSON.parse(body.snapshotJson);
+        const computed = computeEnvelopeSha256(parsedEnvelope);
+        if (computed.sha256 !== body.snapshotSha256) {
+          throw new AppError('VALIDATION_FAILED', { userMessage: 'Snapshot checksum mismatch.' });
+        }
+
+        const saved = await upsertWorkspaceEnvelope(db, {
+          id: randomUUID(),
+          companyId,
+          userUid: userId,
+          schemaVersion: parsedEnvelope.schemaVersion ?? 1,
+          payloadSha256: body.snapshotSha256,
+          manifestJson: JSON.stringify(parsedEnvelope.accounts ?? {}),
+          encryptedPayload: body.snapshotJson,
+        });
+
+        await appendAuditLog(db, {
+          companyId,
+          actorId: userId,
+          action: 'workspace.backup_restored',
+          targetTable: 'workspace_snapshots',
+          targetId: companyId,
+          oldPayload: null,
+          newPayload: { sha256: body.snapshotSha256 },
+          occurredAt: new Date().toISOString(),
+        });
+
+        res.status(200).json({ success: true, envelope: saved });
       } catch (error) {
         next(error);
       }

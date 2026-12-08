@@ -334,7 +334,7 @@ export default function SetupWizardPage({ onNavigate, forcedState }: SpinePagePr
             authToken={authToken ?? ''}
             onNavigate={onNavigate}
           />
-          <CloudDriveSyncPanel companyId={company.id} />
+          <CloudDriveSyncPanel companyId={company.id} authToken={authToken ?? null} />
         </div>
       )}
     </div>

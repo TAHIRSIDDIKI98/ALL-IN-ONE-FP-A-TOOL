@@ -145,3 +145,50 @@ export const DashboardSummaryResponseSchema = z.object({
   saasSummary: SaasMetricsSummarySchema.optional(),
 });
 export type DashboardSummaryResponse = z.infer<typeof DashboardSummaryResponseSchema>;
+
+export const CustomKpiDefinitionSchema = z.object({
+  id: z.string().min(1),
+  key: z.string().min(1),
+  label: z.string().min(1).max(120),
+  formula: z.string().min(1).max(500),
+  unit: MetricUnitSchema.default('percent'),
+  scale: z.union([z.literal(0), z.literal(2), z.literal(3)]).default(2),
+  lastValue: z.string().nullable(),
+  note: z.string().nullable().optional(),
+  updatedAt: z.string().optional(),
+});
+export type CustomKpiDefinitionDto = z.infer<typeof CustomKpiDefinitionSchema>;
+
+export const CustomKpiEvaluateRequestSchema = z.object({
+  formula: z.string().min(1).max(500),
+  variables: z.record(z.string().min(1), z.string().regex(/^[+-]?\d+(?:\.\d+)?$/)).default({}),
+  scale: z.union([z.literal(0), z.literal(2), z.literal(3)]).default(2),
+});
+export type CustomKpiEvaluateRequest = z.infer<typeof CustomKpiEvaluateRequestSchema>;
+
+export const CustomKpiEvaluateResponseSchema = z.object({
+  ok: z.literal(true),
+  value: z.string().nullable(),
+  note: z.string().nullable(),
+  formula: z.string(),
+  scale: z.union([z.literal(0), z.literal(2), z.literal(3)]),
+});
+export type CustomKpiEvaluateResponse = z.infer<typeof CustomKpiEvaluateResponseSchema>;
+
+export const CustomKpiSaveRequestSchema = z.object({
+  id: z.string().min(1).optional(),
+  key: z.string().min(1).max(80),
+  label: z.string().min(1).max(120),
+  formula: z.string().min(1).max(500),
+  unit: MetricUnitSchema.default('percent'),
+  scale: z.union([z.literal(0), z.literal(2), z.literal(3)]).default(2),
+  variables: z.record(z.string().min(1), z.string().regex(/^[+-]?\d+(?:\.\d+)?$/)).default({}),
+});
+export type CustomKpiSaveRequest = z.infer<typeof CustomKpiSaveRequestSchema>;
+
+export const CustomKpiListResponseSchema = z.object({
+  companyId: z.string().uuid(),
+  kpis: z.array(CustomKpiDefinitionSchema),
+});
+export type CustomKpiListResponse = z.infer<typeof CustomKpiListResponseSchema>;
+

@@ -31,8 +31,11 @@ public static class Program
         DpapiSecretVault vault = new DpapiSecretVault(DesktopWorkspace.VaultPath);
         string desktopToken = DesktopWorkspace.EnsureDesktopToken(vault);
 
-        string nodeExecutable = Path.Combine(AppContext.BaseDirectory, "node", "node.exe");
-        string entryPoint = Path.Combine(AppContext.BaseDirectory, "server", "index.js");
+        string baseDir = AppContext.BaseDirectory;
+        string nodeExecutable = Path.Combine(baseDir, "node", "node.exe");
+        string compiledEntryPoint = Path.Combine(baseDir, "server", "server", "index.js");
+        string flatEntryPoint = Path.Combine(baseDir, "server", "index.js");
+        string entryPoint = File.Exists(compiledEntryPoint) ? compiledEntryPoint : flatEntryPoint;
         if (!File.Exists(nodeExecutable) || !File.Exists(entryPoint))
         {
             MessageBox.Show(
@@ -46,7 +49,7 @@ public static class Program
         try
         {
             using NodeSidecarSupervisor sidecar = NodeSidecarSupervisor
-                .StartAsync(nodeExecutable, entryPoint, dataDir, desktopToken)
+                .StartAsync(nodeExecutable, entryPoint, dataDir, desktopToken, workingDirectory: baseDir)
                 .GetAwaiter()
                 .GetResult();
 

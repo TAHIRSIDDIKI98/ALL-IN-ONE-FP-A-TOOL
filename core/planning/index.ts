@@ -198,6 +198,93 @@ function sortDriversTopologically(
   return { ordered, issues: [] };
 }
 
+export interface SensitivityShocks {
+  readonly revenuePct?: string | undefined;
+  readonly cogsPct?: string | undefined;
+}
+
+function classifyShockRole(driver: DriverDefinition): 'revenue' | 'cogs' | null {
+  const code = normalizeCode(driver.accountCode);
+  const key = driver.driverKey.toLowerCase();
+  if (code.startsWith('4') || key.includes('rev')) return 'revenue';
+  if (code.startsWith('5') || key.includes('cogs') || key.includes('cost')) return 'cogs';
+  return null;
+}
+
+function scaleDecimalValue(raw: string, factor: Money): string {
+  return serialize(roundToStorage(mul(money(raw), factor)), STORAGE_SCALE);
+}
+
+function scaleOverrides(
+  overrides: Readonly<Record<string, string>> | undefined,
+  factor: Money,
+): Readonly<Record<string, string>> | undefined {
+  if (overrides === undefined) return undefined;
+  const next: Record<string, string> = {};
+  for (const [period, val] of Object.entries(overrides)) {
+    next[period] = scaleDecimalValue(val, factor);
+  }
+  return next;
+}
+
+/**
+ * Pure Decimal percentage shock transformer for driver-based What-If sensitivity sliders
+ * (SPEC §13.3 WI-0107B, E1: zero browser money math).
+ */
+export function applySensitivityShocks(
+  drivers: readonly DriverDefinition[],
+  shocks?: SensitivityShocks,
+): readonly DriverDefinition[] {
+  if (shocks === undefined) return drivers;
+  const revPctStr = shocks.revenuePct?.trim();
+  const cogsPctStr = shocks.cogsPct?.trim();
+  const revFactor =
+    revPctStr !== undefined && revPctStr.length > 0
+      ? add(money('1'), div(money(revPctStr), money('100'), 6, 'HALF_UP') ?? money('0'))
+      : null;
+  const cogsFactor =
+    cogsPctStr !== undefined && cogsPctStr.length > 0
+      ? add(money('1'), div(money(cogsPctStr), money('100'), 6, 'HALF_UP') ?? money('0'))
+      : null;
+
+  return drivers.map((driver) => {
+    const role = classifyShockRole(driver);
+    const factor = role === 'revenue' ? revFactor : role === 'cogs' ? cogsFactor : null;
+    if (factor === null || factor.eq(money('1'))) return driver;
+
+    if (driver.kind === 'fixed') {
+      const overrides = scaleOverrides(driver.periodOverrides, factor);
+      return {
+        ...driver,
+        amount: scaleDecimalValue(driver.amount, factor),
+        ...(overrides !== undefined ? { periodOverrides: overrides } : {}),
+      };
+    }
+    if (driver.kind === 'growth_rate') {
+      const overrides = scaleOverrides(driver.periodOverrides, factor);
+      return {
+        ...driver,
+        baseAmount: scaleDecimalValue(driver.baseAmount, factor),
+        ...(overrides !== undefined ? { periodOverrides: overrides } : {}),
+      };
+    }
+    if (driver.kind === 'price_times_volume') {
+      const scaledPrices: Record<string, string> = {};
+      for (const [period, val] of Object.entries(driver.unitPriceByPeriod)) {
+        scaledPrices[period] = scaleDecimalValue(val, factor);
+      }
+      const overrides = scaleOverrides(driver.periodOverrides, factor);
+      return {
+        ...driver,
+        unitPriceByPeriod: scaledPrices,
+        ...(overrides !== undefined ? { periodOverrides: overrides } : {}),
+      };
+    }
+    const overrides = scaleOverrides(driver.periodOverrides, factor);
+    return overrides !== undefined ? { ...driver, periodOverrides: overrides } : driver;
+  });
+}
+
 /**
  * Deterministically evaluates driver-based plan lines across an ordered list of periods.
  * All arithmetic uses decimal.js via /core/money; outputs are rounded to currencyScale at

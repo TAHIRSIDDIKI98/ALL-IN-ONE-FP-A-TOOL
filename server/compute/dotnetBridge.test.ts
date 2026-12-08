@@ -211,4 +211,42 @@ describe('WI-0098B dotnet bridge', () => {
     expect(roundHalfUpTs('166.5', 0)).toBe('167');
     expect(() => roundHalfUpTs('1.5', 7)).toThrow(/INVALID_ROUNDING_SCALE/);
   });
+
+  it('WI-0106 pins valid 4 MSIX PNG assets, Host entrypoint/CWD fixes, package.json bundle copy, and Win11 agent test kit', () => {
+    const assetsDir = resolve(process.cwd(), 'desktop-win/packaging/Assets');
+    const expectedAssets = [
+      { file: 'StoreLogo.png', width: 50, height: 50 },
+      { file: 'Square150x150Logo.png', width: 150, height: 150 },
+      { file: 'Square44x44Logo.png', width: 44, height: 44 },
+      { file: 'Wide310x150Logo.png', width: 310, height: 150 },
+    ] as const;
+
+    for (const asset of expectedAssets) {
+      const png = readFileSync(join(assetsDir, asset.file));
+      expect(png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), asset.file).toBe(true);
+      expect(png.subarray(12, 16).toString('ascii'), asset.file).toBe('IHDR');
+      expect(png.readUInt32BE(16), `${asset.file} width`).toBe(asset.width);
+      expect(png.readUInt32BE(20), `${asset.file} height`).toBe(asset.height);
+    }
+
+    const hostProgram = readFileSync(resolve(process.cwd(), 'desktop-win/OneFPA.Host/Program.cs'), 'utf8');
+    expect(hostProgram).toContain('"server", "server", "index.js"');
+    expect(hostProgram).toContain('workingDirectory: baseDir');
+
+    const supervisor = readFileSync(resolve(process.cwd(), 'desktop-win/OneFPA.Host/NodeSidecarSupervisor.cs'), 'utf8');
+    expect(supervisor).toContain('string? workingDirectory = null');
+    expect(supervisor).toContain('AppContext.BaseDirectory');
+
+    const packScript = readFileSync(resolve(process.cwd(), 'desktop-win/packaging/build-windows-bundle.ps1'), 'utf8');
+    expect(packScript).toContain("Join-Path $root 'package.json'");
+    expect(packScript).toContain('$OutDir');
+
+    const agentScript = readFileSync(resolve(process.cwd(), 'desktop-win/packaging/test-windows11-agent.ps1'), 'utf8');
+    expect(agentScript).toContain('ONEFPA_DOTNET_BRIDGE');
+    expect(agentScript).toContain('ONEFPA_DESKTOP_MODE');
+    expect(agentScript).toContain('win11-verification-report.md');
+
+    const playbook = readFileSync(resolve(process.cwd(), 'desktop-win/WINDOWS11-TEST-PLAYBOOK.md'), 'utf8');
+    expect(playbook).toContain('test-windows11-agent.ps1');
+  });
 });

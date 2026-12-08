@@ -48,6 +48,7 @@ const ALLOWED_ROOT_ENTRIES = new Set([
   'src',
   'test-results',
   'tsconfig.json',
+  'tsconfig.server.json',
   'ui-ux-reference',
   'vercel.json',
   'vite.config.ts',

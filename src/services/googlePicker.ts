@@ -36,10 +36,10 @@ interface WindowWithGapi {
       DocsView: new (mime: string) => unknown;
       Action: { PICKED: string };
       PickerBuilder: new () => {
-        setOAuthToken(t: string): any;
-        setOrigin(o: string): any;
-        addView(v: unknown): any;
-        setCallback(cb: (data: unknown) => void): any;
+        setOAuthToken(t: string): unknown;
+        setOrigin(o: string): unknown;
+        addView(v: unknown): unknown;
+        setCallback(cb: (data: unknown) => void): unknown;
         build(): { setVisible(v: boolean): void };
       };
     };
@@ -69,7 +69,19 @@ export async function openGoogleSpreadsheetPicker(
         const pickerBuilder = new pickerNamespace.PickerBuilder();
         const docsView = new pickerNamespace.DocsView('application/vnd.google-apps.spreadsheet');
 
-        pickerBuilder
+        const builder = pickerBuilder as unknown as {
+          setOAuthToken(t: string): {
+            setOrigin(o: string): {
+              addView(v: unknown): {
+                setCallback(cb: (data: unknown) => void): {
+                  build(): { setVisible(v: boolean): void };
+                };
+              };
+            };
+          };
+        };
+
+        builder
           .setOAuthToken(config.oauthToken)
           .setOrigin(config.origin)
           .addView(docsView)

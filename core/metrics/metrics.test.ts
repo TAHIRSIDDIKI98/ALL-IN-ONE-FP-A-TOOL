@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import oracleData from '../../fixtures/oracles/metrics/dashboard_kpis_oracle.json' with { type: 'json' };
 import saasOracle from '../../fixtures/oracles/metrics/saas_oracle.json' with { type: 'json' };
+import polishOracle from '../../fixtures/oracles/wave12/fpa_polish_oracle.json' with { type: 'json' };
 import { money } from '../money/index.js';
 import { STATEMENT_LINE_MAP } from '../statements/index.js';
 import {
   buildKpiTrendSeries,
   buildReportBlocks,
   computeSaasCohortMetrics,
+  evaluateCustomKpiFormula,
   evaluateKpiLibrary,
   METRIC_CATALOG_BY_KEY,
   METRIC_DEFINITIONS,
@@ -297,5 +299,24 @@ describe('/core/metrics KPI Library & Report Builder (§11.5)', () => {
         2,
       ),
     ).toThrow(/cannot exceed startingLogos/);
+  });
+
+  it('WI-0107C: evaluates custom KPI formulas safely via Decimal AST and rejects unsafe/unknown tokens', () => {
+    for (const vec of polishOracle.customKpiFormulaVectors) {
+      const outcome = evaluateCustomKpiFormula({
+        formula: vec.formula,
+        variables: vec.variables as Record<string, string>,
+        scale: vec.scale as CurrencyScale,
+      });
+      expect(outcome.ok, vec.id).toBe(vec.expectedOk);
+      if (outcome.ok) {
+        expect(outcome.value, vec.id).toBe(vec.expectedValue);
+        if ('expectedNote' in vec && vec.expectedNote !== undefined) {
+          expect(outcome.note, vec.id).toBe(vec.expectedNote);
+        }
+      } else if ('expectedErrorCode' in vec && vec.expectedErrorCode !== undefined) {
+        expect(outcome.errorCode, vec.id).toBe(vec.expectedErrorCode);
+      }
+    }
   });
 });

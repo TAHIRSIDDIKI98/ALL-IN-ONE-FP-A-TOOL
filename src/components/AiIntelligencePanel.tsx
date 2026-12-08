@@ -15,6 +15,15 @@ import {
   LoadingState,
   PartialBanner,
 } from './StateFrame.js';
+import {
+  analyzeDocument,
+  listAiThreads,
+  sendAiChat,
+  type AiChatThreadRow,
+  type ChatMessage,
+} from '../services/aiClient.js';
+
+const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
 
 export interface AiIntelligencePanelProps {
   readonly companyId: string;
@@ -28,6 +37,7 @@ export interface AiIntelligencePanelProps {
   readonly initialNlq?: NlqResponse | null;
   readonly initialFormula?: FormulaEvalResponse | null;
   readonly initialCopilotSessions?: readonly CopilotSessionRecord[] | null;
+  readonly initialChatThreads?: readonly AiChatThreadRow[] | null;
   readonly canApplyCopilot?: boolean;
   readonly onSelectCitation?: (citationKey: string) => void;
   readonly onOpenImport?: () => void;
@@ -68,6 +78,7 @@ export function AiIntelligencePanel({
   initialNlq = null,
   initialFormula = null,
   initialCopilotSessions = null,
+  initialChatThreads = null,
   canApplyCopilot = true,
   onSelectCitation,
   onOpenImport,
@@ -119,6 +130,29 @@ export function AiIntelligencePanel({
   const [copilotBusy, setCopilotBusy] = useState(false);
   const [copilotNotice, setCopilotNotice] = useState<string | null>(null);
 
+  const [chatThreads, setChatThreads] = useState<readonly AiChatThreadRow[]>(
+    initialChatThreads ?? [],
+  );
+  const [selectedThreadId, setSelectedThreadId] = useState<string>(
+    initialChatThreads?.[0]?.thread_id ?? 'board-review',
+  );
+  const [chatInput, setChatInput] = useState('');
+  const [chatHistory, setChatHistory] = useState<readonly ChatMessage[]>(() => {
+    const raw = initialChatThreads?.[0]?.messages_json;
+    if (!raw) return [];
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as ChatMessage[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [docFile, setDocFile] = useState<{ name: string; mimeType: string; b64: string; size: number } | null>(null);
+  const [docPrompt, setDocPrompt] = useState('Extract key financial variances, commitments, and risks.');
+  const [docAnalysis, setDocAnalysis] = useState<string | null>(null);
+  const [docError, setDocError] = useState<string | null>(null);
+  const [threadError, setThreadError] = useState<string | null>(null);
+
   const loadPolicy = useCallback(async () => {
     setLoadState('loading');
     setLoadError(null);
@@ -159,6 +193,32 @@ export function AiIntelligencePanel({
     if (initialCopilotSessions !== null) return;
     void loadCopilotSessions();
   }, [initialCopilotSessions, loadCopilotSessions]);
+
+  const loadChatThreads = useCallback(async (): Promise<void> => {
+    try {
+      setThreadError(null);
+      const rows = await listAiThreads({ companyId, token: authToken });
+      setChatThreads(rows);
+      if (rows.length > 0 && !rows.some((r) => r.thread_id === selectedThreadId)) {
+        setSelectedThreadId(rows[0]!.thread_id);
+        try {
+          const parsed: unknown = JSON.parse(rows[0]!.messages_json);
+          setChatHistory(Array.isArray(parsed) ? (parsed as ChatMessage[]) : []);
+        } catch {
+          setChatHistory([]);
+        }
+      }
+    } catch (err: unknown) {
+      setThreadError(
+        err instanceof Error ? err.message : 'Unable to load saved Copilot chat threads.',
+      );
+    }
+  }, [authToken, companyId, selectedThreadId]);
+
+  useEffect(() => {
+    if (initialChatThreads !== null || forcedState !== undefined || initialPolicy === null) return;
+    void loadChatThreads();
+  }, [forcedState, initialChatThreads, initialPolicy, loadChatThreads]);
 
   const handleProposeCopilot = (): void => {
     setCopilotBusy(true);
@@ -279,6 +339,92 @@ export function AiIntelligencePanel({
         },
       );
       setFormulaResult(res);
+    });
+  };
+
+  const handleSelectChatThread = (threadId: string): void => {
+    setSelectedThreadId(threadId);
+    const match = chatThreads.find((t) => t.thread_id === threadId);
+    if (!match) {
+      setChatHistory([]);
+      return;
+    }
+    try {
+      const parsed: unknown = JSON.parse(match.messages_json);
+      setChatHistory(Array.isArray(parsed) ? (parsed as ChatMessage[]) : []);
+    } catch {
+      setChatHistory([]);
+    }
+  };
+
+  const handleSendCopilotChat = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const message = chatInput.trim();
+    const activeThreadId = selectedThreadId.trim() || 'board-review';
+    if (message.length === 0) return;
+    void executeAction(async () => {
+      const reply = await sendAiChat({
+        message,
+        history: chatHistory,
+        companyId,
+        threadId: activeThreadId,
+        token: authToken,
+      });
+      setChatHistory((prev) => [
+        ...prev,
+        { role: 'user', parts: [{ text: message }] },
+        { role: 'model', parts: [{ text: reply }] },
+      ]);
+      setChatInput('');
+      await loadChatThreads();
+    });
+  };
+
+  const handleDocumentFileSelect = (file: File | null): void => {
+    setDocError(null);
+    if (!file) {
+      setDocFile(null);
+      return;
+    }
+    if (file.size > MAX_DOCUMENT_BYTES) {
+      setDocFile(null);
+      setDocError('Selected file exceeds the 20 MB upload cap.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = raw.indexOf(',');
+      const b64 = commaIdx >= 0 ? raw.slice(commaIdx + 1) : raw;
+      setDocFile({
+        name: file.name,
+        mimeType: file.type || 'application/pdf',
+        b64,
+        size: file.size,
+      });
+    };
+    reader.onerror = () => {
+      setDocError('Failed to read selected file.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAnalyzeSelectedDocument = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (!docFile) {
+      setDocError('Select a PDF, CSV, or text document up to 20 MB first.');
+      return;
+    }
+    setDocError(null);
+    void executeAction(async () => {
+      const analysis = await analyzeDocument({
+        companyId,
+        fileDataB64: docFile.b64,
+        mimeType: docFile.mimeType,
+        prompt: docPrompt.trim() || 'Analyze financial document.',
+        token: authToken,
+      });
+      setDocAnalysis(analysis);
     });
   };
 
@@ -784,6 +930,166 @@ export function AiIntelligencePanel({
                   Keys: <span className="font-mono">{formulaResult.referencedKeys.join(', ')}</span>
                 </p>
               )}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section
+          className="rounded border border-slate-200 bg-white p-4 space-y-3"
+          data-testid="ai-copilot-threads-section"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Persisted Copilot Chat Threads
+            </h2>
+            <span className="font-mono text-[11px] text-slate-600">
+              AI-drafted — verify before use
+            </span>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div>
+              <label htmlFor="ai-thread-select" className="block text-xs font-medium text-slate-700">
+                Saved Threads ({String(chatThreads.length)})
+              </label>
+              <select
+                id="ai-thread-select"
+                value={selectedThreadId}
+                onChange={(e) => handleSelectChatThread(e.target.value)}
+                className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+              >
+                <option value="board-review">board-review (active)</option>
+                {chatThreads
+                  .filter((t) => t.thread_id !== 'board-review')
+                  .map((t) => (
+                    <option key={t.id} value={t.thread_id}>
+                      {t.thread_id}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="ai-thread-id" className="block text-xs font-medium text-slate-700">
+                Thread ID
+              </label>
+              <input
+                id="ai-thread-id"
+                type="text"
+                value={selectedThreadId}
+                onChange={(e) => setSelectedThreadId(e.target.value)}
+                className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="max-h-48 space-y-2 overflow-y-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs">
+            {threadError !== null && (
+              <p role="alert" className="rounded border border-red-300 bg-red-50 p-2 text-red-900">
+                {threadError}
+              </p>
+            )}
+            {chatHistory.length === 0 ? (
+              <p className="text-slate-600">No persisted messages in this Copilot thread yet.</p>
+            ) : (
+              chatHistory.map((msg, idx) => (
+                <div key={`${selectedThreadId}-${String(idx)}`} className="rounded border border-slate-200 bg-white p-2">
+                  <p className="font-mono text-[11px] font-semibold uppercase text-slate-600">
+                    {msg.role === 'user' ? 'Analyst' : 'AI Copilot'}
+                  </p>
+                  <p className="mt-0.5 text-slate-900">
+                    {msg.parts.map((p) => p.text).join(' ')}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+
+          <form onSubmit={handleSendCopilotChat} className="flex flex-wrap gap-2">
+            <label htmlFor="ai-copilot-chat-input" className="sr-only">
+              Copilot Chat Message
+            </label>
+            <input
+              id="ai-copilot-chat-input"
+              type="text"
+              placeholder="Ask Copilot about margin drivers or forecast risk..."
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              className="min-w-[200px] flex-1 rounded border border-slate-300 px-2.5 py-1.5 text-sm"
+            />
+            <button
+              type="submit"
+              disabled={submitting || chatInput.trim().length === 0}
+              className="rounded bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              Send to Copilot
+            </button>
+          </form>
+        </section>
+
+        <section
+          className="rounded border border-slate-200 bg-white p-4 space-y-3"
+          data-testid="ai-document-analyzer-section"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Document Analyzer (PDF / CSV / Text · 20 MB max)
+            </h2>
+            <span className="font-mono text-[11px] text-slate-600">
+              AI-drafted — verify before use
+            </span>
+          </div>
+
+          <form onSubmit={handleAnalyzeSelectedDocument} className="space-y-2">
+            <div>
+              <label htmlFor="ai-doc-upload" className="block text-xs font-medium text-slate-700">
+                Upload Financial Document
+              </label>
+              <input
+                id="ai-doc-upload"
+                type="file"
+                accept=".pdf,.csv,.txt,.json,.md"
+                onChange={(e) => handleDocumentFileSelect(e.target.files?.[0] ?? null)}
+                className="mt-1 block w-full text-xs text-slate-700 file:mr-3 file:rounded file:border file:border-slate-300 file:bg-slate-50 file:px-3 file:py-1 file:text-xs file:font-medium file:text-slate-800 hover:file:bg-slate-100"
+              />
+              {docFile !== null && (
+                <p className="mt-1 font-mono text-[11px] tabular-nums text-slate-600">
+                  Staged: {docFile.name} ({String(Math.round(docFile.size / 1024))} KB)
+                </p>
+              )}
+            </div>
+            <div>
+              <label htmlFor="ai-doc-prompt" className="block text-xs font-medium text-slate-700">
+                Extraction / Analysis Prompt
+              </label>
+              <input
+                id="ai-doc-prompt"
+                type="text"
+                value={docPrompt}
+                onChange={(e) => setDocPrompt(e.target.value)}
+                className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              Analyze Document
+            </button>
+          </form>
+
+          {docError !== null && (
+            <p role="alert" className="rounded border border-red-300 bg-red-50 p-2.5 text-xs text-red-900">
+              {docError}
+            </p>
+          )}
+
+          {docAnalysis !== null && (
+            <div className="rounded border border-slate-200 bg-slate-50 p-3 text-xs text-slate-900 space-y-1">
+              <p className="font-semibold text-slate-700">AI-drafted — verify before use</p>
+              <p className="whitespace-pre-wrap">{docAnalysis}</p>
             </div>
           )}
         </section>

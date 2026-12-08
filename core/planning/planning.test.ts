@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import lrpOracle from '../../fixtures/oracles/planning/lrp_oracle.json' with { type: 'json' };
+import polishOracle from '../../fixtures/oracles/wave12/fpa_polish_oracle.json' with { type: 'json' };
+import { money, serialize, sub } from '../money/index.js';
 import {
+  applySensitivityShocks,
   buildRollingForecast,
   compareScenarios,
   computeDriverPlan,
@@ -419,3 +422,57 @@ describe('M3 Long-Range Plan & Cited MD&A Bridge (/core/planning/lrp WI-0054A)',
     ).toThrow(LrpCoreError);
   });
 });
+
+describe('WI-0107B What-If Sensitivity Sliders (/core/planning)', () => {
+  it('applies revenue and COGS shocks against fpa_polish_oracle.json cent-for-cent', () => {
+    for (const vec of polishOracle.sensitivitySliderVectors) {
+      const baselineDrivers: DriverDefinition[] = vec.baselineDrivers.map((d) => ({
+        kind: 'fixed' as const,
+        driverKey: d.driverKey,
+        accountCode: d.accountCode,
+        assumptionLabel: `${d.driverKey} baseline`,
+        amount: d.amount,
+      }));
+      const scale = vec.scale as 0 | 2 | 3;
+
+      const basePlan = computeDriverPlan({
+        periods: vec.periods,
+        drivers: baselineDrivers,
+        currencyScale: scale,
+      });
+      expect(basePlan.ok).toBe(true);
+      if (!basePlan.ok) return;
+
+      const shockedDrivers = applySensitivityShocks(baselineDrivers, {
+        revenuePct: vec.revenueShockPct,
+        cogsPct: vec.cogsShockPct,
+      });
+      const shockedPlan = computeDriverPlan({
+        periods: vec.periods,
+        drivers: shockedDrivers,
+        currencyScale: scale,
+      });
+      expect(shockedPlan.ok).toBe(true);
+      if (!shockedPlan.ok) return;
+
+      for (const [acc, expectedPerPeriod] of Object.entries(vec.expectedBaselinePerPeriod)) {
+        const line = basePlan.lines.find((l) => l.accountCode === acc && l.periodCode === 'P01');
+        expect(line?.amount).toBe(expectedPerPeriod);
+      }
+      for (const [acc, expectedShockedPeriod] of Object.entries(vec.expectedShockedPerPeriod)) {
+        const line = shockedPlan.lines.find((l) => l.accountCode === acc && l.periodCode === 'P01');
+        expect(line?.amount).toBe(expectedShockedPeriod);
+      }
+
+      expect(basePlan.totalsByAccount).toEqual(vec.expectedTotalBaselineByAccount);
+      expect(shockedPlan.totalsByAccount).toEqual(vec.expectedTotalShockedByAccount);
+
+      for (const [acc, expectedDelta] of Object.entries(vec.expectedTotalDeltaByAccount)) {
+        const baseAmt = money(basePlan.totalsByAccount[acc] ?? '0');
+        const shockedAmt = money(shockedPlan.totalsByAccount[acc] ?? '0');
+        expect(serialize(sub(shockedAmt, baseAmt), scale)).toBe(expectedDelta);
+      }
+    }
+  });
+});
+

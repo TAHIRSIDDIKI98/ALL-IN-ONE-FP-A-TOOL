@@ -18,14 +18,17 @@
 param(
     [string]$Version = '1.0.0.0',
     [string]$NodeVersion = '22.11.0',
-    [switch]$SkipTests
+    [string]$OutDir = '',
+    [switch]$SkipTests,
+    [switch]$IncludeNodeModules
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$staging = Join-Path $PSScriptRoot 'staging'
+$staging = if ([string]::IsNullOrWhiteSpace($OutDir)) { Join-Path $PSScriptRoot 'staging' } else { $OutDir }
 $portable = Join-Path $staging 'portable'
 $msix = Join-Path $staging 'msix'
+$copyNodeModules = if ($PSBoundParameters.ContainsKey('IncludeNodeModules')) { [bool]$IncludeNodeModules } else { $true }
 
 function Assert-LastExit([string]$what) {
     if ($LASTEXITCODE -ne 0) { throw "STEP_FAILED: $what exited with $LASTEXITCODE." }
@@ -73,8 +76,11 @@ New-Item -ItemType Directory -Path (Join-Path $portable 'dist') -Force | Out-Nul
 Copy-Item (Join-Path $root 'dist\*') (Join-Path $portable 'dist') -Recurse
 New-Item -ItemType Directory -Path (Join-Path $portable 'server') -Force | Out-Null
 Copy-Item (Join-Path $root 'dist-server\*') (Join-Path $portable 'server') -Recurse
-New-Item -ItemType Directory -Path (Join-Path $portable 'node_modules') -Force | Out-Null
-Copy-Item (Join-Path $root 'node_modules\*') (Join-Path $portable 'node_modules') -Recurse
+Copy-Item -Force (Join-Path $root 'package.json') (Join-Path $portable 'package.json')
+if ($copyNodeModules) {
+    New-Item -ItemType Directory -Path (Join-Path $portable 'node_modules') -Force | Out-Null
+    Copy-Item (Join-Path $root 'node_modules\*') (Join-Path $portable 'node_modules') -Recurse
+}
 New-Item -ItemType Directory -Path (Join-Path $portable 'db\migrations') -Force | Out-Null
 Copy-Item (Join-Path $root 'db\migrations\*') (Join-Path $portable 'db\migrations') -Recurse
 
@@ -99,8 +105,11 @@ Copy-Item (Join-Path $staging "node-raw\node-v$NodeVersion-win-x64\node.exe") (J
 New-Item -ItemType Directory -Path $msix -Force | Out-Null
 Copy-Item (Join-Path $portable '*') $msix -Recurse
 New-Item -ItemType Directory -Path (Join-Path $msix 'Assets') -Force | Out-Null
-Copy-Item (Join-Path $PSScriptRoot 'Assets\*') (Join-Path $msix 'Assets') -Recurse
+Copy-Item (Join-Path $PSScriptRoot 'Assets\*') (Join-Path $msix 'Assets') -Recurse -Force
 Copy-Item (Join-Path $PSScriptRoot 'Package.appxmanifest') (Join-Path $msix 'AppxManifest.xml') -Force
+New-Item -ItemType Directory -Path (Join-Path $staging 'Assets') -Force | Out-Null
+Copy-Item (Join-Path $PSScriptRoot 'Assets\*') (Join-Path $staging 'Assets') -Recurse -Force
+Copy-Item (Join-Path $PSScriptRoot 'Package.appxmanifest') (Join-Path $staging 'Package.appxmanifest') -Force
 (Get-Content (Join-Path $msix 'AppxManifest.xml')) -replace 'Version="1\.0\.0\.0"', "Version=`"$Version`"" |
     Set-Content (Join-Path $msix 'AppxManifest.xml')
 

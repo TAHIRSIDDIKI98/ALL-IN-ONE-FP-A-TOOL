@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import type {
+  CustomKpiDefinitionDto,
+  CustomKpiEvaluateResponse,
   DashboardReportTemplateId,
   DashboardSummaryResponse,
   EvaluatedKpiDto,
@@ -81,6 +83,9 @@ export function DashboardsPanel(props: {
   readonly initialSaasWorkspace?: SaasWorkspaceResponse | null;
   readonly forcedSaasState?: 'loading' | 'error';
   readonly onSaasCohortsUpdated?: () => void;
+  readonly initialCustomKpis?: readonly CustomKpiDefinitionDto[];
+  readonly initialCustomEval?: CustomKpiEvaluateResponse | null;
+  readonly customKpiRole?: 'owner' | 'editor' | 'reviewer' | 'viewer';
 }): ReactElement {
   const {
     companyId,
@@ -93,9 +98,25 @@ export function DashboardsPanel(props: {
     initialSaasWorkspace,
     forcedSaasState,
     onSaasCohortsUpdated,
+    initialCustomKpis,
+    initialCustomEval,
+    customKpiRole,
   } = props;
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  const [customKpis, setCustomKpis] = useState<readonly CustomKpiDefinitionDto[]>(
+    initialCustomKpis ?? [],
+  );
+  const [customKey, setCustomKey] = useState('custom.gross_margin_pct');
+  const [customLabel, setCustomLabel] = useState('Custom Gross Margin %');
+  const [customFormula, setCustomFormula] = useState('(pl.revenue - pl.cogs) / pl.revenue * 100');
+  const [customBusy, setCustomBusy] = useState<'evaluate' | 'save' | null>(null);
+  const [customError, setCustomError] = useState<string | null>(null);
+  const [customNotice, setCustomNotice] = useState<string | null>(null);
+  const [customEval, setCustomEval] = useState<CustomKpiEvaluateResponse | null>(
+    initialCustomEval === undefined ? null : initialCustomEval,
+  );
 
   const [saasWorkspace, setSaasWorkspace] = useState<SaasWorkspaceResponse | null>(
     initialSaasWorkspace === undefined ? null : initialSaasWorkspace,
@@ -151,6 +172,92 @@ export function DashboardsPanel(props: {
     if (!companyId || !authToken) return;
     void loadSaasWorkspace();
   }, [forcedSaasState, initialSaasWorkspace, companyId, authToken, loadSaasWorkspace]);
+
+  useEffect(() => {
+    if (initialCustomKpis !== undefined) return;
+    if (!companyId || !authToken) return;
+    let cancelled = false;
+    createApiClient({ getToken: () => authToken })
+      .listCustomKpis(companyId)
+      .then((res) => {
+        if (!cancelled) setCustomKpis(res.kpis);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setCustomError(
+            error instanceof ApiClientError
+              ? `[${error.code}] ${error.message}`
+              : error instanceof Error
+                ? error.message
+                : 'Unable to load saved custom KPIs.',
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialCustomKpis, companyId, authToken]);
+
+  const handleEvaluateCustomKpi = async (): Promise<void> => {
+    if (!companyId || !authToken) return;
+    setCustomBusy('evaluate');
+    setCustomError(null);
+    setCustomNotice(null);
+    try {
+      const evaluated = await createApiClient({ getToken: () => authToken }).evaluateCustomKpi(
+        companyId,
+        {
+          formula: customFormula,
+          variables: {},
+          scale: dashboard?.currencyScale ?? 2,
+        },
+      );
+      setCustomEval(evaluated);
+    } catch (error: unknown) {
+      setCustomEval(null);
+      setCustomError(
+        error instanceof ApiClientError
+          ? `[${error.code}] ${error.message}`
+          : error instanceof Error
+            ? error.message
+            : 'Formula evaluation failed.',
+      );
+    } finally {
+      setCustomBusy(null);
+    }
+  };
+
+  const handleSaveCustomKpi = async (): Promise<void> => {
+    if (!companyId || !authToken) return;
+    setCustomBusy('save');
+    setCustomError(null);
+    setCustomNotice(null);
+    try {
+      const res = await createApiClient({ getToken: () => authToken }).saveCustomKpi(
+        companyId,
+        {
+          key: customKey,
+          label: customLabel,
+          formula: customFormula,
+          unit: 'percent',
+          scale: dashboard?.currencyScale ?? 2,
+          variables: {},
+        },
+      );
+      setCustomKpis(res.kpis);
+      setCustomNotice(`Saved custom KPI "${customLabel}" (${customKey}).`);
+    } catch (error: unknown) {
+      setCustomError(
+        error instanceof ApiClientError
+          ? `[${error.code}] ${error.message}`
+          : error instanceof Error
+            ? error.message
+            : 'Failed to save custom KPI.',
+      );
+    } finally {
+      setCustomBusy(null);
+    }
+  };
 
   const handleSaveCohorts = async (): Promise<void> => {
     if (!companyId || !authToken) return;
@@ -868,6 +975,164 @@ export function DashboardsPanel(props: {
             </div>
           );
         })()}
+      </section>
+
+      <section
+        aria-labelledby="custom-kpi-builder-heading"
+        data-testid="custom-kpi-builder-section"
+        className="rounded border border-slate-200 bg-white p-4 space-y-4"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
+          <div>
+            <h3 id="custom-kpi-builder-heading" className="text-sm font-semibold text-slate-900">
+              Custom KPI Formula Builder
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Compose analyst KPIs evaluated purely server-side via Decimal arithmetic (no client math, no eval). Click tokens below to insert into your formula.
+            </p>
+          </div>
+          <span className="font-mono text-xs tabular-nums text-slate-600">
+            {String(customKpis.length)} saved custom KPI(s)
+          </span>
+        </div>
+
+        {(customKpiRole === 'viewer' ||
+          (saasWorkspace !== null &&
+            saasWorkspace.actorRole !== 'owner' &&
+            saasWorkspace.actorRole !== 'editor')) && (
+          <PartialBanner detail="Viewer role has read-only access to Saved Formula KPIs; owner or editor access is required to save custom formulas." />
+        )}
+
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Allowed Formula Tokens">
+          {['pl.revenue', 'pl.cogs', 'pl.gross_profit', 'pl.opex', 'pl.ebitda', 'pl.net_income'].map((tok) => (
+            <button
+              key={tok}
+              type="button"
+              onClick={() => setCustomFormula((prev) => (prev.trim().length === 0 ? tok : `${prev} ${tok}`))}
+              className="rounded border border-slate-300 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-700 hover:bg-slate-100"
+            >
+              {tok}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <label htmlFor="custom-kpi-key" className="block text-xs font-medium text-slate-700">
+              KPI Key
+            </label>
+            <input
+              id="custom-kpi-key"
+              type="text"
+              value={customKey}
+              onChange={(event) => setCustomKey(event.target.value)}
+              className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+            />
+          </div>
+          <div>
+            <label htmlFor="custom-kpi-label" className="block text-xs font-medium text-slate-700">
+              KPI Label
+            </label>
+            <input
+              id="custom-kpi-label"
+              type="text"
+              value={customLabel}
+              onChange={(event) => setCustomLabel(event.target.value)}
+              className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+            />
+          </div>
+          <div>
+            <label htmlFor="custom-kpi-formula" className="block text-xs font-medium text-slate-700">
+              Formula Expression
+            </label>
+            <input
+              id="custom-kpi-formula"
+              type="text"
+              value={customFormula}
+              onChange={(event) => setCustomFormula(event.target.value)}
+              className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={customBusy !== null || !companyId || !authToken}
+            onClick={() => void handleEvaluateCustomKpi()}
+            className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {customBusy === 'evaluate' ? 'Evaluating…' : 'Evaluate'}
+          </button>
+          {customKpiRole !== 'viewer' && (
+            <button
+              type="button"
+              disabled={customBusy !== null || !companyId || !authToken}
+              onClick={() => void handleSaveCustomKpi()}
+              className="rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              {customBusy === 'save' ? 'Saving…' : 'Save Custom KPI'}
+            </button>
+          )}
+          {customEval !== null && (
+            <span className="font-mono text-xs tabular-nums text-slate-900" data-testid="custom-kpi-eval-result">
+              Evaluated Value: {customEval.value === null ? (customEval.note ?? 'n/m') : customEval.value}
+            </span>
+          )}
+        </div>
+
+        {customError !== null && (
+          <div role="alert" className="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900">
+            {customError}
+          </div>
+        )}
+
+        {customNotice !== null && (
+          <div role="status" className="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-950">
+            {customNotice}
+          </div>
+        )}
+
+        <div className="overflow-x-auto rounded border border-slate-200">
+          <table className="min-w-full divide-y divide-slate-200 text-xs">
+            <caption className="sr-only">Saved Formula KPIs</caption>
+            <thead className="bg-slate-50 text-left uppercase tracking-wide text-slate-600">
+              <tr>
+                <th scope="col" className="px-3 py-2">Label</th>
+                <th scope="col" className="px-3 py-2">Key</th>
+                <th scope="col" className="px-3 py-2">Formula</th>
+                <th scope="col" className="px-3 py-2 text-right">Last Value</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 bg-white">
+              {customKpis.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-3 py-3 text-center text-slate-500">
+                    {customKpiRole === 'viewer' ||
+                    (saasWorkspace !== null &&
+                      saasWorkspace.actorRole !== 'owner' &&
+                      saasWorkspace.actorRole !== 'editor')
+                      ? 'No custom KPI formulas saved yet.'
+                      : 'No custom KPI formulas saved yet. Evaluate a formula above and click Save Custom KPI.'}
+                  </td>
+                </tr>
+              ) : (
+                customKpis.map((item) => (
+                  <tr key={item.id}>
+                    <th scope="row" className="px-3 py-2 text-left font-medium text-slate-900">
+                      {item.label}
+                    </th>
+                    <td className="px-3 py-2 font-mono text-[11px] text-slate-600">{item.key}</td>
+                    <td className="px-3 py-2 font-mono text-[11px] text-slate-700">{item.formula}</td>
+                    <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-slate-900">
+                      {item.lastValue === null ? (item.note ?? 'n/m') : item.lastValue}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   );

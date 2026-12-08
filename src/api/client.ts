@@ -196,9 +196,18 @@ import type {
   PvmBridgeResponse,
 } from '../../shared/variance.js';
 import type {
+  CustomKpiDefinitionDto,
+  CustomKpiEvaluateRequest,
+  CustomKpiEvaluateResponse,
+  CustomKpiListResponse,
+  CustomKpiSaveRequest,
   DashboardReportTemplateId,
   DashboardSummaryResponse,
 } from '../../shared/dashboards.js';
+import type {
+  BudgetExtractRequest,
+  BudgetExtractResponse,
+} from '../../shared/wave11Sync.js';
 import type {
   ApplyIndustryPackResponse,
   IndustryPackCatalogResponse,
@@ -728,6 +737,7 @@ export interface ApiClient {
   pullWorkspaceSync(companyId: string): Promise<unknown>;
   listWorkspaceBackups(companyId: string): Promise<unknown>;
   createWorkspaceBackup(companyId: string, request: unknown): Promise<unknown>;
+  restoreWorkspaceBackup(companyId: string, request: unknown): Promise<unknown>;
   listAiChatThreads(companyId: string): Promise<unknown>;
   transitionApprovalTask(
     companyId: string,
@@ -779,6 +789,16 @@ export interface ApiClient {
       readonly template?: DashboardReportTemplateId | null;
     },
   ): Promise<DashboardSummaryResponse>;
+  extractBudgetFromDocument(request: BudgetExtractRequest): Promise<BudgetExtractResponse>;
+  evaluateCustomKpi(
+    companyId: string,
+    request: CustomKpiEvaluateRequest,
+  ): Promise<CustomKpiEvaluateResponse>;
+  listCustomKpis(companyId: string): Promise<CustomKpiListResponse>;
+  saveCustomKpi(
+    companyId: string,
+    request: CustomKpiSaveRequest,
+  ): Promise<CustomKpiListResponse>;
   listIndustryPacks(companyId: string): Promise<IndustryPackCatalogResponse>;
   applyIndustryPack(
     companyId: string,
@@ -2436,6 +2456,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       request<unknown>('GET', `/api/companies/${encodeURIComponent(companyId)}/workspace-sync/backups`),
     createWorkspaceBackup: async (companyId, body) =>
       request<unknown>('POST', `/api/companies/${encodeURIComponent(companyId)}/workspace-sync/backups`, body),
+    restoreWorkspaceBackup: async (companyId, body) =>
+      request<unknown>('POST', `/api/companies/${encodeURIComponent(companyId)}/workspace-sync/backups/restore`, body),
     listAiChatThreads: async (companyId) =>
       request<unknown>('GET', `/api/ai/threads/${encodeURIComponent(companyId)}`),
     listControlAttestations: async (companyId) =>
@@ -2520,6 +2542,25 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       );
       return z.array(BiManifestSchema).parse(raw.manifests ?? []);
     },
+    extractBudgetFromDocument: (body) =>
+      request<BudgetExtractResponse>('POST', '/api/ai/extract-budget', body),
+    evaluateCustomKpi: (companyId, body) =>
+      request<CustomKpiEvaluateResponse>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/kpis/custom/evaluate`,
+        body,
+      ),
+    listCustomKpis: (companyId) =>
+      request<CustomKpiListResponse>(
+        'GET',
+        `/api/companies/${encodeURIComponent(companyId)}/kpis/custom`,
+      ),
+    saveCustomKpi: (companyId, body) =>
+      request<CustomKpiListResponse>(
+        'POST',
+        `/api/companies/${encodeURIComponent(companyId)}/kpis/custom`,
+        body,
+      ),
   };
 }
 

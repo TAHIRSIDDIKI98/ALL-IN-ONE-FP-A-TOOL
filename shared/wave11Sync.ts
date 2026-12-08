@@ -76,3 +76,42 @@ export const AiChatThreadSchema = z.object({
 });
 
 export type AiChatThread = z.infer<typeof AiChatThreadSchema>;
+
+export const BudgetExtractCurrencySchema = z.enum(['USD', 'EUR', 'GBP', 'JPY', 'KWD', 'CAD', 'AUD']);
+
+export const BudgetExtractRequestSchema = z.object({
+  companyId: z.string().uuid().optional(),
+  documentText: z.string().min(1).max(500_000),
+  currency: BudgetExtractCurrencySchema.default('USD'),
+  periodHint: z.string().optional(),
+  prompt: z.string().optional(),
+});
+export type BudgetExtractRequest = z.infer<typeof BudgetExtractRequestSchema>;
+
+export const BudgetExtractLineSchema = z.object({
+  rowNo: z.number().int(),
+  accountCode: z.string(),
+  periodCode: z.string(),
+  amountStorage: z.string(),
+  amountDisplay: z.string(),
+});
+export type BudgetExtractLine = z.infer<typeof BudgetExtractLineSchema>;
+
+export const BudgetExtractIssueSchema = z.object({
+  rowNo: z.number().int(),
+  reason: z.string(),
+});
+export type BudgetExtractIssue = z.infer<typeof BudgetExtractIssueSchema>;
+
+export const BudgetExtractResponseSchema = z.object({
+  disclosure: z.literal('AI-drafted — verify before use'),
+  extractionMode: z.enum(['structured_csv', 'gemini_extracted']),
+  currency: z.string(),
+  scale: z.number().int(),
+  lines: z.array(BudgetExtractLineSchema),
+  totalStorage: z.string(),
+  totalDisplay: z.string(),
+  issues: z.array(BudgetExtractIssueSchema),
+});
+export type BudgetExtractResponse = z.infer<typeof BudgetExtractResponseSchema>;
+

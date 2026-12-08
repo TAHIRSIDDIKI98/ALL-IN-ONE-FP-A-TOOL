@@ -1,6 +1,7 @@
 # Dependencies & build artifacts (excluded from repo & snapshots)
 node_modules/
 dist/
+dist-server/
 build/
 coverage/
 .vite/

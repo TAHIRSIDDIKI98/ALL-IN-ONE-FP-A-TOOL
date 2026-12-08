@@ -1466,3 +1466,35 @@ Gemini Neon populates all 8 parts below for every future feature slice (`WI-####
 2. **Wave 11 Verification & Honest Exit Audit (`WI-0104B`)**:
    - Consolidate Wave 11 tests (`core/ops/workspaceSync.test.ts`, `server/wave11.test.ts`, `src/wave11.test.tsx`), confirm `npm run typecheck`, `npm run verify:fast`, `npx vitest run`, and `docs/wave11-gate-review.md` summarizing real pasted evidence (`86` base tables + `5` BI views across `0001`–`0043`) while keeping external certifications (`15` `OWNER`/`EXTERNAL` gates) honestly **`UNMET`**.
 
+---
+
+## 13. Wave 12 — Wave 11 Remediation, Windows 11 PC Readiness & All-in-One FP&A Polish (`WI-0105A`–`WI-0108`, `DEC-049`)
+
+### §13.1 · Wave 12 Blueprint — Wave 11 Defect Remediation (`WI-0105A` / `WI-0105B`)
+1. **AI Suite Hardening & Real UUID Persistence (`WI-0105A`)**:
+   - Remove the `'test-api-key'` fallback and silent `'Mock AI response'` catch block from `server/api/aiSuite.ts`: outside `NODE_ENV === 'test'`, missing `GEMINI_API_KEY` MUST raise `AppError` (HTTP `503` `AI_KEY_NOT_CONFIGURED`) and Gemini API failures MUST surface cleanly rather than fabricating success payloads on `/api/ai/chat`, `/api/ai/analyze-document`, and `/api/ai/decisions`.
+   - Attach resolved `actorUserId` (`app_user.id` UUID) inside `server/app.ts` `registerAiSuiteRoutes` so `upsertAiChatThread` persists real FK-valid rows (`0043_wave11_sync.sql`), require company membership before `/api/ai/analyze-document` & `/api/ai/decisions`, replace fixed `score: 0.9` in `/api/ai/search` with deterministic token-overlap scoring when offline/testing, and filter `thread_id NOT LIKE '__sys:%'` inside `listAiChatThreads()`.
+2. **Sync & 7-Spine UI Wiring (`WI-0105B`)**:
+   - Replace hardcoded `'users/current-user/workspaces/...'` in `src/services/cloudSyncService.ts` with authenticated `uid`, add WebCrypto canonical SHA-256 fallback in `src/services/googleDriveSync.ts` + Drive pull UX in `src/components/CloudDriveSyncPanel.tsx` (removing swallowed `void err;` catches and dead imports).
+   - Mount live Google Picker & dynamic tab-metadata Google Sheets sync controls in `src/components/SpreadsheetAddinPanel.tsx` (`/model-grid?tab=planning`) and live persisted `ai_chat_thread` history + 20MB document upload in `src/components/AiIntelligencePanel.tsx` (`/statements?tab=ai`), maintaining zero `.rounded-full` pills (`TASTE1`), single `<h1>`, and 7 routes (`DEC-015`).
+
+### §13.2 · Wave 12 Blueprint — Windows 11 PC Readiness & Desktop Closure (`WI-0106`, closes `WI-0098B`)
+- Fix `desktop-win/OneFPA.Host/Program.cs` & `NodeSidecarSupervisor.cs` to resolve compiled Node entry `server/server/index.js` (emitting from `tsconfig.server.json`) with `WorkingDirectory = AppContext.BaseDirectory`, and bundle root `package.json` (`"type": "module"`) inside `desktop-win/packaging/build-windows-bundle.ps1`.
+- Commit the 4 valid MSIX visual PNG assets referenced by `Package.appxmanifest` under `desktop-win/packaging/Assets/` (`StoreLogo.png`, `Square150x150Logo.png`, `Square44x44Logo.png`, `Wide310x150Logo.png`) so `MakeAppx` can pack without asset failures.
+- Extend `desktop-win/OneFPA.Compute.Tests/AllocationParityTests.cs` to cover `Program.Handle` end-to-end across `allocate`, `round_half_up`, and `summarize_gl_rows` using 128-bit `decimal` string-only IPC.
+- Ship `desktop-win/packaging/test-windows11-agent.ps1` and `desktop-win/WINDOWS11-TEST-PLAYBOOK.md` so an external Windows 11 PC verification agent can run build, `dotnet test`, loopback sidecar spawn/auth/shutdown smoke, and bundle checks in one automated transcript.
+
+### §13.3 · Wave 12 Blueprint — All-in-One FP&A Analyst Polish (`WI-0107A` / `WI-0107B` / `WI-0107C`)
+1. **AI Document-to-Budget Extraction (`WI-0107A`)**:
+   - Add `BudgetExtractRequestSchema` / `BudgetExtractResponseSchema` (`shared/wave11Sync.ts` or `shared/planning.ts`) and `POST /api/ai/extract-budget` normalizing structured CSV/TSV or Gemini-extracted document tables through `/core/budget` (`parseBudgetCsv`, `sumBudgetAmounts`) into reviewable budget lines tied to `fixtures/oracles/wave12/fpa_polish_oracle.json`.
+   - Mount an AI Document-to-Budget extract -> review -> confirm panel inside `src/components/BudgetImportPanel.tsx` (`/import`, preserving `"AI-drafted — verify before use"` disclosure and explicit human confirmation before `commitBudget`).
+2. **Interactive What-If Sensitivity Sliders (`WI-0107B`)**:
+   - Mount interactive revenue/cost multiplier sliders inside `src/pages/ModelGridPage.tsx` (`?tab=planning`) computing baseline vs shocked projections strictly server-side via existing `POST /api/companies/:companyId/planning/drivers/preview`, rendering a `tabular-nums` Decimal delta table matching `sensitivitySliderVectors` in `fpa_polish_oracle.json`, and saving committed scenarios only on explicit button confirmation (`POST .../planning/drivers/commit`).
+3. **Custom KPI Formula Builder (`WI-0107C`)**:
+   - Implement a zero-`eval`, bounded-fuel Decimal AST arithmetic formula evaluator (`evaluateCustomKpiFormula` in `core/metrics/index.ts`, supporting `+`, `-`, `*`, `/`, parentheses, `pl.*`/`bs.*` identifiers, division-by-zero -> `null`, and explicit `UNSAFE_TOKEN` rejection matching `customKpiFormulaVectors`).
+   - Add `POST /api/companies/:companyId/kpis/custom/evaluate` and `GET/POST /api/companies/:companyId/kpis/custom` persisting company definitions cleanly in `#86 ai_chat_thread` under reserved `thread_id = '__sys:custom_kpis'` (keeping `86` SQL tables fixed; excluded from chat thread listings) and mount the Custom KPI Builder UI inside `src/components/DashboardsPanel.tsx` (`/statements?tab=dashboards`).
+
+### §13.4 · Wave 12 Blueprint — Verification Closeout & Reporting Sync (`WI-0108`)
+- Run full `npm run verify` (`17/17 < 60s`), `npx tsc -p tsconfig.server.json --noEmit`, `session-contract`, `plan-check`, and `docs-sync`; update `docs/wave11-gate-review.md`, `docs/desktop-gate-review.md`, and `docs/reports/QWEN-PROJECT-MASTER-REPORT.md` verification receipts honestly while keeping all `15` `OWNER`/`EXTERNAL` gates `UNMET`.
+
+

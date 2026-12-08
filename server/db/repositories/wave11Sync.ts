@@ -1,11 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import type { SqlExecutor } from '../migrate.js';
+import {
+  CustomKpiDefinitionSchema,
+  type CustomKpiDefinitionDto,
+} from '../../../shared/dashboards.js';
 import { selectRollingBackupsToKeep } from '../../../core/ops/workspaceSync.js';
 import { appendAuditLog } from '../../audit/index.js';
 
 export interface WorkspaceSyncEnvelopeRow extends Record<string, unknown> {
   id: string;
   company_id: string;
-  user_uid: string;
+  user_id: string;
   schema_version: number;
   payload_sha256: string;
   manifest_json: string;
@@ -17,7 +22,7 @@ export interface WorkspaceSyncEnvelopeRow extends Record<string, unknown> {
 export interface WorkspaceBackupSnapshotRow extends Record<string, unknown> {
   id: string;
   company_id: string;
-  user_uid: string;
+  user_id: string;
   snapshot_sha256: string;
   snapshot_json: string;
   label: string;
@@ -28,7 +33,7 @@ export interface AiChatThreadRow extends Record<string, unknown> {
   id: string;
   thread_id: string;
   company_id: string;
-  user_uid: string;
+  user_id: string;
   messages_json: string;
   created_at: string | Date;
   updated_at: string | Date;
@@ -36,7 +41,7 @@ export interface AiChatThreadRow extends Record<string, unknown> {
 
 export async function getLatestWorkspaceEnvelope(db: SqlExecutor, companyId: string): Promise<WorkspaceSyncEnvelopeRow | null> {
   const res = await db.query<WorkspaceSyncEnvelopeRow>(
-    `SELECT id, company_id, user_uid, schema_version, payload_sha256, manifest_json, encrypted_payload, created_at, updated_at
+    `SELECT id, company_id, user_id, schema_version, payload_sha256, manifest_json, encrypted_payload, created_at, updated_at
        FROM workspace_sync_envelope
       WHERE company_id = $1
       ORDER BY updated_at DESC
@@ -60,7 +65,7 @@ export async function upsertWorkspaceEnvelope(
 ): Promise<WorkspaceSyncEnvelopeRow | null> {
   const now = new Date().toISOString();
   await db.query(
-    `INSERT INTO workspace_sync_envelope (id, company_id, user_uid, schema_version, payload_sha256, manifest_json, encrypted_payload, created_at, updated_at)
+    `INSERT INTO workspace_sync_envelope (id, company_id, user_id, schema_version, payload_sha256, manifest_json, encrypted_payload, created_at, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
      ON CONFLICT (company_id, id) DO UPDATE
      SET schema_version = EXCLUDED.schema_version,
@@ -87,7 +92,7 @@ export async function upsertWorkspaceEnvelope(
 
 export async function listWorkspaceBackupSnapshots(db: SqlExecutor, companyId: string): Promise<readonly WorkspaceBackupSnapshotRow[]> {
   const res = await db.query<WorkspaceBackupSnapshotRow>(
-    `SELECT id, company_id, user_uid, snapshot_sha256, snapshot_json, label, created_at
+    `SELECT id, company_id, user_id, snapshot_sha256, snapshot_json, label, created_at
        FROM workspace_backup_snapshot
       WHERE company_id = $1
       ORDER BY created_at DESC`,
@@ -109,7 +114,7 @@ export async function recordWorkspaceBackupSnapshot(
 ): Promise<WorkspaceBackupSnapshotRow | null> {
   const now = new Date().toISOString();
   await db.query(
-    `INSERT INTO workspace_backup_snapshot (id, company_id, user_uid, snapshot_sha256, snapshot_json, label, created_at)
+    `INSERT INTO workspace_backup_snapshot (id, company_id, user_id, snapshot_sha256, snapshot_json, label, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7)
      ON CONFLICT (company_id, id) DO NOTHING`,
     [data.id, data.companyId, data.userUid, data.snapshotSha256, data.snapshotJson, data.label, now],
@@ -146,7 +151,7 @@ export async function recordWorkspaceBackupSnapshot(
   });
 
   const res = await db.query<WorkspaceBackupSnapshotRow>(
-    `SELECT id, company_id, user_uid, snapshot_sha256, snapshot_json, label, created_at
+    `SELECT id, company_id, user_id, snapshot_sha256, snapshot_json, label, created_at
        FROM workspace_backup_snapshot
       WHERE company_id = $1 AND id = $2
       LIMIT 1`,
@@ -167,7 +172,7 @@ export async function upsertAiChatThread(
 ): Promise<AiChatThreadRow | null> {
   const now = new Date().toISOString();
   await db.query(
-    `INSERT INTO ai_chat_thread (id, thread_id, company_id, user_uid, messages_json, created_at, updated_at)
+    `INSERT INTO ai_chat_thread (id, thread_id, company_id, user_id, messages_json, created_at, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6, $6)
      ON CONFLICT (company_id, thread_id) DO UPDATE
      SET messages_json = EXCLUDED.messages_json,
@@ -176,7 +181,7 @@ export async function upsertAiChatThread(
   );
 
   const res = await db.query<AiChatThreadRow>(
-    `SELECT id, thread_id, company_id, user_uid, messages_json, created_at, updated_at
+    `SELECT id, thread_id, company_id, user_id, messages_json, created_at, updated_at
        FROM ai_chat_thread
       WHERE company_id = $1 AND thread_id = $2
       LIMIT 1`,
@@ -187,11 +192,83 @@ export async function upsertAiChatThread(
 
 export async function listAiChatThreads(db: SqlExecutor, companyId: string): Promise<readonly AiChatThreadRow[]> {
   const res = await db.query<AiChatThreadRow>(
-    `SELECT id, thread_id, company_id, user_uid, messages_json, created_at, updated_at
+    `SELECT id, thread_id, company_id, user_id, messages_json, created_at, updated_at
        FROM ai_chat_thread
       WHERE company_id = $1
+        AND thread_id NOT LIKE '__sys:%'
       ORDER BY updated_at DESC`,
     [companyId],
   );
   return res.rows;
+}
+
+const CUSTOM_KPIS_THREAD_ID = '__sys:custom_kpis';
+
+export async function listCustomKpiDefinitions(
+  db: SqlExecutor,
+  companyId: string,
+): Promise<readonly CustomKpiDefinitionDto[]> {
+  const res = await db.query<AiChatThreadRow>(
+    `SELECT id, thread_id, company_id, user_id, messages_json, created_at, updated_at
+       FROM ai_chat_thread
+      WHERE company_id = $1
+        AND thread_id = $2
+      LIMIT 1`,
+    [companyId, CUSTOM_KPIS_THREAD_ID],
+  );
+  const row = res.rows[0];
+  if (row === undefined) return [];
+  const parsed: unknown = JSON.parse(row.messages_json);
+  if (!Array.isArray(parsed)) return [];
+  const validated: CustomKpiDefinitionDto[] = [];
+  for (const item of parsed) {
+    const check = CustomKpiDefinitionSchema.safeParse(item);
+    if (check.success) {
+      validated.push(check.data);
+    }
+  }
+  return validated;
+}
+
+export async function upsertCustomKpiDefinitions(
+  db: SqlExecutor,
+  data: {
+    readonly companyId: string;
+    readonly actorId: string;
+    readonly kpis: readonly CustomKpiDefinitionDto[];
+  },
+): Promise<readonly CustomKpiDefinitionDto[]> {
+  const existing = await db.query<{ id: string }>(
+    `SELECT id
+       FROM ai_chat_thread
+      WHERE company_id = $1 AND thread_id = $2
+      LIMIT 1`,
+    [data.companyId, CUSTOM_KPIS_THREAD_ID],
+  );
+  const rowId = existing.rows[0]?.id ?? randomUUID();
+  const now = new Date().toISOString();
+  await upsertAiChatThread(db, {
+    id: rowId,
+    threadId: CUSTOM_KPIS_THREAD_ID,
+    companyId: data.companyId,
+    userUid: data.actorId,
+    messagesJson: JSON.stringify(data.kpis),
+  });
+
+  await appendAuditLog(db, {
+    companyId: data.companyId,
+    actorId: data.actorId,
+    action: 'custom_kpi.upserted',
+    targetTable: 'ai_chat_thread',
+    targetId: rowId,
+    oldPayload: null,
+    newPayload: {
+      threadId: CUSTOM_KPIS_THREAD_ID,
+      count: data.kpis.length,
+      keys: data.kpis.map((k) => k.key),
+    },
+    occurredAt: now,
+  });
+
+  return listCustomKpiDefinitions(db, data.companyId);
 }

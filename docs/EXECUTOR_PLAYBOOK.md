@@ -125,6 +125,12 @@ If you edit ANY of these files, `session-contract.mjs` (`SC7`) FAILS immediately
 5. **AI Suite Hardening (`server/api/aiSuite.ts`)**: Pass `{ requireAuth, requireCompanyActor, db, largeAiJson }` from `server/app.ts`; enforce `requireAuth` on all `/api/ai/*` routes, apply `20mb` JSON limit strictly on `/api/ai/analyze-document` (2MB elsewhere), inject company financial facts, return `"AI-drafted — verify before use"`, and persist/read `ai_chat_thread` scoped by company+user. Zero `GEMINI_API_KEY` or `SQL_*` in `src/`.
 6. **Stateless Vercel Serverless (`api/index.ts`)**: Adapt `createSpineApp` for serverless invocation (`api/index.ts` + `vercel.json`) with warm Drizzle/Postgres pool reuse and graceful error handling — **NEVER** call `app.listen()` inside `api/index.ts`, and enforce strict TS (`no any`, `no console.*`, zero secrets) inside `api/` even though it sits outside `PRODUCT_DIRS`.
 
+### Recipe H: Wave 12 Remediation, Win11 Readiness & FP&A Polish (`DEC-049`)
+1. **Strict Packet Execution Order (`§1E`)**: Execute sequentially across `FLASH-W11-FIX.md` (`WI-0105A`–`B`) -> `FLASH-WIN11-READY.md` (`WI-0106`) -> `FLASH-FPA-POLISH.md` (`WI-0107A`–`C`) -> `FLASH-AUDIT-CLOSE.md` (`WI-0108`).
+2. **Freeze Schema at `86` Base Tables**: Do NOT add migrations `0044+`. Store company custom KPI definitions cleanly in `#86 ai_chat_thread` under reserved `thread_id = '__sys:custom_kpis'` and keep `WHERE thread_id NOT LIKE '__sys:%'` inside `listAiChatThreads()` (`WI-0105A` / `WI-0107C`).
+3. **Reuse Existing Test Files (`<60s` Verify)**: Place backend tests in `server/wave11.test.ts` & `server/compute/dotnetBridge.test.ts`, UI tests in `src/wave11.test.tsx`, `src/planning.test.tsx`, & `src/spine.test.tsx`, and core tests in `core/metrics/metrics.test.ts` & `core/planning/planning.test.ts`.
+4. **Honest Windows 11 Boundary**: Linux has no `.NET 9` SDK or Windows OS — verify C# edits via Node static/bridge tests and ship `test-windows11-agent.ps1` + `WINDOWS11-TEST-PLAYBOOK.md` without fabricating `dotnet test` output.
+
 ---
 
 ## 4. ZERO-OMISSION SELF-CHECK (Lessons from Neon M4 & M5 Audits — `DEC-046`)
@@ -135,5 +141,6 @@ Before flipping ANY WI to `EXISTS_UNVERIFIED` in `docs/EXECUTOR_LOG.md`, confirm
 3. Every admin/config write route rejects `viewer` with `403` and has a passing `403` test (`M4 F-03`).
 4. Every client state guard / offline banner / panel is ACTUALLY wired into its page and tested via `renderToStaticMarkup` (`M4 F-04`).
 5. Every new SQL table (`0043_wave11_sync.sql` `#84–#86`) is registered in `shared/privacy.ts` + `server/db/migrate.ts` + `db/schema.snapshot.json` (`Recipe E`, `M5-F05`).
-6. Every fixture path in tests matches actual disk path (`fixtures/oracles/wave11/wave11_sync_oracle.json`) and `tsc --noEmit` exits `0` (`M5-F01`–`M5-F03`).
-7. NEVER edit `SPEC.md` (Neon already wrote `§9`–`§12` and synced `/docs/user-guide/`). If `docs-sync` ever flags drift, stop and report under `## BLOCKERS`.
+6. Every fixture path in tests matches actual disk path (`fixtures/oracles/wave11/wave11_sync_oracle.json`, `fixtures/oracles/wave12/fpa_polish_oracle.json`) and `tsc --noEmit` exits `0` (`M5-F01`–`M5-F03`).
+7. NEVER edit `SPEC.md` (Neon already wrote `§9`–`§13` and synced `/docs/user-guide/`). If `docs-sync` ever flags drift, stop and report under `## BLOCKERS`.
+

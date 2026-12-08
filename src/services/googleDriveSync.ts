@@ -7,9 +7,42 @@ export interface DriveEnvelopeFile {
   sha256: string;
 }
 
+const HEX_SHA256_PATTERN = /^[0-9a-f]{64}$/i;
+
+function sortJsonKeys(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => sortJsonKeys(item));
+  }
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
+      a.localeCompare(b),
+    );
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of entries) {
+      out[k] = sortJsonKeys(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+export function canonicalJsonString(value: unknown): string {
+  return JSON.stringify(sortJsonKeys(value));
+}
+
+export async function computeCanonicalSha256(value: unknown): Promise<string> {
+  const payload = typeof value === 'string' ? value : canonicalJsonString(value);
+  const data = new TextEncoder().encode(payload);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
 export async function readAppDataEnvelope(
   companyId: string,
   fetchImpl: typeof fetch = fetch,
+  expectedSha256: string | null = null,
 ): Promise<DriveEnvelopeFile | null> {
   const token = await getCachedGoogleAccessToken();
   if (!token) {
@@ -44,8 +77,13 @@ export async function readAppDataEnvelope(
   }
 
   const envelope = (await contentRes.json()) as WorkspaceEnvelope;
-  // compute or extract sha256 from envelope or manifest
-  const sha256 = (envelope as unknown as { sha256?: string }).sha256 ?? '';
+  const embeddedSha = (envelope as unknown as { sha256?: string }).sha256?.trim() ?? '';
+  const sha256 = HEX_SHA256_PATTERN.test(embeddedSha)
+    ? embeddedSha.toLowerCase()
+    : await computeCanonicalSha256(envelope);
+  if (expectedSha256 && sha256 !== expectedSha256.toLowerCase()) {
+    throw new Error('DRIVE_DIGEST_MISMATCH');
+  }
   return {
     fileId: file.id,
     envelope,
@@ -70,15 +108,8 @@ export async function writeAppDataEnvelope(
   }
 
   const fileName = `fpa_envelope_${companyId}.json`;
-  const envelopeJson = JSON.stringify(envelope);
-  const computeSha256 = async (str: string): Promise<string> => {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(str);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
-  };
-  const sha256 = await computeSha256(envelopeJson);
+  const envelopeJson = canonicalJsonString(envelope);
+  const sha256 = await computeCanonicalSha256(envelopeJson);
 
   const boundary = '-------314159265358979323846';
   const delimiter = `\r\n--${boundary}\r\n`;
@@ -100,7 +131,7 @@ export async function writeAppDataEnvelope(
     envelopeJson +
     closeDelimiter;
 
-  let fileId = existing?.fileId;
+  const fileId = existing?.fileId;
   let url = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
   let method = 'POST';
 
@@ -181,11 +212,15 @@ export async function uploadRollingDriveBackup(
   snapshotJson: string,
   sha256: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<{ uploadedFileId: string; retainedIds: readonly string[]; evictedIds: readonly string[] }> {
+): Promise<{ uploadedFileId: string; sha256: string; retainedIds: readonly string[]; evictedIds: readonly string[] }> {
   const token = await getCachedGoogleAccessToken();
   if (!token) {
     throw new Error('UNAUTHORIZED_GOOGLE_WORKSPACE');
   }
+
+  const resolvedSha = HEX_SHA256_PATTERN.test(sha256)
+    ? sha256.toLowerCase()
+    : await computeCanonicalSha256(JSON.parse(snapshotJson) as unknown);
 
   const folderId = await ensureFpaAppDriveFolder(fetchImpl);
   const backupName = `backup_${companyId}_${Date.now()}.json`;
@@ -197,6 +232,7 @@ export async function uploadRollingDriveBackup(
   const metadata = {
     name: backupName,
     parents: [folderId],
+    description: `${label} · sha256=${resolvedSha}`,
   };
 
   const multipartRequestBody =
@@ -259,14 +295,37 @@ export async function uploadRollingDriveBackup(
     });
   }
 
-  void label;
-  void sha256;
-
   return {
     uploadedFileId,
+    sha256: resolvedSha,
     retainedIds,
     evictedIds,
   };
+}
+
+export async function restoreVisibleDriveBackup(
+  fileId: string,
+  expectedSha256: string | null = null,
+  fetchImpl: typeof fetch = fetch,
+): Promise<DriveEnvelopeFile> {
+  const token = await getCachedGoogleAccessToken();
+  if (!token) {
+    throw new Error('UNAUTHORIZED_GOOGLE_WORKSPACE');
+  }
+  const contentRes = await fetchImpl(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (!contentRes.ok) {
+    throw new Error(`DRIVE_BACKUP_READ_FAILED_${contentRes.status}`);
+  }
+  const envelope = (await contentRes.json()) as WorkspaceEnvelope;
+  const sha256 = await computeCanonicalSha256(envelope);
+  if (expectedSha256 && sha256 !== expectedSha256.toLowerCase()) {
+    throw new Error('DRIVE_BACKUP_DIGEST_MISMATCH');
+  }
+  return { fileId, envelope, sha256 };
 }
 
 async function uploadedDataFn(res: Response): Promise<{ id?: string }> {

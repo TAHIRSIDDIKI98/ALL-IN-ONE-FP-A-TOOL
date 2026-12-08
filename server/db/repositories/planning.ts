@@ -1,4 +1,5 @@
 import {
+  applySensitivityShocks,
   buildRollingForecast,
   compareScenarios,
   computeDriverPlan,
@@ -123,10 +124,34 @@ export async function previewDriverPlan(
 ): Promise<DriverPlanPreviewResponse> {
   const currency = await readCompanyCurrency(db, companyId);
   const scale = scaleForCurrency(currency);
+  const baseDrivers = input.drivers as readonly DriverDefinition[];
+  const hasShocks =
+    input.shocks !== undefined &&
+    (input.shocks.revenuePct !== undefined || input.shocks.cogsPct !== undefined);
+
+  let baselineTotalsByAccount: Record<string, string> | undefined;
+  if (hasShocks) {
+    const baselineOutcome = computeDriverPlan({
+      periods: input.periods,
+      drivers: baseDrivers,
+      currencyScale: scale,
+    });
+    if (!baselineOutcome.ok) {
+      throw new AppError('VALIDATION_FAILED', {
+        userMessage: 'Driver plan validation failed.',
+        details: { issues: [...baselineOutcome.issues] },
+      });
+    }
+    baselineTotalsByAccount = { ...baselineOutcome.totalsByAccount };
+  }
+
+  const effectiveDrivers = hasShocks
+    ? applySensitivityShocks(baseDrivers, input.shocks)
+    : baseDrivers;
 
   const outcome = computeDriverPlan({
     periods: input.periods,
-    drivers: input.drivers as readonly DriverDefinition[],
+    drivers: effectiveDrivers,
     currencyScale: scale,
   });
 
@@ -137,6 +162,20 @@ export async function previewDriverPlan(
     });
   }
 
+  let deltasByAccount: Record<string, string> | undefined;
+  if (baselineTotalsByAccount !== undefined) {
+    deltasByAccount = {};
+    const accountKeys = new Set([
+      ...Object.keys(baselineTotalsByAccount),
+      ...Object.keys(outcome.totalsByAccount),
+    ]);
+    for (const acc of accountKeys) {
+      const shockedVal = money(outcome.totalsByAccount[acc] ?? '0');
+      const baseVal = money(baselineTotalsByAccount[acc] ?? '0');
+      deltasByAccount[acc] = serialize(sub(shockedVal, baseVal), outcome.currencyScale);
+    }
+  }
+
   return {
     fiscalYear: input.fiscalYear,
     currencyScale: outcome.currencyScale,
@@ -145,6 +184,8 @@ export async function previewDriverPlan(
     totalsByAccount: { ...outcome.totalsByAccount },
     totalsByPeriod: { ...outcome.totalsByPeriod },
     grandTotal: outcome.grandTotal,
+    ...(baselineTotalsByAccount !== undefined ? { baselineTotalsByAccount } : {}),
+    ...(deltasByAccount !== undefined ? { deltasByAccount } : {}),
   };
 }
 
@@ -160,10 +201,14 @@ export async function commitDriverPlan(
   const { companyId, actorId, input, occurredAt } = params;
   const currency = await readCompanyCurrency(tx, companyId);
   const scale = scaleForCurrency(currency);
+  const effectiveDrivers = applySensitivityShocks(
+    input.drivers as readonly DriverDefinition[],
+    input.shocks,
+  );
 
   const outcome = computeDriverPlan({
     periods: input.periods,
-    drivers: input.drivers as readonly DriverDefinition[],
+    drivers: effectiveDrivers,
     currencyScale: scale,
   });
 

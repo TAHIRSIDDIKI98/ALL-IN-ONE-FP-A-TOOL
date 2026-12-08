@@ -53,10 +53,17 @@ export const DriverDefinitionSchema = z.discriminatedUnion('kind', [
 ]);
 export type DriverDefinitionInput = z.infer<typeof DriverDefinitionSchema>;
 
+export const SensitivityShocksSchema = z.object({
+  revenuePct: DecimalStringSchema.optional(),
+  cogsPct: DecimalStringSchema.optional(),
+});
+export type SensitivityShocksInput = z.infer<typeof SensitivityShocksSchema>;
+
 export const DriverPlanPreviewRequestSchema = z.object({
   fiscalYear: z.number().int().min(2000).max(2100),
   periods: z.array(NonEmptyTextSchema).min(1),
   drivers: z.array(DriverDefinitionSchema).min(1),
+  shocks: SensitivityShocksSchema.optional(),
 });
 export type DriverPlanPreviewRequest = z.infer<typeof DriverPlanPreviewRequestSchema>;
 
@@ -77,6 +84,8 @@ export const DriverPlanPreviewResponseSchema = z.object({
   totalsByAccount: z.record(NonEmptyTextSchema, DecimalStringSchema),
   totalsByPeriod: z.record(NonEmptyTextSchema, DecimalStringSchema),
   grandTotal: DecimalStringSchema,
+  baselineTotalsByAccount: z.record(NonEmptyTextSchema, DecimalStringSchema).optional(),
+  deltasByAccount: z.record(NonEmptyTextSchema, DecimalStringSchema).optional(),
 });
 export type DriverPlanPreviewResponse = z.infer<typeof DriverPlanPreviewResponseSchema>;
 
@@ -86,6 +95,7 @@ export const DriverPlanCommitRequestSchema = z.object({
   scenarioKind: ScenarioKindSchema.default('forecast'),
   periods: z.array(NonEmptyTextSchema).min(1),
   drivers: z.array(DriverDefinitionSchema).min(1),
+  shocks: SensitivityShocksSchema.optional(),
 });
 export type DriverPlanCommitRequest = z.infer<typeof DriverPlanCommitRequestSchema>;
 

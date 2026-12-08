@@ -877,6 +877,13 @@ export function PlanningView(props: {
   const [actionBusy, setActionBusy] = useState<'preview' | 'commit' | null>(null);
   const [actionFailure, setActionFailure] = useState<DriverAuthoringFailure | null>(null);
 
+  const [revShockPct, setRevShockPct] = useState<string>('0');
+  const [cogsShockPct, setCogsShockPct] = useState<string>('0');
+  const [sensitivityPreview, setSensitivityPreview] = useState<DriverPlanPreviewResponse | null>(null);
+  const [sensitivityBusy, setSensitivityBusy] = useState<'preview' | 'commit' | null>(null);
+  const [sensitivityNotice, setSensitivityNotice] = useState<string | null>(null);
+  const [sensitivityError, setSensitivityError] = useState<string | null>(null);
+
   const [selection, setSelection] = useState<PlanningDefaults>({
     selectedScenario: null,
     baseScenario: null,
@@ -1233,6 +1240,92 @@ export function PlanningView(props: {
     }
   };
 
+  const runSensitivityPreview = async (
+    nextRevPct = revShockPct,
+    nextCogsPct = cogsShockPct,
+  ): Promise<void> => {
+    if (companyId === null || authToken === null) return;
+    const built = buildDriverDefinitions(driverDraft, periods, { requireScenarioName: false });
+    if (!built.ok) {
+      setSensitivityError(built.issues.join(' · '));
+      return;
+    }
+    setSensitivityBusy('preview');
+    setSensitivityError(null);
+    setSensitivityNotice(null);
+    try {
+      const result = await createApiClient({ getToken: () => authToken }).previewDriverPlan(
+        companyId,
+        {
+          fiscalYear: props.fiscalYear,
+          periods: [...periods],
+          drivers: [...built.drivers],
+          shocks: {
+            revenuePct: nextRevPct,
+            cogsPct: nextCogsPct,
+          },
+        },
+      );
+      setSensitivityPreview(result);
+    } catch (error: unknown) {
+      setSensitivityError(
+        error instanceof ApiClientError
+          ? `[${error.code}] ${error.message}`
+          : error instanceof Error
+            ? error.message
+            : 'Sensitivity preview failed.',
+      );
+    } finally {
+      setSensitivityBusy(null);
+    }
+  };
+
+  const runSaveShockedScenario = async (): Promise<void> => {
+    if (companyId === null || authToken === null) return;
+    const built = buildDriverDefinitions(driverDraft, periods, { requireScenarioName: true });
+    if (!built.ok) {
+      setSensitivityError(built.issues.join(' · '));
+      return;
+    }
+    setSensitivityBusy('commit');
+    setSensitivityError(null);
+    setSensitivityNotice(null);
+    try {
+      const result = await createApiClient({ getToken: () => authToken }).commitDriverPlan(
+        companyId,
+        {
+          fiscalYear: props.fiscalYear,
+          scenarioName: `${built.scenarioName} (Sensitivity ${revShockPct}%/${cogsShockPct}%)`,
+          scenarioKind: built.scenarioKind,
+          periods: [...periods],
+          drivers: [...built.drivers],
+          shocks: {
+            revenuePct: revShockPct,
+            cogsPct: cogsShockPct,
+          },
+        },
+      );
+      setSensitivityNotice(
+        `Saved shocked scenario "${result.scenarioName}" v${String(result.versionNo)} (${result.grandTotal}).`,
+      );
+      setSelection((previous) => ({ ...previous, selectedScenario: result.scenarioName }));
+      setScenarioReload((key) => key + 1);
+      setForecastReload((key) => key + 1);
+      setComparisonReload((key) => key + 1);
+      setWorkflowReload((key) => key + 1);
+    } catch (error: unknown) {
+      setSensitivityError(
+        error instanceof ApiClientError
+          ? `[${error.code}] ${error.message}`
+          : error instanceof Error
+            ? error.message
+            : 'Saving shocked scenario failed.',
+      );
+    } finally {
+      setSensitivityBusy(null);
+    }
+  };
+
   const toWorkflowActionFailure = (error: unknown): WorkflowActionFailure => {
     if (error instanceof ApiClientError) {
       const rawIssues = error.details['issues'];
@@ -1537,6 +1630,29 @@ export function PlanningView(props: {
     />
   );
 
+  const sensitivityPanel = (
+    <SensitivitySlidersPanel
+      currency={props.currency}
+      revShockPct={revShockPct}
+      cogsShockPct={cogsShockPct}
+      busy={sensitivityBusy}
+      preview={sensitivityPreview}
+      error={sensitivityError}
+      notice={sensitivityNotice}
+      onChangeRevPct={setRevShockPct}
+      onChangeCogsPct={setCogsShockPct}
+      onReset={() => {
+        setRevShockPct('0');
+        setCogsShockPct('0');
+        setSensitivityPreview(null);
+        setSensitivityError(null);
+        setSensitivityNotice(null);
+      }}
+      onPreviewImpact={() => void runSensitivityPreview()}
+      onSaveShockedScenario={() => void runSaveShockedScenario()}
+    />
+  );
+
   const workforcePanel = (
     <WorkforcePanel
       workspace={workforceWorkspace}
@@ -1622,6 +1738,7 @@ export function PlanningView(props: {
           onAction={() => onNavigate('/import')}
         />
         {authoringPanel}
+        {sensitivityPanel}
         {workforcePanel}
         {salesPanel}
         {lrpPanel}
@@ -1642,6 +1759,7 @@ export function PlanningView(props: {
   return (
     <div className="space-y-6">
       {authoringPanel}
+      {sensitivityPanel}
 
       <ScenarioInventory
         scenarios={scenarios}
@@ -1816,6 +1934,167 @@ export function PlanningView(props: {
         {...(forcedState !== undefined ? { forcedState } : {})}
       />
     </div>
+  );
+}
+
+export function SensitivitySlidersPanel(props: {
+  readonly currency: string;
+  readonly revShockPct: string;
+  readonly cogsShockPct: string;
+  readonly busy: 'preview' | 'commit' | null;
+  readonly preview: DriverPlanPreviewResponse | null;
+  readonly error: string | null;
+  readonly notice: string | null;
+  readonly onChangeRevPct: (next: string) => void;
+  readonly onChangeCogsPct: (next: string) => void;
+  readonly onReset: () => void;
+  readonly onPreviewImpact: () => void;
+  readonly onSaveShockedScenario: () => void;
+}): ReactElement {
+  const accountCodes =
+    props.preview !== null ? Object.keys(props.preview.totalsByAccount).sort() : [];
+
+  return (
+    <section
+      aria-labelledby="sensitivity-sliders-heading"
+      data-testid="sensitivity-sliders-section"
+      className="space-y-4 rounded-lg border border-slate-200 bg-white p-6"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 id="sensitivity-sliders-heading" className="text-base font-semibold text-slate-900">
+            Interactive What-If Sensitivity Sliders
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-600">
+            Test revenue and COGS shocks (-50% to +50%) on the server kernel without altering your saved baseline plan until you click Save Shocked Scenario.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={props.onReset}
+            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Reset 0%
+          </button>
+          <button
+            type="button"
+            disabled={props.busy !== null}
+            onClick={props.onPreviewImpact}
+            className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {props.busy === 'preview' ? 'Computing Impact…' : 'Preview Impact'}
+          </button>
+          <button
+            type="button"
+            disabled={props.busy !== null}
+            onClick={props.onSaveShockedScenario}
+            className="rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            {props.busy === 'commit' ? 'Saving Scenario…' : 'Save Shocked Scenario'}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="rounded border border-slate-200 bg-slate-50 p-3">
+          <div className="flex items-center justify-between text-xs">
+            <label htmlFor="sensitivity-rev-slider" className="font-medium text-slate-800">
+              Revenue Driver Sensitivity (%)
+            </label>
+            <span className="font-mono font-semibold tabular-nums text-slate-900">
+              {props.revShockPct}%
+            </span>
+          </div>
+          <input
+            id="sensitivity-rev-slider"
+            data-testid="sensitivity-rev-slider"
+            type="range"
+            min="-50"
+            max="50"
+            step="1"
+            value={props.revShockPct}
+            onChange={(event) => props.onChangeRevPct(event.target.value)}
+            className="mt-2 w-full accent-slate-900"
+          />
+        </div>
+
+        <div className="rounded border border-slate-200 bg-slate-50 p-3">
+          <div className="flex items-center justify-between text-xs">
+            <label htmlFor="sensitivity-cogs-slider" className="font-medium text-slate-800">
+              COGS / Cost Driver Sensitivity (%)
+            </label>
+            <span className="font-mono font-semibold tabular-nums text-slate-900">
+              {props.cogsShockPct}%
+            </span>
+          </div>
+          <input
+            id="sensitivity-cogs-slider"
+            data-testid="sensitivity-cogs-slider"
+            type="range"
+            min="-50"
+            max="50"
+            step="1"
+            value={props.cogsShockPct}
+            onChange={(event) => props.onChangeCogsPct(event.target.value)}
+            className="mt-2 w-full accent-slate-900"
+          />
+        </div>
+      </div>
+
+      {props.error !== null && (
+        <div role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-xs text-red-900">
+          {props.error}
+        </div>
+      )}
+
+      {props.notice !== null && (
+        <div role="status" className="rounded border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-950">
+          {props.notice}
+        </div>
+      )}
+
+      {props.preview !== null && accountCodes.length > 0 && (
+        <div className="overflow-x-auto rounded border border-slate-200">
+          <table className="min-w-full divide-y divide-slate-200 text-xs">
+            <caption className="sr-only">
+              Server-computed What-If sensitivity impact across accounts ({props.currency})
+            </caption>
+            <thead className="bg-slate-50 text-left uppercase tracking-wide text-slate-600">
+              <tr>
+                <th scope="col" className="px-3 py-2">Account</th>
+                <th scope="col" className="px-3 py-2 text-right">Baseline ({props.currency})</th>
+                <th scope="col" className="px-3 py-2 text-right">Shocked ({props.currency})</th>
+                <th scope="col" className="px-3 py-2 text-right">Delta ({props.currency})</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 bg-white">
+              {accountCodes.map((code) => {
+                const baseAmt = props.preview?.baselineTotalsByAccount?.[code] ?? props.preview?.totalsByAccount[code] ?? '0.00';
+                const shockedAmt = props.preview?.totalsByAccount[code] ?? '0.00';
+                const deltaAmt = props.preview?.deltasByAccount?.[code] ?? '0.00';
+                return (
+                  <tr key={code}>
+                    <th scope="row" className="px-3 py-2 text-left font-mono font-medium text-slate-900">
+                      {code}
+                    </th>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-700">
+                      {baseAmt}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-slate-900">
+                      {shockedAmt}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-900">
+                      {deltaAmt}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

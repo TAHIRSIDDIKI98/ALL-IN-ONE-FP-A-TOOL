@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { AppError } from '../../shared/errors.js';
 import type { SqlExecutor } from '../db/migrate.js';
 
@@ -97,13 +97,34 @@ export function withTransactions(
   };
 }
 
+let cachedSandboxTarballPath: string | undefined;
+let cachedSandboxTarballBytes: Uint8Array<ArrayBuffer> | undefined;
+
+function readSandboxTarball(): Blob | undefined {
+  const path =
+    process.env['ONEFPA_PGLITE_MIGRATED_TARBALL']?.trim() ||
+    process.env['ONEFPA_PGLITE_EMPTY_TARBALL']?.trim();
+  if (!path || !existsSync(path)) return undefined;
+  if (cachedSandboxTarballBytes === undefined || cachedSandboxTarballPath !== path) {
+    cachedSandboxTarballBytes = new Uint8Array(readFileSync(path));
+    cachedSandboxTarballPath = path;
+  }
+  return new Blob([cachedSandboxTarballBytes]);
+}
+
 /**
  * Sandbox driver: real Postgres compiled to WASM (`@electric-sql/pglite`).
  * Loaded dynamically so production installs never require the dev dependency.
  */
 export async function openSandboxDatabase(dataDir?: string): Promise<DatabaseHandle> {
   const { PGlite } = await import('@electric-sql/pglite');
-  const pg = dataDir === undefined ? new PGlite() : new PGlite(dataDir);
+  const tarball = dataDir === undefined ? readSandboxTarball() : undefined;
+  const pg =
+    dataDir !== undefined
+      ? new PGlite(dataDir)
+      : tarball !== undefined
+        ? await PGlite.create({ loadDataDir: tarball, relaxedDurability: true })
+        : new PGlite();
   await pg.waitReady;
 
   const executor: SqlExecutor = {

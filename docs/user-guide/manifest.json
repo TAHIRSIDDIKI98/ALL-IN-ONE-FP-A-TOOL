@@ -1,8 +1,8 @@
 {
   "generator": "scripts/generate-docs.mjs",
-  "specSha256": "ba58edc3045f2d307e53c15c533b0ee4c7e12c372e4f9ebca16d74c67eb95ecd",
-  "topLevelCount": 12,
-  "subsectionCount": 95,
+  "specSha256": "9644f6ba97c5f13013488eb1b6643d602f1478ce37f415ec86cec24d823793eb",
+  "topLevelCount": 13,
+  "subsectionCount": 99,
   "sections": [
     {
       "title": "1. Repository & Stack Specification (M0 — Gates S1–S8)",
@@ -74,6 +74,12 @@
       "title": "12. Wave 11 — Google Workspace, 3-Layer Sync, Sheets, AI Suite & Vercel Serverless (`WI-0099A`–`WI-0104B`, `DEC-048`)",
       "slug": "12-wave-11-google-workspace-3-layer-sync-sheets-ai-suite-vercel-serverless-wi-0099a-wi-0104b-dec-048",
       "lineNo": 1426,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "title": "13. Wave 12 — Wave 11 Remediation, Windows 11 PC Readiness & All-in-One FP&A Polish (`WI-0105A`–`WI-0108`, `DEC-049`)",
+      "slug": "13-wave-12-wave-11-remediation-windows-11-pc-readiness-all-in-one-fp-a-polish-wi-0105a-wi-0108-dec-049",
+      "lineNo": 1471,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
@@ -644,11 +650,35 @@
       "title": "§12.6 · Wave 11 Blueprint — Vercel Serverless Bridge, Parity Suite & Wave 11 Audit (`WI-0104A` / `WI-0104B`)",
       "slug": "12-6-wave-11-blueprint-vercel-serverless-bridge-parity-suite-wave-11-audit-wi-0104a-wi-0104b",
       "lineNo": 1463,
-      "sha256": "785fd31c66899ed32599ef748f6a4b46a4bd1ba7a514e9e8a91c45da4f8bff85"
+      "sha256": "86ab5a87ee770fce8b583313d8df2182e72776f7c14c1b8aebdfbf33141da05e"
+    },
+    {
+      "title": "§13.1 · Wave 12 Blueprint — Wave 11 Defect Remediation (`WI-0105A` / `WI-0105B`)",
+      "slug": "13-1-wave-12-blueprint-wave-11-defect-remediation-wi-0105a-wi-0105b",
+      "lineNo": 1473,
+      "sha256": "8fd53d82f18a3aa19f46c6c1cbc4e53c19c6fb406d8a41d3879107078082c079"
+    },
+    {
+      "title": "§13.2 · Wave 12 Blueprint — Windows 11 PC Readiness & Desktop Closure (`WI-0106`, closes `WI-0098B`)",
+      "slug": "13-2-wave-12-blueprint-windows-11-pc-readiness-desktop-closure-wi-0106-closes-wi-0098b",
+      "lineNo": 1481,
+      "sha256": "054a6a4823245653a6492583aea1dc7fb3e993ef88830c305413076159203c6d"
+    },
+    {
+      "title": "§13.3 · Wave 12 Blueprint — All-in-One FP&A Analyst Polish (`WI-0107A` / `WI-0107B` / `WI-0107C`)",
+      "slug": "13-3-wave-12-blueprint-all-in-one-fp-a-analyst-polish-wi-0107a-wi-0107b-wi-0107c",
+      "lineNo": 1487,
+      "sha256": "0b83b27dc153f68e4eb852ff79b87407a37d827e0216809a321ee9c94278ccb0"
+    },
+    {
+      "title": "§13.4 · Wave 12 Blueprint — Verification Closeout & Reporting Sync (`WI-0108`)",
+      "slug": "13-4-wave-12-blueprint-verification-closeout-reporting-sync-wi-0108",
+      "lineNo": 1497,
+      "sha256": "1e73daf4ca6e93defff381fc2fd4ce0827e98a43cc30b1707c08503892eaa93b"
     }
   ],
   "artifacts": {
-    "README.md": "bbc7b986b9e031da00a2f19afa46ce116467a25b5e404a2869cf51f1b57326fc",
-    "reference.md": "c713971e7e21ea164ef2483ebc2f9d2cf7e7783f658f3279eff7d5ad458c8d7e"
+    "README.md": "4bd8e108537a243242efa46af665c4a840a21967fed2b6bc547ba190207a9beb",
+    "reference.md": "19465d945150d6abee30341cae4b91f23d1f80f97f93fbd2d40fa85da60f1665"
   }
 }

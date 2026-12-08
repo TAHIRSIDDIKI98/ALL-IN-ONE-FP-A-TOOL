@@ -1254,3 +1254,256 @@ export function buildReportBlocks(params: {
     blocks,
   };
 }
+
+export type CustomKpiErrorCode = 'UNSAFE_TOKEN' | 'UNKNOWN_IDENTIFIER' | 'SYNTAX_ERROR';
+
+export type CustomKpiFormulaOutcome =
+  | {
+      readonly ok: true;
+      readonly value: string | null;
+      readonly note: string | null;
+    }
+  | {
+      readonly ok: false;
+      readonly errorCode: CustomKpiErrorCode;
+      readonly value: null;
+      readonly note: null;
+      readonly message: string;
+    };
+
+type FormulaToken =
+  | { readonly kind: 'num'; readonly raw: string }
+  | { readonly kind: 'ident'; readonly raw: string }
+  | { readonly kind: 'op'; readonly raw: '+' | '-' | '*' | '/' }
+  | { readonly kind: 'lparen' }
+  | { readonly kind: 'rparen' };
+
+const MAX_FORMULA_TOKENS = 128;
+const MAX_PAREN_DEPTH = 16;
+
+function tokenizeFormula(
+  formula: string,
+): { readonly ok: true; readonly tokens: readonly FormulaToken[] } | { readonly ok: false; readonly errorCode: CustomKpiErrorCode; readonly message: string } {
+  const tokens: FormulaToken[] = [];
+  let i = 0;
+
+  while (i < formula.length) {
+    const ch = formula[i]!;
+    if (/\s/.test(ch)) {
+      i += 1;
+      continue;
+    }
+
+    if (ch === '+' || ch === '-' || ch === '*' || ch === '/') {
+      tokens.push({ kind: 'op', raw: ch });
+      i += 1;
+    } else if (ch === '(') {
+      tokens.push({ kind: 'lparen' });
+      i += 1;
+    } else if (ch === ')') {
+      tokens.push({ kind: 'rparen' });
+      i += 1;
+    } else if (/[0-9]/.test(ch)) {
+      const rest = formula.slice(i);
+      const numMatch = /^\d+(?:\.\d+)?/.exec(rest);
+      if (numMatch === null) {
+        return { ok: false, errorCode: 'SYNTAX_ERROR', message: `Malformed number near index ${String(i)}.` };
+      }
+      tokens.push({ kind: 'num', raw: numMatch[0] });
+      i += numMatch[0].length;
+    } else if (/[a-zA-Z]/.test(ch)) {
+      const rest = formula.slice(i);
+      const idMatch = /^[a-zA-Z][a-zA-Z0-9_.]*/.exec(rest);
+      if (idMatch === null) {
+        return { ok: false, errorCode: 'UNSAFE_TOKEN', message: `Disallowed identifier near index ${String(i)}.` };
+      }
+      const rawId = idMatch[0];
+      if (rawId.endsWith('.')) {
+        return { ok: false, errorCode: 'SYNTAX_ERROR', message: `Incomplete identifier "${rawId}".` };
+      }
+      // Reject function-call attempts such as `process.exit(1)` or `foo()` immediately.
+      let lookahead = i + rawId.length;
+      while (lookahead < formula.length && /\s/.test(formula[lookahead]!)) {
+        lookahead += 1;
+      }
+      if (formula[lookahead] === '(') {
+        return { ok: false, errorCode: 'UNSAFE_TOKEN', message: `Function calls like "${rawId}(...)" are not permitted.` };
+      }
+      tokens.push({ kind: 'ident', raw: rawId });
+      i += rawId.length;
+    } else {
+      return { ok: false, errorCode: 'UNSAFE_TOKEN', message: `Disallowed token character "${ch}" in KPI formula.` };
+    }
+
+    if (tokens.length > MAX_FORMULA_TOKENS) {
+      return { ok: false, errorCode: 'UNSAFE_TOKEN', message: `Formula exceeds maximum ${String(MAX_FORMULA_TOKENS)} tokens.` };
+    }
+  }
+
+  if (tokens.length === 0) {
+    return { ok: false, errorCode: 'SYNTAX_ERROR', message: 'Formula cannot be empty.' };
+  }
+  return { ok: true, tokens };
+}
+
+class CustomFormulaAbort extends Error {
+  readonly errorCode: CustomKpiErrorCode;
+  constructor(errorCode: CustomKpiErrorCode, message: string) {
+    super(message);
+    this.errorCode = errorCode;
+  }
+}
+
+/**
+ * Pure recursive-descent Decimal evaluator for analyst custom KPI formulas
+ * (SPEC §13.3 WI-0107C, EXT2, E11). Zero eval, zero Function, zero prototype access.
+ */
+export function evaluateCustomKpiFormula(params: {
+  readonly formula: string;
+  readonly variables: Readonly<Record<string, string>>;
+  readonly scale?: CurrencyScale;
+}): CustomKpiFormulaOutcome {
+  const scale: CurrencyScale = params.scale ?? 2;
+  const tokenized = tokenizeFormula(params.formula);
+  if (!tokenized.ok) {
+    return {
+      ok: false,
+      errorCode: tokenized.errorCode,
+      value: null,
+      note: null,
+      message: tokenized.message,
+    };
+  }
+
+  const tokens = tokenized.tokens;
+  let cursor = 0;
+  let parenDepth = 0;
+  let divByZero = false;
+
+  const peek = (): FormulaToken | undefined => tokens[cursor];
+
+  const parsePrimary = (): Decimal => {
+    const tok = peek();
+    if (tok === undefined) {
+      throw new CustomFormulaAbort('SYNTAX_ERROR', 'Unexpected end of KPI formula.');
+    }
+    if (tok.kind === 'num') {
+      cursor += 1;
+      return money(tok.raw);
+    }
+    if (tok.kind === 'ident') {
+      cursor += 1;
+      if (!Object.prototype.hasOwnProperty.call(params.variables, tok.raw)) {
+        throw new CustomFormulaAbort('UNKNOWN_IDENTIFIER', `Unknown KPI variable "${tok.raw}".`);
+      }
+      const valStr = params.variables[tok.raw];
+      if (valStr === undefined) {
+        throw new CustomFormulaAbort('UNKNOWN_IDENTIFIER', `Unknown KPI variable "${tok.raw}".`);
+      }
+      return money(valStr);
+    }
+    if (tok.kind === 'lparen') {
+      parenDepth += 1;
+      if (parenDepth > MAX_PAREN_DEPTH) {
+        throw new CustomFormulaAbort('UNSAFE_TOKEN', `Parenthesis depth exceeds ${String(MAX_PAREN_DEPTH)}.`);
+      }
+      cursor += 1;
+      const inner = parseExpression();
+      const closing = peek();
+      if (closing?.kind !== 'rparen') {
+        throw new CustomFormulaAbort('SYNTAX_ERROR', 'Missing closing parenthesis ")".');
+      }
+      cursor += 1;
+      parenDepth -= 1;
+      return inner;
+    }
+    throw new CustomFormulaAbort('SYNTAX_ERROR', 'Expected number, identifier, or parenthesis.');
+  };
+
+  const parseUnary = (): Decimal => {
+    const tok = peek();
+    if (tok?.kind === 'op' && (tok.raw === '+' || tok.raw === '-')) {
+      cursor += 1;
+      const operand = parseUnary();
+      return tok.raw === '-' ? negate(operand) : operand;
+    }
+    return parsePrimary();
+  };
+
+  const parseTerm = (): Decimal => {
+    let left = parseUnary();
+    while (true) {
+      const tok = peek();
+      if (tok?.kind !== 'op' || (tok.raw !== '*' && tok.raw !== '/')) break;
+      cursor += 1;
+      const right = parseUnary();
+      if (tok.raw === '*') {
+        left = mul(left, right);
+      } else {
+        const divided = div(left, right, 12, 'HALF_UP');
+        if (divided === null) {
+          divByZero = true;
+          left = money('0');
+        } else {
+          left = divided;
+        }
+      }
+    }
+    return left;
+  };
+
+  const parseExpression = (): Decimal => {
+    let left = parseTerm();
+    while (true) {
+      const tok = peek();
+      if (tok?.kind !== 'op' || (tok.raw !== '+' && tok.raw !== '-')) break;
+      cursor += 1;
+      const right = parseTerm();
+      left = tok.raw === '+' ? add(left, right) : sub(left, right);
+    }
+    return left;
+  };
+
+  try {
+    const result = parseExpression();
+    if (cursor !== tokens.length) {
+      return {
+        ok: false,
+        errorCode: 'SYNTAX_ERROR',
+        value: null,
+        note: null,
+        message: 'Unexpected trailing tokens in KPI formula.',
+      };
+    }
+    if (divByZero) {
+      return {
+        ok: true,
+        value: null,
+        note: 'n/m',
+      };
+    }
+    return {
+      ok: true,
+      value: serialize(round(result, scale, 'HALF_UP'), scale),
+      note: null,
+    };
+  } catch (error) {
+    if (error instanceof CustomFormulaAbort) {
+      return {
+        ok: false,
+        errorCode: error.errorCode,
+        value: null,
+        note: null,
+        message: error.message,
+      };
+    }
+    return {
+      ok: false,
+      errorCode: 'SYNTAX_ERROR',
+      value: null,
+      note: null,
+      message: error instanceof Error ? error.message : 'Invalid KPI formula.',
+    };
+  }
+}
+

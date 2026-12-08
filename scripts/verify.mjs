@@ -6,6 +6,8 @@
  * Runs every sandbox gate with zero external secrets and zero network credentials,
  * enforcing STOP-THE-LINE on any failure and asserting total elapsed time < 60s.
  */
+import { existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { checkCorePurity } from './core-purity.mjs';
@@ -79,7 +81,7 @@ function runStepAsync(step) {
     const stepStart = Date.now();
     const child = spawn(step.cmd, step.args, {
       cwd: process.cwd(),
-      env: cleanEnv,
+      env: step.extraEnv ? { ...cleanEnv, ...step.extraEnv } : cleanEnv,
       shell: IS_WIN && step.cmd.endsWith('.cmd'),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -138,85 +140,99 @@ function printResult(res) {
   }
 }
 
+const emptyTarballPath = join(tmpdir(), `onefpa-pglite-empty-${process.pid}.tar`);
+const migratedTarballPath = join(tmpdir(), `onefpa-pglite-migrated-${process.pid}.tar`);
 const summary = [];
 let failed = false;
 
-// Phase 1: run build, typecheck, and schema-parity concurrently on 3 slots while the 4th slot
-// executes the 6 TS-AST/governance gates in-process (sharing one TypeScript module load) + 5 tiny CLI gates.
-const buildPromise = (async () => {
-  const out = [];
-  for (const step of POST_TEST_STEPS) {
-    const res = await runStepAsync(step);
-    out.push(res);
-    if (!res.ok) break;
-  }
-  return out;
-})();
-
-const typecheckPromise = runStepAsync({ id: 'typecheck', cmd: binPath('tsc'), args: ['--noEmit'] });
-const schemaParityPromise = runStepAsync({
-  id: 'schema-parity',
-  cmd: binPath('tsx'),
-  args: ['scripts/schema-parity.ts'],
-});
-
-const staticPromise = (async () => {
-  const byId = new Map();
-  // Yield once so child processes spawn immediately before synchronous AST scans run on this thread.
-  await new Promise((r) => setImmediate(r));
-  for (const gate of IN_PROCESS_GATES) {
-    byId.set(gate.id, runInProcessGate(gate));
-    await new Promise((r) => setImmediate(r));
-  }
-  for (const step of STATIC_CLI_STEPS) {
-    byId.set(step.id, await runStepAsync(step));
-  }
-  return STATIC_ORDER.map((id) => byId.get(id));
-})();
-
-const [buildChainResults, typecheckRes, schemaParityRes, staticResults] = await Promise.all([
-  buildPromise,
-  typecheckPromise,
-  schemaParityPromise,
-  staticPromise,
-]);
-
-const phase1Failed =
-  buildChainResults.some((r) => !r.ok) ||
-  !schemaParityRes.ok ||
-  !typecheckRes.ok ||
-  staticResults.some((r) => !r.ok);
-
-// Phase 2: Vitest runs solo with 100% of CPU cores (zero PGLite/WASM starvation).
-const vitestRes = phase1Failed
-  ? {
-      id: 'vitest',
-      ok: true,
-      exitCode: 0,
-      durationMs: 0,
-      stdout: '',
-      stderr: '',
+try {
+  // Phase 1: run build+bundle-size+secret-scan, typecheck, schema-parity (dumping PGLite tarballs), and static gates.
+  const buildPromise = (async () => {
+    const out = [];
+    for (const step of POST_TEST_STEPS) {
+      const res = await runStepAsync(step);
+      out.push(res);
+      if (!res.ok) break;
     }
-  : await runStepAsync({
-      id: 'vitest',
-      cmd: binPath('vitest'),
-      args: ['run'],
-    });
+    return out;
+  })();
 
-const allOrdered = [
-  ...staticResults,
-  schemaParityRes,
-  ...buildChainResults,
-  typecheckRes,
-  vitestRes,
-];
-for (const res of allOrdered) {
-  summary.push(res);
-  printResult(res);
-  if (!res.ok) {
-    failed = true;
-    break;
+  const typecheckPromise = runStepAsync({ id: 'typecheck', cmd: binPath('tsc'), args: ['--noEmit'] });
+  const schemaParityPromise = runStepAsync({
+    id: 'schema-parity',
+    cmd: binPath('tsx'),
+    args: ['scripts/schema-parity.ts'],
+    extraEnv: {
+      ONEFPA_DUMP_EMPTY_TARBALL: emptyTarballPath,
+      ONEFPA_DUMP_MIGRATED_TARBALL: migratedTarballPath,
+    },
+  });
+
+  const staticPromise = (async () => {
+    const byId = new Map();
+    // Yield once so child processes spawn immediately before synchronous AST scans run on this thread.
+    await new Promise((r) => setImmediate(r));
+    for (const gate of IN_PROCESS_GATES) {
+      byId.set(gate.id, runInProcessGate(gate));
+      await new Promise((r) => setImmediate(r));
+    }
+    for (const step of STATIC_CLI_STEPS) {
+      byId.set(step.id, await runStepAsync(step));
+    }
+    return STATIC_ORDER.map((id) => byId.get(id));
+  })();
+
+  const [buildChainResults, typecheckRes, schemaParityRes, staticResults] = await Promise.all([
+    buildPromise,
+    typecheckPromise,
+    schemaParityPromise,
+    staticPromise,
+  ]);
+
+  const phase1Failed =
+    buildChainResults.some((r) => !r.ok) ||
+    !schemaParityRes.ok ||
+    !typecheckRes.ok ||
+    staticResults.some((r) => !r.ok);
+
+  // Phase 2: Vitest runs solo with 100% of all 4 CPU cores (reusing Phase 1 PGLite tarballs).
+  const vitestExtraEnv = {};
+  if (existsSync(emptyTarballPath)) {
+    vitestExtraEnv.ONEFPA_PGLITE_EMPTY_TARBALL = emptyTarballPath;
   }
+  if (existsSync(migratedTarballPath)) {
+    vitestExtraEnv.ONEFPA_PGLITE_MIGRATED_TARBALL = migratedTarballPath;
+  }
+
+  const vitestRes = phase1Failed
+    ? { id: 'vitest', ok: true, exitCode: 0, durationMs: 0, stdout: '', stderr: '' }
+    : await runStepAsync({
+        id: 'vitest',
+        cmd: binPath('vitest'),
+        args: ['run'],
+        extraEnv: Object.keys(vitestExtraEnv).length > 0 ? vitestExtraEnv : undefined,
+      });
+
+  const allOrdered = [
+    ...staticResults,
+    schemaParityRes,
+    ...buildChainResults,
+    typecheckRes,
+    vitestRes,
+  ];
+  for (const res of allOrdered) {
+    summary.push(res);
+    printResult(res);
+    if (!res.ok) {
+      failed = true;
+      break;
+    }
+  }
+} finally {
+  rmSync(emptyTarballPath, { force: true });
+  rmSync(`${emptyTarballPath}.tmp`, { force: true });
+  rmSync(migratedTarballPath, { force: true });
+  rmSync(`${migratedTarballPath}.tmp`, { force: true });
 }
 
 const totalMs = Date.now() - startedAt;

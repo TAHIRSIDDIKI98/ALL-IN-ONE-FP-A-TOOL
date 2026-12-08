@@ -18,6 +18,21 @@ import {
   LoadingState,
   PartialBanner,
 } from './StateFrame.js';
+import {
+  buildPickerConfig,
+  openGoogleSpreadsheetPicker,
+  resolvePickerOrigin,
+} from '../services/googlePicker.js';
+import {
+  fetchSpreadsheetMetadata,
+  readSheetTabValues,
+  writeCanonicalTabsToSpreadsheet,
+  type SpreadsheetMetadata,
+} from '../services/googleSheetsClient.js';
+import {
+  getCachedGoogleAccessToken,
+  requestGoogleWorkspaceScopes,
+} from '../services/firebaseAuth.js';
 
 export interface SpreadsheetConflictState {
   readonly code: string;
@@ -35,6 +50,8 @@ export interface SpreadsheetAddinPanelProps {
   readonly forcedState?: 'loading' | 'empty' | 'error';
   readonly initialWorkbook?: SpreadsheetPullResponse | null;
   readonly initialConflict?: SpreadsheetConflictState | null;
+  readonly initialGoogleSheet?: SpreadsheetMetadata | null;
+  readonly initialGoogleToken?: string | null;
   readonly onSynced?: () => void;
   readonly onOpenImport?: () => void;
 }
@@ -77,6 +94,8 @@ export function SpreadsheetAddinPanel({
   forcedState,
   initialWorkbook,
   initialConflict = null,
+  initialGoogleSheet = null,
+  initialGoogleToken = null,
   onSynced,
   onOpenImport,
 }: SpreadsheetAddinPanelProps): ReactElement {
@@ -130,6 +149,22 @@ export function SpreadsheetAddinPanel({
   const [lastPush, setLastPush] = useState<SpreadsheetPushResponse | null>(null);
   const [showAdapterArtifact, setShowAdapterArtifact] = useState<boolean>(false);
   const [artifactNotice, setArtifactNotice] = useState<string | null>(null);
+  const [googleAccessToken, setGoogleAccessToken] = useState<string | null>(
+    () => initialGoogleToken ?? getCachedGoogleAccessToken(),
+  );
+  const [googleSheetMeta, setGoogleSheetMeta] = useState<SpreadsheetMetadata | null>(
+    initialGoogleSheet,
+  );
+  const [selectedGoogleTab, setSelectedGoogleTab] = useState<string>(
+    initialGoogleSheet?.tabs[0]?.title ?? '',
+  );
+  const [googleSheetRows, setGoogleSheetRows] = useState<readonly (readonly string[])[] | null>(
+    null,
+  );
+  const [googleBusy, setGoogleBusy] = useState<boolean>(false);
+  const [googleStatus, setGoogleStatus] = useState<string | null>(null);
+  const [googleError, setGoogleError] = useState<string | null>(null);
+  const [confirmGoogleOverwrite, setConfirmGoogleOverwrite] = useState<boolean>(false);
 
   const loadWorkbook = useCallback(
     async (overrideScenario?: string, overrideMode?: SpreadsheetSource): Promise<void> => {
@@ -364,6 +399,274 @@ export function SpreadsheetAddinPanel({
     </div>
   );
 
+  const resolveActiveGoogleToken = (): string | null =>
+    googleAccessToken ?? getCachedGoogleAccessToken();
+
+  const handleConnectGoogleWorkspace = async (): Promise<void> => {
+    setGoogleBusy(true);
+    setGoogleError(null);
+    try {
+      const token = await requestGoogleWorkspaceScopes([
+        'https://www.googleapis.com/auth/drive.file',
+        'https://www.googleapis.com/auth/drive.metadata.readonly',
+        'https://www.googleapis.com/auth/spreadsheets',
+      ]);
+      if (!token) {
+        setGoogleError('Google Workspace authorization completed without an in-memory access token.');
+        return;
+      }
+      setGoogleAccessToken(token);
+      setGoogleStatus('Google Workspace connected in memory.');
+    } catch (err: unknown) {
+      setGoogleError(
+        err instanceof Error ? err.message : 'Unable to obtain Google Workspace authorization.',
+      );
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
+  const handlePickGoogleSheet = async (): Promise<void> => {
+    const token = resolveActiveGoogleToken();
+    if (!token) {
+      setGoogleError('Connect Google Workspace scope before picking a Google Sheet.');
+      return;
+    }
+    const pickerConfig = buildPickerConfig(token, resolvePickerOrigin());
+    setGoogleBusy(true);
+    setGoogleError(null);
+    setConfirmGoogleOverwrite(false);
+    try {
+      await openGoogleSpreadsheetPicker(pickerConfig.oauthToken, async (doc) => {
+        const metadata = await fetchSpreadsheetMetadata(doc.id, pickerConfig.oauthToken);
+        setGoogleSheetMeta(metadata);
+        const firstTab = metadata.tabs[0]?.title ?? '';
+        setSelectedGoogleTab(firstTab);
+        setGoogleStatus(
+          `Selected "${metadata.title}" (${String(metadata.tabs.length)} tab(s)) from ${pickerConfig.origin}.`,
+        );
+      });
+    } catch (err: unknown) {
+      setGoogleError(
+        err instanceof Error ? err.message : 'Failed to pick Google Sheet or inspect its tabs.',
+      );
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
+  const handlePullGoogleSheetTab = async (): Promise<void> => {
+    const token = resolveActiveGoogleToken();
+    if (!token) {
+      setGoogleError('Connect Google Workspace scope before pulling sheet tabs.');
+      return;
+    }
+    if (!googleSheetMeta) {
+      setGoogleError('Pick Google Sheet first before pulling tab values.');
+      return;
+    }
+    setGoogleBusy(true);
+    setGoogleError(null);
+    try {
+      const metadata = await fetchSpreadsheetMetadata(googleSheetMeta.spreadsheetId, token);
+      setGoogleSheetMeta(metadata);
+      const targetTab =
+        metadata.tabs.find((t) => t.title === selectedGoogleTab)?.title ??
+        metadata.tabs[0]?.title ??
+        '';
+      if (!targetTab) {
+        setGoogleError('Selected spreadsheet has no readable tabs.');
+        return;
+      }
+      setSelectedGoogleTab(targetTab);
+      const rows = await readSheetTabValues(metadata.spreadsheetId, targetTab, token);
+      setGoogleSheetRows(rows);
+      setGoogleStatus(
+        `Pulled ${String(rows.length)} row(s) from "${targetTab}" in "${metadata.title}".`,
+      );
+    } catch (err: unknown) {
+      setGoogleError(err instanceof Error ? err.message : 'Failed to pull Google Sheet tab.');
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
+  const handlePushGridToGoogleSheet = async (): Promise<void> => {
+    const token = resolveActiveGoogleToken();
+    if (!token) {
+      setGoogleError('Connect Google Workspace scope before pushing grid data.');
+      return;
+    }
+    if (!googleSheetMeta || !workbook) {
+      setGoogleError('Pick Google Sheet and load a canonical workbook before pushing.');
+      return;
+    }
+    const targetTab =
+      selectedGoogleTab || googleSheetMeta.tabs[0]?.title || `OneFPA_${String(workbook.fiscalYear)}`;
+    setGoogleBusy(true);
+    setGoogleError(null);
+    try {
+      const header = ['Canonical Key', 'Account Code', 'Account Name', 'Period', 'Amount', 'Lock Status'];
+      const rows = workbook.cells.map((cell) => [
+        cell.canonicalKey,
+        cell.accountCode,
+        cell.accountName,
+        cell.periodCode,
+        cell.amount ?? '',
+        cell.periodLockStatus,
+      ]);
+      const result = await writeCanonicalTabsToSpreadsheet(
+        googleSheetMeta.spreadsheetId,
+        [{ title: targetTab, values: [header, ...rows] }],
+        token,
+      );
+      setConfirmGoogleOverwrite(false);
+      setGoogleStatus(
+        `Pushed ${String(workbook.cells.length)} cell(s) to "${targetTab}" (${String(result.processedTabs)} tab updated).`,
+      );
+    } catch (err: unknown) {
+      setGoogleError(
+        err instanceof Error ? err.message : 'Failed to write canonical grid to Google Sheet.',
+      );
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
+  const sheetsWorkspaceBridge =
+    mode === 'sheets' ? (
+      <div
+        className="space-y-3 rounded border border-slate-200 bg-slate-50 p-3"
+        data-testid="google-sheets-live-bridge"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold text-slate-800">
+              Google Workspace Sheets Live Connection
+            </p>
+            <p className="text-[11px] text-slate-600">
+              Uses keyless Google Picker and dynamic spreadsheet tab metadata (in-memory OAuth token only).
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {resolveActiveGoogleToken() === null && (
+              <button
+                type="button"
+                disabled={googleBusy}
+                onClick={() => void handleConnectGoogleWorkspace()}
+                className="rounded border border-indigo-300 bg-white px-3 py-1.5 text-xs font-medium text-indigo-900 hover:bg-indigo-50 disabled:opacity-50"
+              >
+                Connect Google Workspace scope
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={googleBusy}
+              onClick={() => void handlePickGoogleSheet()}
+              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+            >
+              Pick Google Sheet
+            </button>
+          </div>
+        </div>
+
+        {googleSheetMeta !== null && (
+          <div className="flex flex-wrap items-end justify-between gap-3 border-t border-slate-200 pt-2">
+            <div className="flex flex-wrap items-end gap-3">
+              <div>
+                <p className="text-[11px] font-medium text-slate-600">Selected Spreadsheet</p>
+                <p className="font-mono text-xs text-slate-900">
+                  {googleSheetMeta.title} ({googleSheetMeta.spreadsheetId})
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor="google-sheets-tab-select"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Sheet Tab
+                </label>
+                <select
+                  id="google-sheets-tab-select"
+                  value={selectedGoogleTab}
+                  onChange={(e) => {
+                    setSelectedGoogleTab(e.target.value);
+                    setConfirmGoogleOverwrite(false);
+                  }}
+                  className="mt-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900"
+                >
+                  {googleSheetMeta.tabs.map((tab) => (
+                    <option key={tab.sheetId} value={tab.title}>
+                      {tab.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={googleBusy}
+                onClick={() => void handlePullGoogleSheetTab()}
+                className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+              >
+                Pull Sheet Tabs
+              </button>
+              {workbook !== null && workbook.cells.length > 0 && (
+                confirmGoogleOverwrite ? (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={googleBusy}
+                      onClick={() => void handlePushGridToGoogleSheet()}
+                      className="rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      Confirm Write to "{selectedGoogleTab || googleSheetMeta.tabs[0]?.title || 'tab'}"
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmGoogleOverwrite(false)}
+                      className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-100"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={googleBusy}
+                    onClick={() => setConfirmGoogleOverwrite(true)}
+                    className="rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    Push Grid to Google Sheet
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+        )}
+
+        {googleError !== null && (
+          <div role="alert" className="rounded border border-red-300 bg-red-50 p-2.5 text-xs text-red-900">
+            {googleError}
+          </div>
+        )}
+
+        {googleStatus !== null && (
+          <p role="status" className="text-xs text-slate-700">
+            {googleStatus}
+          </p>
+        )}
+
+        {googleSheetRows !== null && (
+          <p className="font-mono text-[11px] tabular-nums text-slate-600">
+            Preview rows read from Google Sheet: {String(googleSheetRows.length)}
+          </p>
+        )}
+      </div>
+    ) : null;
+
   if (
     forcedState === 'empty' ||
     workbook === null ||
@@ -403,6 +706,8 @@ export function SpreadsheetAddinPanel({
           aria-labelledby={`spreadsheet-tab-${mode}`}
           className="space-y-4"
         >
+          {sheetsWorkspaceBridge}
+
           <InlineEmptyState
             disclosure={`No editable planning scenario workbook is ready for ${mode === 'sheets' ? 'Google Sheets' : 'Excel'} sync yet. Import a budget or commit a driver plan first so spreadsheet cells have a server plan version.`}
             ctaLabel="Import a Budget in Import Wizard"
@@ -779,6 +1084,8 @@ export function SpreadsheetAddinPanel({
           {artifactNotice}
         </p>
       )}
+
+      {sheetsWorkspaceBridge}
 
       {desktopSideload}
 

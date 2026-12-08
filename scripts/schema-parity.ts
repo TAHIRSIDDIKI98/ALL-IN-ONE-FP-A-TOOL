@@ -17,7 +17,7 @@
  * `--update` regenerates `db/schema.snapshot.json` from the PGLite migrations (the only
  * supported way to change the snapshot; hand-editing it is drift).
  */
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { applyMigrations, type SqlExecutor } from '../server/db/migrate.js';
@@ -289,9 +289,35 @@ export function diffSnapshots(expected: SchemaSnapshot, actual: SchemaSnapshot):
   return { equal: differences.length === 0, differences };
 }
 
+let parityEmptyTarballPath: string | undefined;
+let parityEmptyTarballBytes: Uint8Array<ArrayBuffer> | undefined;
+
+function readParityEmptyTarball(): Blob | undefined {
+  const path = process.env['ONEFPA_PGLITE_EMPTY_TARBALL']?.trim();
+  if (!path || !existsSync(path)) return undefined;
+  if (parityEmptyTarballBytes === undefined || parityEmptyTarballPath !== path) {
+    parityEmptyTarballBytes = new Uint8Array(readFileSync(path));
+    parityEmptyTarballPath = path;
+  }
+  return new Blob([parityEmptyTarballBytes]);
+}
+
 export async function introspectPgliteDatabase(migrationsDir: string): Promise<SchemaSnapshot> {
-  const pg = new PGlite();
+  const cachedTarball = readParityEmptyTarball();
+  const pg =
+    cachedTarball !== undefined
+      ? await PGlite.create({ loadDataDir: cachedTarball, relaxedDurability: true })
+      : new PGlite();
   try {
+    await pg.waitReady;
+    const dumpPath = process.env['ONEFPA_DUMP_EMPTY_TARBALL']?.trim();
+    if (cachedTarball === undefined && dumpPath) {
+      const tarball = await pg.dumpDataDir('none');
+      const buf = Buffer.from(await tarball.arrayBuffer());
+      const tmpPath = `${dumpPath}.tmp`;
+      writeFileSync(tmpPath, buf);
+      renameSync(tmpPath, dumpPath);
+    }
     const executor: SqlExecutor = {
       async exec(sql: string) {
         await pg.exec(sql);
@@ -302,6 +328,14 @@ export async function introspectPgliteDatabase(migrationsDir: string): Promise<S
       },
     };
     await applyMigrations(executor, migrationsDir);
+    const dumpMigratedPath = process.env['ONEFPA_DUMP_MIGRATED_TARBALL']?.trim();
+    if (dumpMigratedPath) {
+      const migratedTarball = await pg.dumpDataDir('none');
+      const migratedBuf = Buffer.from(await migratedTarball.arrayBuffer());
+      const tmpMigrated = `${dumpMigratedPath}.tmp`;
+      writeFileSync(tmpMigrated, migratedBuf);
+      renameSync(tmpMigrated, dumpMigratedPath);
+    }
     const snapshot = await introspectSchema(executor);
     const version = latestMigrationVersion(migrationsDir);
     return {

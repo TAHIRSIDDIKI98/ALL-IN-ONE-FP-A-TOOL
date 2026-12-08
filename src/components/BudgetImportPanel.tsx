@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import type { SpineRoutePath } from '../../shared/spine.js';
+import type { BudgetExtractResponse } from '../../shared/wave11Sync.js';
 import {
   ApiClientError,
   createApiClient,
@@ -52,6 +53,13 @@ export function BudgetImportPanel(props: {
   const [sourceFilename, setSourceFilename] = useState('fy-budget.csv');
   const [busy, setBusy] = useState(false);
   const [lastImport, setLastImport] = useState<BudgetImportPayload | null>(null);
+
+  const [extractText, setExtractText] = useState('');
+  const [extractCurrency, setExtractCurrency] = useState<'USD' | 'EUR' | 'GBP' | 'JPY' | 'KWD' | 'CAD' | 'AUD'>('USD');
+  const [extractBusy, setExtractBusy] = useState(false);
+  const [extractError, setExtractError] = useState<string | null>(null);
+  const [extractPreview, setExtractPreview] = useState<BudgetExtractResponse | null>(null);
+  const [stagedNotice, setStagedNotice] = useState<string | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     setState('loading');
@@ -106,6 +114,49 @@ export function BudgetImportPanel(props: {
   const retry = (): void => {
     if (failure?.action === 'import') void runImport();
     else void load();
+  };
+
+  const runAiExtract = useCallback(async (): Promise<void> => {
+    if (extractText.trim().length === 0) {
+      setExtractError('Upload or paste a budget memo, schedule, or CSV before extracting.');
+      return;
+    }
+    setExtractBusy(true);
+    setExtractError(null);
+    setStagedNotice(null);
+    try {
+      const preview = await createApiClient({
+        getToken: () => props.authToken,
+      }).extractBudgetFromDocument({
+        companyId: props.companyId,
+        documentText: extractText,
+        currency: extractCurrency,
+      });
+      setExtractPreview(preview);
+    } catch (error) {
+      if (error instanceof ApiClientError) {
+        setExtractError(`[${error.code}] ${error.message}`);
+      } else {
+        setExtractError(error instanceof Error ? error.message : 'Budget extraction failed.');
+      }
+    } finally {
+      setExtractBusy(false);
+    }
+  }, [extractCurrency, extractText, props.authToken, props.companyId]);
+
+  const confirmStageExtractedLines = (): void => {
+    if (extractPreview === null || extractPreview.lines.length === 0) return;
+    const csvRows = [
+      'account_code,period,amount',
+      ...extractPreview.lines.map(
+        (line) => `${line.accountCode},${line.periodCode},${line.amountDisplay}`,
+      ),
+    ];
+    setCsvDraft(csvRows.join('\n'));
+    setSourceFilename(`ai-extracted-fy${String(props.fiscalYear)}.csv`);
+    setStagedNotice(
+      `Staged ${String(extractPreview.lines.length)} extracted row(s) (${extractPreview.currency} ${extractPreview.totalDisplay}) into Budget CSV payload below. Click "Import budget version" to commit.`,
+    );
   };
 
   return (
@@ -211,6 +262,148 @@ export function BudgetImportPanel(props: {
           </div>
         </div>
       )}
+
+      <div className="space-y-3 border-t border-slate-200 pt-4" data-testid="ai-budget-extract-section">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">AI Document-to-Budget Extract</h3>
+          <p className="mt-0.5 text-xs text-slate-600">
+            Upload a budget memo, spreadsheet export, or CSV (.csv, .txt, .tsv, .md) to preview normalized budget rows before staging. Nothing is committed until you confirm.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="ai-extract-file" className="block text-xs font-medium text-slate-700">
+              Source document (.csv, .txt, .tsv, .md)
+            </label>
+            <input
+              id="ai-extract-file"
+              type="file"
+              accept=".csv,.txt,.tsv,.md,text/csv,text/plain"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                void file.text().then((text) => setExtractText(text));
+              }}
+              className="mt-1 block w-full text-xs text-slate-700 file:mr-3 file:rounded file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white"
+            />
+          </div>
+          <div>
+            <label htmlFor="ai-extract-currency" className="block text-xs font-medium text-slate-700">
+              Document currency
+            </label>
+            <select
+              id="ai-extract-currency"
+              value={extractCurrency}
+              onChange={(event) =>
+                setExtractCurrency(
+                  event.target.value as 'USD' | 'EUR' | 'GBP' | 'JPY' | 'KWD' | 'CAD' | 'AUD',
+                )
+              }
+              className="mt-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            >
+              <option value="USD">USD</option>
+              <option value="EUR">EUR</option>
+              <option value="GBP">GBP</option>
+              <option value="JPY">JPY</option>
+              <option value="KWD">KWD</option>
+              <option value="CAD">CAD</option>
+              <option value="AUD">AUD</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="ai-extract-text" className="block text-xs font-medium text-slate-700">
+            Document text or CSV snippet
+          </label>
+          <textarea
+            id="ai-extract-text"
+            rows={3}
+            value={extractText}
+            onChange={(event) => setExtractText(event.target.value)}
+            placeholder="Paste budget table, memo notes, or CSV lines..."
+            className="mt-1 w-full rounded border border-slate-300 bg-white p-2.5 font-mono text-xs"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={extractBusy}
+            onClick={() => void runAiExtract()}
+            className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-50"
+          >
+            {extractBusy ? 'Extracting Budget Lines…' : 'Extract Budget Lines (AI Preview)'}
+          </button>
+          {extractPreview !== null && extractPreview.lines.length > 0 && (
+            <button
+              type="button"
+              onClick={confirmStageExtractedLines}
+              className="rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+            >
+              Confirm &amp; Stage into Budget Import
+            </button>
+          )}
+        </div>
+
+        {extractError !== null && (
+          <div role="alert" className="rounded border border-red-300 bg-red-50 p-2.5 text-xs text-red-900">
+            {extractError}
+          </div>
+        )}
+
+        {stagedNotice !== null && (
+          <div role="status" className="rounded border border-emerald-300 bg-emerald-50 p-2.5 text-xs text-emerald-950">
+            {stagedNotice}
+          </div>
+        )}
+
+        {extractPreview !== null && (
+          <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-medium text-amber-950">
+              <span>{extractPreview.disclosure}</span>
+              <span className="font-mono tabular-nums">
+                {extractPreview.extractionMode} · {extractPreview.currency} Total: {extractPreview.totalDisplay}
+              </span>
+            </div>
+            {extractPreview.issues.length > 0 && (
+              <ul className="space-y-1 rounded border border-red-200 bg-red-50 p-2 text-red-900">
+                {extractPreview.issues.map((iss, idx) => (
+                  <li key={`${String(iss.rowNo)}-${iss.reason}-${String(idx)}`} className="font-mono">
+                    Row {String(iss.rowNo)}: {iss.reason}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {extractPreview.lines.length > 0 && (
+              <div className="overflow-x-auto rounded border border-slate-200 bg-white">
+                <table className="min-w-full divide-y divide-slate-200 text-xs">
+                  <caption className="sr-only">AI Extracted Budget Preview</caption>
+                  <thead className="bg-slate-50 text-left text-slate-600">
+                    <tr>
+                      <th scope="col" className="px-2.5 py-1.5">Account</th>
+                      <th scope="col" className="px-2.5 py-1.5">Period</th>
+                      <th scope="col" className="px-2.5 py-1.5 text-right">Amount ({extractPreview.currency})</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {extractPreview.lines.map((line) => (
+                      <tr key={`${String(line.rowNo)}-${line.accountCode}-${line.periodCode}`}>
+                        <td className="px-2.5 py-1.5 font-mono text-slate-900">{line.accountCode}</td>
+                        <td className="px-2.5 py-1.5 font-mono text-slate-700">{line.periodCode}</td>
+                        <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-slate-900">
+                          {line.amountDisplay}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       <div className="space-y-2 border-t border-slate-200 pt-3">
         <label htmlFor="budget-file" className="block text-sm font-medium text-slate-700">

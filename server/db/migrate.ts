@@ -59,6 +59,21 @@ const MIGRATION_SENTINEL_CHECKS: Readonly<Record<string, string>> = {
     '0043_wave11_sync.sql': "SELECT to_regclass('public.workspace_sync_envelope') AS reg",
   };
 
+const DEFAULT_MIGRATIONS_DIR = join(process.cwd(), 'db', 'migrations');
+const cachedDefaultSql = new Map<string, string>();
+
+function readMigrationSql(migrationsDir: string, file: string): string {
+  if (migrationsDir === DEFAULT_MIGRATIONS_DIR) {
+    let sql = cachedDefaultSql.get(file);
+    if (sql === undefined) {
+      sql = readFileSync(join(migrationsDir, file), 'utf8');
+      cachedDefaultSql.set(file, sql);
+    }
+    return sql;
+  }
+  return readFileSync(join(migrationsDir, file), 'utf8');
+}
+
 export function listMigrationFiles(migrationsDir: string): string[] {
   return readdirSync(migrationsDir)
     .filter((f) => /^\d{4}_[a-z0-9_]+\.sql$/.test(f))
@@ -67,20 +82,31 @@ export function listMigrationFiles(migrationsDir: string): string[] {
 
 export async function applyMigrations(
   executor: SqlExecutor,
-  migrationsDir: string = join(process.cwd(), 'db', 'migrations'),
+  migrationsDir: string = DEFAULT_MIGRATIONS_DIR,
 ): Promise<readonly string[]> {
   const files = listMigrationFiles(migrationsDir);
   const applied: string[] = [];
 
+  const anyTableRes = await executor.query<{ exists_flag: number }>(
+    `SELECT 1 AS exists_flag
+       FROM pg_class c
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+      LIMIT 1`,
+  );
+  const schemaEmpty = anyTableRes.rows.length === 0;
+
   for (const file of files) {
-    const sentinel = MIGRATION_SENTINEL_CHECKS[file];
-    if (sentinel) {
-      const check = await executor.query<{ reg: string | null }>(sentinel);
-      if (check.rows[0]?.reg !== null && check.rows[0]?.reg !== undefined) {
-        continue;
+    if (!schemaEmpty) {
+      const sentinel = MIGRATION_SENTINEL_CHECKS[file];
+      if (sentinel) {
+        const check = await executor.query<{ reg: string | null }>(sentinel);
+        if (check.rows[0]?.reg !== null && check.rows[0]?.reg !== undefined) {
+          continue;
+        }
       }
     }
-    const sql = readFileSync(join(migrationsDir, file), 'utf8');
+    const sql = readMigrationSql(migrationsDir, file);
     await executor.exec(sql);
     applied.push(file);
   }

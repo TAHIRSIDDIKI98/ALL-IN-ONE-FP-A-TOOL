@@ -79,4 +79,64 @@ public sealed class AllocationParityTests
         Assert.Throws<ArgumentOutOfRangeException>(() => DecimalEngine.AllocateLargestRemainder("10.00", new[] { "1" }, 7));
         Assert.Throws<ArgumentOutOfRangeException>(() => DecimalEngine.Sum(new[] { "10.00" }, 7));
     }
+
+    [Fact]
+    public void Handle_RoundHalfUp_ReturnsCanonicalDecimalString()
+    {
+        string positiveResponse = Program.Handle("{\"id\":\"r1\",\"op\":\"round_half_up\",\"value\":\"2.345\",\"scale\":2}");
+        using JsonDocument posDoc = JsonDocument.Parse(positiveResponse);
+        Assert.True(posDoc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("r1", posDoc.RootElement.GetProperty("id").GetString());
+        JsonElement posValue = posDoc.RootElement.GetProperty("value");
+        Assert.Equal(JsonValueKind.String, posValue.ValueKind);
+        Assert.Equal("2.35", posValue.GetString());
+
+        string negativeResponse = Program.Handle("{\"id\":\"r2\",\"op\":\"round_half_up\",\"value\":\"-2.345\",\"scale\":2}");
+        using JsonDocument negDoc = JsonDocument.Parse(negativeResponse);
+        Assert.True(negDoc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("-2.35", negDoc.RootElement.GetProperty("value").GetString());
+
+        string scaleZeroResponse = Program.Handle("{\"id\":\"r3\",\"op\":\"round_half_up\",\"value\":\"1.5\",\"scale\":0}");
+        using JsonDocument zeroDoc = JsonDocument.Parse(scaleZeroResponse);
+        Assert.True(zeroDoc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("2", zeroDoc.RootElement.GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public void Handle_SummarizeGlRows_ReturnsExactBalancedTotals()
+    {
+        string balancedRequest = "{\"id\":\"g1\",\"op\":\"summarize_gl_rows\",\"scale\":2,\"rows\":[{\"debit\":\"150000.00\",\"credit\":\"0.00\"},{\"debit\":\"42500.50\",\"credit\":\"150000.00\"},{\"debit\":\"0.00\",\"credit\":\"42500.50\"}]}";
+        using JsonDocument balancedDoc = JsonDocument.Parse(Program.Handle(balancedRequest));
+        Assert.True(balancedDoc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("g1", balancedDoc.RootElement.GetProperty("id").GetString());
+        Assert.Equal("192500.50", balancedDoc.RootElement.GetProperty("totalDebit").GetString());
+        Assert.Equal("192500.50", balancedDoc.RootElement.GetProperty("totalCredit").GetString());
+        Assert.True(balancedDoc.RootElement.GetProperty("balanced").GetBoolean());
+
+        string imbalancedRequest = "{\"id\":\"g2\",\"op\":\"summarize_gl_rows\",\"scale\":2,\"rows\":[{\"debit\":\"100.00\",\"credit\":\"99.99\"}]}";
+        using JsonDocument imbalancedDoc = JsonDocument.Parse(Program.Handle(imbalancedRequest));
+        Assert.True(imbalancedDoc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("100.00", imbalancedDoc.RootElement.GetProperty("totalDebit").GetString());
+        Assert.Equal("99.99", imbalancedDoc.RootElement.GetProperty("totalCredit").GetString());
+        Assert.False(imbalancedDoc.RootElement.GetProperty("balanced").GetBoolean());
+    }
+
+    [Fact]
+    public void Handle_AllocateNdjsonRoundTrip_PreservesDecimalStrings()
+    {
+        string request = "{\"id\":\"a1\",\"op\":\"allocate\",\"total\":\"100.00\",\"scale\":2,\"weights\":[\"1\",\"1\",\"1\"],\"currency\":\"USD\"}";
+        using JsonDocument doc = JsonDocument.Parse(Program.Handle(request));
+        Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("a1", doc.RootElement.GetProperty("id").GetString());
+        Assert.Equal("100.00", doc.RootElement.GetProperty("sum").GetString());
+
+        JsonElement allocated = doc.RootElement.GetProperty("allocated");
+        Assert.Equal(JsonValueKind.Array, allocated.ValueKind);
+        string[] values = allocated.EnumerateArray().Select(item =>
+        {
+            Assert.Equal(JsonValueKind.String, item.ValueKind);
+            return item.GetString()!;
+        }).ToArray();
+        Assert.Equal(new[] { "33.34", "33.33", "33.33" }, values);
+    }
 }

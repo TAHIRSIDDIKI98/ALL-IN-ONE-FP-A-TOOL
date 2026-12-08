@@ -524,7 +524,7 @@ export function checkSessionContract(rootDir = process.cwd(), opts = {}) {
         const cols = line.split('|').map((c) => c.trim());
         const wiId = cols[1] ?? '';
         const status = cols[10] ?? '';
-        const isPostContractWi = /^WI-D\d+$/.test(wiId) || /^WI-00(?:6[1-9]|[7-9]\d)[A-Z]?$/.test(wiId);
+        const isPostContractWi = /^WI-D\d+$/.test(wiId) || /^WI-(?:00(?:6[1-9]|[7-9]\d)|01\d{2})[A-Z]?$/.test(wiId);
         if (status === 'VERIFIED' && (isPostContractWi || opts.requireNeonAuditForAllVerified)) {
           if (!neonAuditedWis.has(wiId)) {
             violations.push(

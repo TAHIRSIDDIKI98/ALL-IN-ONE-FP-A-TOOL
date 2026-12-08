@@ -60,12 +60,17 @@ public sealed class NodeSidecarSupervisor : IAsyncDisposable
         string dataDir,
         string desktopToken,
         int startupTimeoutMs = 30_000,
-        int shutdownTimeoutMs = 5_000)
+        int shutdownTimeoutMs = 5_000,
+        string? workingDirectory = null)
     {
         if (!LoopbackSecurity.TokensMatch(desktopToken, desktopToken))
         {
             throw new ArgumentException("SIDECAR_TOKEN_EMPTY: a desktop token is required.", nameof(desktopToken));
         }
+
+        string resolvedWorkingDirectory = !string.IsNullOrWhiteSpace(workingDirectory)
+            ? workingDirectory
+            : AppContext.BaseDirectory;
 
         ProcessStartInfo startInfo = new ProcessStartInfo
         {
@@ -75,7 +80,7 @@ public sealed class NodeSidecarSupervisor : IAsyncDisposable
             RedirectStandardInput = true,
             UseShellExecute = false,
             CreateNoWindow = true,
-            WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(entryPoint)) ?? Environment.CurrentDirectory,
+            WorkingDirectory = resolvedWorkingDirectory,
         };
         startInfo.ArgumentList.Add(entryPoint);
         // The token travels in the environment, never on the command line.

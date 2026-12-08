@@ -1,0 +1,127 @@
+{
+  "$schema": "https://onefpa.internal/schemas/oracle-v1.json",
+  "oracleId": "wave12_fpa_polish_oracle",
+  "version": "1.0.0",
+  "authority": "SPEC §13.3 · DEC-049 · MASTER_PROMPT E1–E11",
+  "budgetExtractionVectors": {
+    "usdSample": {
+      "currency": "USD",
+      "scale": 2,
+      "csvInput": "account_code,period,amount\n4000,P01,125000.50\n5100,P01,42000.25\n6100,P01,18500.00\n",
+      "expectedLines": [
+        { "rowNo": 2, "accountCode": "4000", "periodCode": "P01", "amountStorage": "125000.500000", "amountDisplay": "125000.50" },
+        { "rowNo": 3, "accountCode": "5100", "periodCode": "P01", "amountStorage": "42000.250000", "amountDisplay": "42000.25" },
+        { "rowNo": 4, "accountCode": "6100", "periodCode": "P01", "amountStorage": "18500.000000", "amountDisplay": "18500.00" }
+      ],
+      "expectedTotalStorage": "185500.750000",
+      "expectedTotalDisplay": "185500.75",
+      "requiredDisclosure": "AI-drafted — verify before use"
+    },
+    "jpySample": {
+      "currency": "JPY",
+      "scale": 0,
+      "csvInput": "account_code,period,amount\n4000,P01,1500000\n5100,P01,600000\n",
+      "expectedLines": [
+        { "rowNo": 2, "accountCode": "4000", "periodCode": "P01", "amountStorage": "1500000.000000", "amountDisplay": "1500000" },
+        { "rowNo": 3, "accountCode": "5100", "periodCode": "P01", "amountStorage": "600000.000000", "amountDisplay": "600000" }
+      ],
+      "expectedTotalStorage": "2100000.000000",
+      "expectedTotalDisplay": "2100000"
+    },
+    "invalidSample": {
+      "currency": "USD",
+      "csvInput": "account_code,period,amount\n4000,P99,not_a_number\n",
+      "expectedIssueReasons": ["INVALID_PERIOD:P99", "NOT_NUMERIC"]
+    }
+  },
+  "sensitivitySliderVectors": [
+    {
+      "id": "rev_plus_10_cogs_minus_5_usd",
+      "currency": "USD",
+      "scale": 2,
+      "periods": ["P01", "P02", "P03"],
+      "revenueShockPct": "10",
+      "cogsShockPct": "-5",
+      "baselineDrivers": [
+        { "driverKey": "drv_rev", "accountCode": "4000", "kind": "fixed", "amount": "100000.00" },
+        { "driverKey": "drv_cogs", "accountCode": "5100", "kind": "fixed", "amount": "40000.00" }
+      ],
+      "expectedBaselinePerPeriod": {
+        "4000": "100000.00",
+        "5100": "40000.00"
+      },
+      "expectedShockedPerPeriod": {
+        "4000": "110000.00",
+        "5100": "38000.00"
+      },
+      "expectedTotalBaselineByAccount": {
+        "4000": "300000.00",
+        "5100": "120000.00"
+      },
+      "expectedTotalShockedByAccount": {
+        "4000": "330000.00",
+        "5100": "114000.00"
+      },
+      "expectedTotalDeltaByAccount": {
+        "4000": "30000.00",
+        "5100": "-6000.00"
+      }
+    }
+  ],
+  "customKpiFormulaVectors": [
+    {
+      "id": "gross_margin_pct",
+      "formula": "(pl.revenue - pl.cogs) / pl.revenue * 100",
+      "scale": 2,
+      "variables": {
+        "pl.revenue": "250000.00",
+        "pl.cogs": "90000.00"
+      },
+      "expectedOk": true,
+      "expectedValue": "64.00"
+    },
+    {
+      "id": "ebitda_margin_jpy",
+      "formula": "pl.ebitda / pl.revenue * 100",
+      "scale": 2,
+      "variables": {
+        "pl.ebitda": "450000",
+        "pl.revenue": "1500000"
+      },
+      "expectedOk": true,
+      "expectedValue": "30.00"
+    },
+    {
+      "id": "divide_by_zero_null",
+      "formula": "(pl.revenue - pl.cogs) / pl.revenue * 100",
+      "scale": 2,
+      "variables": {
+        "pl.revenue": "0.00",
+        "pl.cogs": "0.00"
+      },
+      "expectedOk": true,
+      "expectedValue": null,
+      "expectedNote": "n/m"
+    },
+    {
+      "id": "reject_unsafe_token",
+      "formula": "process.exit(1) + globalThis.fetch('http://evil')",
+      "scale": 2,
+      "variables": {
+        "pl.revenue": "100.00"
+      },
+      "expectedOk": false,
+      "expectedErrorCode": "UNSAFE_TOKEN"
+    },
+    {
+      "id": "reject_unknown_variable",
+      "formula": "pl.revenue / pl.unknown_metric",
+      "scale": 2,
+      "variables": {
+        "pl.revenue": "100.00"
+      },
+      "expectedOk": false,
+      "expectedErrorCode": "UNKNOWN_IDENTIFIER"
+    }
+  ]
+}
