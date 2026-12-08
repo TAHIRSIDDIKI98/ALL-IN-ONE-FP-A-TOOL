@@ -40,6 +40,9 @@ function createTestEd25519Publisher() {
  */
 
 const SECRET = 'm5-m6-sandbox-secret-long-enough-0123456789';
+const SLACK_SIGNING_SECRET = 'test-slack-signing-secret-0123456789';
+const TEAMS_SIGNING_SECRET = 'test-teams-signing-secret-0123456789';
+const STRIPE_WEBHOOK_SECRET = 'test-stripe-webhook-secret-0123456789';
 
 let db: DatabaseHandle;
 let server: Server;
@@ -134,7 +137,16 @@ beforeAll(async () => {
   db = await openSandboxDatabase();
   await applyMigrations(db);
   const started = await listen(
-    createSpineApp({ db, verifier: createSandboxTokenVerifier({ secret: SECRET }), sandboxSecret: SECRET }),
+    createSpineApp({
+      db,
+      verifier: createSandboxTokenVerifier({ secret: SECRET }),
+      sandboxSecret: SECRET,
+      integrationSecrets: {
+        slack: SLACK_SIGNING_SECRET,
+        teams: TEAMS_SIGNING_SECRET,
+        stripe: STRIPE_WEBHOOK_SECRET,
+      },
+    }),
   );
   server = started.server;
   baseUrl = started.baseUrl;
@@ -699,12 +711,12 @@ describe('M5-A03 (WI-0083) Slack & Microsoft Teams signed interactive approvals'
     function slackSigned(body: Record<string, unknown>): Record<string, string> {
       const ts = String(Math.floor(Date.now() / 1000));
       const raw = JSON.stringify(body);
-      const sig = 'v0=' + createHmac('sha256', 'onefpa-dev-slack-secret').update(`v0:${ts}:${raw}`).digest('hex');
+      const sig = 'v0=' + createHmac('sha256', SLACK_SIGNING_SECRET).update(`v0:${ts}:${raw}`).digest('hex');
       return { 'content-type': 'application/json', 'x-slack-request-timestamp': ts, 'x-slack-signature': sig };
     }
     function teamsSigned(body: Record<string, unknown>): Record<string, string> {
       const raw = JSON.stringify(body);
-      const sig = createHmac('sha256', 'onefpa-dev-teams-secret').update(raw).digest('hex');
+      const sig = createHmac('sha256', TEAMS_SIGNING_SECRET).update(raw).digest('hex');
       return { 'content-type': 'application/json', 'x-teams-signature': sig };
     }
 

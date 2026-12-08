@@ -39,6 +39,9 @@ import { NormalizedJournalEntrySchema } from '../shared/integrations.js';
 import { buildSyntheticPartnerDataset } from '../core/onboarding/index.js';
 
 const SECRET = 'server-test-sandbox-secret-long-enough';
+const SLACK_SIGNING_SECRET = 'test-slack-signing-secret-0123456789';
+const TEAMS_SIGNING_SECRET = 'test-teams-signing-secret-0123456789';
+const STRIPE_WEBHOOK_SECRET = 'test-stripe-webhook-secret-0123456789';
 
 let db: DatabaseHandle;
 let server: Server;
@@ -155,7 +158,18 @@ beforeAll(async () => {
   db = await openSandboxDatabase();
   await applyMigrations(db);
   const verifier = createSandboxTokenVerifier({ secret: SECRET });
-  const started = await listen(createSpineApp({ db, verifier, sandboxSecret: SECRET }));
+  const started = await listen(
+    createSpineApp({
+      db,
+      verifier,
+      sandboxSecret: SECRET,
+      integrationSecrets: {
+        slack: SLACK_SIGNING_SECRET,
+        teams: TEAMS_SIGNING_SECRET,
+        stripe: STRIPE_WEBHOOK_SECRET,
+      },
+    }),
+  );
   server = started.server;
   baseUrl = started.baseUrl;
 
@@ -8928,7 +8942,7 @@ describe('M1 Express spine API (/server/app.ts)', () => {
     });
     expect(badSlackRes.status).toBe(401);
 
-    const slackSecret = 'onefpa-dev-slack-secret';
+    const slackSecret = SLACK_SIGNING_SECRET;
     const ts = String(Math.floor(Date.now() / 1000));
     const slackBodyObj = {
       companyId,
@@ -9738,7 +9752,7 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
       null,
       2,
     );
-    const staleSig = 'v0=' + createHmac('sha256', 'onefpa-dev-slack-secret').update(`v0:${staleTs}:${slackPrettyRaw}`).digest('hex');
+    const staleSig = 'v0=' + createHmac('sha256', SLACK_SIGNING_SECRET).update(`v0:${staleTs}:${slackPrettyRaw}`).digest('hex');
     const staleSlackRes = await fetch(`${baseUrl}/api/integrations/slack/actions`, {
       method: 'POST',
       headers: {
@@ -9751,7 +9765,7 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
     expect(staleSlackRes.status).toBe(401);
 
     const freshTs = String(Math.floor(Date.now() / 1000));
-    const freshSig = 'v0=' + createHmac('sha256', 'onefpa-dev-slack-secret').update(`v0:${freshTs}:${slackPrettyRaw}`).digest('hex');
+    const freshSig = 'v0=' + createHmac('sha256', SLACK_SIGNING_SECRET).update(`v0:${freshTs}:${slackPrettyRaw}`).digest('hex');
     const freshSlackRes = await fetch(`${baseUrl}/api/integrations/slack/actions`, {
       method: 'POST',
       headers: {
@@ -9763,43 +9777,17 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
     });
     expect(freshSlackRes.status).toBe(200);
 
-    // 4. Fail-closed production secret enforcement (Slack, Teams, Stripe) & sandbox-token disabled
+    // 4. Fail-closed secret enforcement (Slack, Teams, Stripe) in EVERY environment & sandbox-token disabled
     const prevNodeEnv = process.env['NODE_ENV'];
     const prevStripeSec = process.env['STRIPE_WEBHOOK_SECRET'];
     const prevSlackSec = process.env['ONEFPA_SLACK_SIGNING_SECRET'];
+    const prevTeamsSec = process.env['ONEFPA_TEAMS_SIGNING_SECRET'];
+    const stripeTestRaw = JSON.stringify({ id: 'evt_failclosed', created: Math.floor(Date.now() / 1000), type: 'ping' });
     process.env['NODE_ENV'] = 'production';
     delete process.env['STRIPE_WEBHOOK_SECRET'];
     delete process.env['ONEFPA_SLACK_SIGNING_SECRET'];
+    delete process.env['ONEFPA_TEAMS_SIGNING_SECRET'];
     try {
-      expect(
-        (
-          await fetch(`${baseUrl}/api/integrations/slack/actions`, {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              'x-slack-request-timestamp': freshTs,
-              'x-slack-signature': freshSig,
-            },
-            body: slackPrettyRaw,
-          })
-        ).status,
-      ).toBe(500);
-
-      const stripeTestRaw = JSON.stringify({ id: 'evt_failclosed', created: Math.floor(Date.now() / 1000), type: 'ping' });
-      expect(
-        (
-          await fetch(`${baseUrl}/api/billing/webhooks/stripe`, {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              'stripe-signature': signStripePayload(stripeTestRaw, 'whsec_test_secret'),
-            },
-            body: stripeTestRaw,
-          })
-        ).status,
-      ).toBe(500);
-
-      // Sandbox token route must not exist when NODE_ENV=production
       const { createSandboxTokenVerifier } = await import('./auth/session.js');
       const prodApp = createSpineApp({
         db,
@@ -9809,7 +9797,45 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
       const prodServer = prodApp.listen(0, '127.0.0.1');
       await new Promise<void>((resolve) => prodServer.once('listening', () => resolve()));
       const prodAddr = prodServer.address() as { port: number };
-      const prodSbxRes = await fetch(`http://127.0.0.1:${prodAddr.port}/api/session/sandbox-token`, {
+      const prodBase = `http://127.0.0.1:${prodAddr.port}`;
+
+      // No signing secret configured: every inbound webhook fails closed with 503 (never a default secret).
+      const noSecretSlack = await fetch(`${prodBase}/api/integrations/slack/actions`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-slack-request-timestamp': freshTs,
+          'x-slack-signature': freshSig,
+        },
+        body: slackPrettyRaw,
+      });
+      expect(noSecretSlack.status).toBe(503);
+      expect(((await noSecretSlack.json()) as { error: { code: string } }).error.code).toBe(
+        'INTEGRATION_NOT_CONFIGURED',
+      );
+
+      const noSecretTeams = await fetch(`${prodBase}/api/integrations/teams/actions`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-teams-signature': createHmac('sha256', 'onefpa-dev-teams-secret').update(slackPrettyRaw).digest('hex'),
+        },
+        body: slackPrettyRaw,
+      });
+      expect(noSecretTeams.status).toBe(503);
+
+      const noSecretStripe = await fetch(`${prodBase}/api/billing/webhooks/stripe`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'stripe-signature': signStripePayload(stripeTestRaw, 'whsec_test_secret'),
+        },
+        body: stripeTestRaw,
+      });
+      expect(noSecretStripe.status).toBe(503);
+
+      // Sandbox token route must not exist when NODE_ENV=production
+      const prodSbxRes = await fetch(`${prodBase}/api/session/sandbox-token`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email: 'a@b.com', displayName: 'X', ttlSeconds: 60 }),
@@ -9820,7 +9846,43 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
       process.env['NODE_ENV'] = prevNodeEnv;
       if (prevStripeSec !== undefined) process.env['STRIPE_WEBHOOK_SECRET'] = prevStripeSec;
       if (prevSlackSec !== undefined) process.env['ONEFPA_SLACK_SIGNING_SECRET'] = prevSlackSec;
+      if (prevTeamsSec !== undefined) process.env['ONEFPA_TEAMS_SIGNING_SECRET'] = prevTeamsSec;
     }
+
+    // 4b. The committed fallback secrets are rejected by a configured server (401) in every environment.
+    const legacyTs = String(Math.floor(Date.now() / 1000));
+    const legacySlackSig =
+      'v0=' + createHmac('sha256', 'onefpa-dev-slack-secret').update(`v0:${legacyTs}:${slackPrettyRaw}`).digest('hex');
+    const legacySlackRes = await fetch(`${baseUrl}/api/integrations/slack/actions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-slack-request-timestamp': legacyTs,
+        'x-slack-signature': legacySlackSig,
+      },
+      body: slackPrettyRaw,
+    });
+    expect(legacySlackRes.status).toBe(401);
+
+    const legacyTeamsRes = await fetch(`${baseUrl}/api/integrations/teams/actions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-teams-signature': createHmac('sha256', 'onefpa-dev-teams-secret').update(slackPrettyRaw).digest('hex'),
+      },
+      body: slackPrettyRaw,
+    });
+    expect(legacyTeamsRes.status).toBe(401);
+
+    const legacyStripeRes = await fetch(`${baseUrl}/api/billing/webhooks/stripe`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'stripe-signature': signStripePayload(stripeTestRaw, 'whsec_test_secret'),
+      },
+      body: stripeTestRaw,
+    });
+    expect(legacyStripeRes.status).toBe(401);
 
     // 5. Stripe webhook: real UUID system actor, fail-closed unpaid->past_due, tier from price metadata, idempotency + monotonic order
     const subSetupRes = await fetch(`${baseUrl}/api/companies/${companyId}/billing/subscription`, {
@@ -9858,7 +9920,7 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'stripe-signature': signStripePayload(stripeEvent1Raw, 'whsec_test_secret', nowTs),
+        'stripe-signature': signStripePayload(stripeEvent1Raw, STRIPE_WEBHOOK_SECRET, nowTs),
       },
       body: stripeEvent1Raw,
     });
@@ -9873,7 +9935,7 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'stripe-signature': signStripePayload(stripeEvent1Raw, 'whsec_test_secret', nowTs),
+        'stripe-signature': signStripePayload(stripeEvent1Raw, STRIPE_WEBHOOK_SECRET, nowTs),
       },
       body: stripeEvent1Raw,
     });
@@ -9897,7 +9959,7 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'stripe-signature': signStripePayload(staleEventRaw, 'whsec_test_secret', nowTs),
+        'stripe-signature': signStripePayload(staleEventRaw, STRIPE_WEBHOOK_SECRET, nowTs),
       },
       body: staleEventRaw,
     });

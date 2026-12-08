@@ -39,6 +39,7 @@ export const ERROR_CODES = [
   'BI_READONLY_VIOLATION',
   'SYNC_CONFLICT_MANUAL_REVIEW',
   'AUDIT_CHAIN_BROKEN',
+  'INTEGRATION_NOT_CONFIGURED',
   'INTERNAL_ERROR',
 ] as const;
 
@@ -266,6 +267,12 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorSpec> = {
     retryable: false,
     defaultUserMessage: 'BI serving datasets are read-only and block modifications.',
     hint: 'Use GET requests to query BI export manifests and serving views.',
+  },
+  INTEGRATION_NOT_CONFIGURED: {
+    httpStatus: 503,
+    retryable: true,
+    defaultUserMessage: 'This integration is not configured on the server.',
+    hint: 'Set the integration signing secret in the server environment and retry.',
   },
   INTERNAL_ERROR: {
     httpStatus: 500,

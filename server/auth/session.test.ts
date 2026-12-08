@@ -12,6 +12,7 @@ import {
   type VerifiedIdentity,
   verifyDesktopLoopbackRequest,
   DESKTOP_LOCAL_IDENTITY,
+  assertFirebaseEmailVerified,
 } from './session.js';
 
 import * as fs from 'node:fs';
@@ -47,7 +48,7 @@ describe('WI-0013 session verification boundary (SEC1, §3.5)', () => {
     const token = issueSandboxToken({ identity: IDENTITY, secret: SECRET, ttlMs: 60_000 });
     expect(token.startsWith('sbx1.')).toBe(true);
     const verified = await createSandboxTokenVerifier({ secret: SECRET }).verify(token);
-    expect(verified).toEqual(IDENTITY);
+    expect(verified).toEqual({ ...IDENTITY, emailVerified: true });
   });
 
   it('rejects a forged signature, a foreign secret, and a tampered payload', async () => {
@@ -86,7 +87,7 @@ describe('WI-0013 session verification boundary (SEC1, §3.5)', () => {
       secret: SECRET,
       nowMs: () => issuedAt + 59_000,
     });
-    await expect(before.verify(token)).resolves.toEqual(IDENTITY);
+    await expect(before.verify(token)).resolves.toEqual({ ...IDENTITY, emailVerified: true });
 
     const after = createSandboxTokenVerifier({
       secret: SECRET,
@@ -157,7 +158,7 @@ describe('WI-0013 session verification boundary (SEC1, §3.5)', () => {
     const key1 = { kid: 'kid-1', secret: 'secret-key-one-long-enough-001', active: true };
     const verifier1 = createRotatingTokenVerifier([key1]);
     const token1 = verifier1.issueToken(IDENTITY, 60_000);
-    await expect(verifier1.verify(token1)).resolves.toEqual(IDENTITY);
+    await expect(verifier1.verify(token1)).resolves.toEqual({ ...IDENTITY, emailVerified: true });
 
     // Overlap phase: add kid-2 as active, key1 as inactive (overlap window)
     const key1Overlap = { ...key1, active: false };
@@ -165,12 +166,12 @@ describe('WI-0013 session verification boundary (SEC1, §3.5)', () => {
     const verifierOverlap = createRotatingTokenVerifier([key1Overlap, key2]);
 
     const token2 = verifierOverlap.issueToken(IDENTITY, 60_000);
-    await expect(verifierOverlap.verify(token1)).resolves.toEqual(IDENTITY);
-    await expect(verifierOverlap.verify(token2)).resolves.toEqual(IDENTITY);
+    await expect(verifierOverlap.verify(token1)).resolves.toEqual({ ...IDENTITY, emailVerified: true });
+    await expect(verifierOverlap.verify(token2)).resolves.toEqual({ ...IDENTITY, emailVerified: true });
 
     // Retirement phase: retire kid-1 entirely
     const verifierRetired = createRotatingTokenVerifier([key2]);
-    await expect(verifierRetired.verify(token2)).resolves.toEqual(IDENTITY);
+    await expect(verifierRetired.verify(token2)).resolves.toEqual({ ...IDENTITY, emailVerified: true });
     await expectTokenInvalid(token1, verifierRetired);
   });
 });
@@ -206,8 +207,8 @@ describe('WI-0013 session middleware (401 paths + identity attachment)', () => {
     const token = issueSandboxToken({ identity: IDENTITY, secret: SECRET, ttlMs: 60_000 });
     const result = await runMiddleware(undefined, `Bearer ${token}`);
     expect(result.nextError).toBeNull();
-    expect((result.req as SessionRequest).session).toEqual(IDENTITY);
-    expect(requireSession(result.req)).toEqual(IDENTITY);
+    expect((result.req as SessionRequest).session).toEqual({ ...IDENTITY, emailVerified: true });
+    expect(requireSession(result.req)).toEqual({ ...IDENTITY, emailVerified: true });
   });
 
   it('forwards TOKEN_INVALID for a forged bearer token and attaches no identity', async () => {
@@ -302,5 +303,32 @@ describe('WI-0095A desktop loopback auth (DESK1, SEC1–SEC2)', () => {
       remoteAddress: null,
     });
     expect((noAddr as { ok: true }).ok).toBe(true);
+  });
+});
+
+describe('F-37 Firebase email verification rule', () => {
+  it('accepts only tokens whose email claim is verified', () => {
+    expect(() => assertFirebaseEmailVerified({ email_verified: true })).not.toThrow();
+    expect(() => assertFirebaseEmailVerified({ email_verified: false })).toThrow(AppError);
+    expect(() => assertFirebaseEmailVerified({})).toThrow(AppError);
+    try {
+      assertFirebaseEmailVerified({ email_verified: false });
+      expect.unreachable('unverified email must be rejected');
+    } catch (error) {
+      const appError = error as AppError;
+      expect(appError.code).toBe('TOKEN_INVALID');
+      expect(appError.details).toEqual({ reason: 'EMAIL_NOT_VERIFIED' });
+    }
+  });
+
+  it('marks sandbox and desktop identities as email-verified', async () => {
+    const verifier = createSandboxTokenVerifier({ secret: 'email-verified-secret-0123456789' });
+    const token = issueSandboxToken({
+      identity: { firebaseUid: 'sandbox:a@b.test', email: 'a@b.test', displayName: 'A B' },
+      secret: 'email-verified-secret-0123456789',
+      ttlMs: 60_000,
+    });
+    expect((await verifier.verify(token)).emailVerified).toBe(true);
+    expect(DESKTOP_LOCAL_IDENTITY.emailVerified).toBe(true);
   });
 });

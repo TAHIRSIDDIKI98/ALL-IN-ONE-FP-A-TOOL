@@ -462,6 +462,7 @@ import {
 } from './db/repositories/exceptions.js';
 import {
   createCompanyWorkspace,
+  claimPendingAppUser,
   findAppUserByFirebaseUid,
   getCompanyWorkspace,
   isActorMember,
@@ -519,6 +520,16 @@ export interface SpineContext {
    * Null in production, which removes the endpoint entirely rather than disabling it (§13.3).
    */
   readonly sandboxSecret: string | null;
+  /**
+   * Signing secrets for inbound integration webhooks (`F-08`). Each value overrides the matching
+   * environment variable. There is no built-in fallback secret: when a secret is missing the
+   * endpoint fails closed with `503 INTEGRATION_NOT_CONFIGURED` in every environment.
+   */
+  readonly integrationSecrets?: {
+    readonly slack?: string | null;
+    readonly teams?: string | null;
+    readonly stripe?: string | null;
+  };
 }
 
 function parseBody<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> {
@@ -626,6 +637,26 @@ export function createSpineApp(context: SpineContext) {
   const { db, verifier, sandboxSecret } = context;
   const desktopMode = context.desktopMode ?? process.env['ONEFPA_DESKTOP_MODE'] === '1';
   const app = express();
+
+  /**
+   * Resolves an inbound-webhook signing secret from the app context first, then the environment.
+   * A missing secret is a configuration error, never a reason to accept a known default (`F-08`).
+   */
+  function requireIntegrationSecret(
+    kind: 'slack' | 'teams' | 'stripe',
+    envNames: readonly string[],
+  ): string {
+    const fromContext = context.integrationSecrets?.[kind]?.trim();
+    if (fromContext) return fromContext;
+    for (const name of envNames) {
+      const value = process.env[name]?.trim();
+      if (value) return value;
+    }
+    throw new AppError('INTEGRATION_NOT_CONFIGURED', {
+      userMessage: `The ${kind} webhook signing secret is not configured on this server.`,
+      details: { integration: kind },
+    });
+  }
   app.disable('x-powered-by');
 
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -691,11 +722,29 @@ export function createSpineApp(context: SpineContext) {
   ): Promise<{ readonly companyId: string; readonly userId: string }> {
     const identity = requireSession(req);
     const companyId = readUuidParam(req.params['companyId']);
-    const user = await findAppUserByFirebaseUid(db, identity.firebaseUid);
+    const user = await resolveActorUser(identity);
     if (user === null || !(await isActorMember(db, companyId, user.id))) {
       throw new AppError('TENANT_FORBIDDEN');
     }
     return { companyId, userId: user.id };
+  }
+
+  /**
+   * Maps a verified identity to its `app_user` row (`F-07`): an exact uid match wins; otherwise
+   * an invited row whose email matches a *verified* identity is claimed once. An unverified
+   * email never claims an invitation.
+   */
+  async function resolveActorUser(
+    identity: VerifiedIdentity,
+  ): Promise<{ readonly id: string; readonly email: string; readonly displayName: string } | null> {
+    const byUid = await findAppUserByFirebaseUid(db, identity.firebaseUid);
+    if (byUid !== null) return byUid;
+    if (identity.emailVerified !== true) return null;
+    return claimPendingAppUser(db, {
+      firebaseUid: identity.firebaseUid,
+      email: identity.email,
+      occurredAt: new Date().toISOString(),
+    });
   }
 
   type CompanyMemberRole = 'owner' | 'editor' | 'reviewer' | 'viewer';
@@ -1009,7 +1058,7 @@ export function createSpineApp(context: SpineContext) {
   app.get('/api/session/workspace', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
     try {
       const identity = requireSession(req);
-      const user = await findAppUserByFirebaseUid(db, identity.firebaseUid);
+      const user = await resolveActorUser(identity);
       if (user === null) {
         const empty: SessionWorkspaceResponse = SessionWorkspaceResponseSchema.parse({
           authenticated: true,
@@ -4709,13 +4758,7 @@ export function createSpineApp(context: SpineContext) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const signatureHeader = req.headers['stripe-signature'] as string | undefined;
-        const envSecret = process.env['STRIPE_WEBHOOK_SECRET']?.trim();
-        if (process.env['NODE_ENV'] === 'production' && !envSecret) {
-          throw new AppError('INTERNAL_ERROR', {
-            userMessage: 'Stripe webhook signing secret is not configured in production.',
-          });
-        }
-        const secret = envSecret || 'whsec_test_secret';
+        const secret = requireIntegrationSecret('stripe', ['STRIPE_WEBHOOK_SECRET']);
         const rawBody =
           (req as RawBodyRequest).rawBody?.toString('utf8') ??
           (typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}));
@@ -5195,15 +5238,10 @@ export function createSpineApp(context: SpineContext) {
             userMessage: 'Slack request signature or timestamp (+/- 300s) is invalid.',
           });
         }
-        const envSlackSecret =
-          process.env['ONEFPA_SLACK_SIGNING_SECRET']?.trim() ||
-          process.env['SLACK_SIGNING_SECRET']?.trim();
-        if (process.env['NODE_ENV'] === 'production' && !envSlackSecret) {
-          throw new AppError('INTERNAL_ERROR', {
-            userMessage: 'Slack signing secret is not configured in production.',
-          });
-        }
-        const secret = envSlackSecret || 'onefpa-dev-slack-secret';
+        const secret = requireIntegrationSecret('slack', [
+          'ONEFPA_SLACK_SIGNING_SECRET',
+          'SLACK_SIGNING_SECRET',
+        ]);
         const rawBody =
           (req as RawBodyRequest).rawBody?.toString('utf8') ??
           (typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}));
@@ -5264,15 +5302,10 @@ export function createSpineApp(context: SpineContext) {
         if (!signature) {
           throw new AppError('OMNI_SIGNATURE_INVALID');
         }
-        const envTeamsSecret =
-          process.env['ONEFPA_TEAMS_SIGNING_SECRET']?.trim() ||
-          process.env['TEAMS_WEBHOOK_SECRET']?.trim();
-        if (process.env['NODE_ENV'] === 'production' && !envTeamsSecret) {
-          throw new AppError('INTERNAL_ERROR', {
-            userMessage: 'Teams webhook signing secret is not configured in production.',
-          });
-        }
-        const secret = envTeamsSecret || 'onefpa-dev-teams-secret';
+        const secret = requireIntegrationSecret('teams', [
+          'ONEFPA_TEAMS_SIGNING_SECRET',
+          'TEAMS_WEBHOOK_SECRET',
+        ]);
         const rawBody =
           (req as RawBodyRequest).rawBody?.toString('utf8') ??
           (typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}));

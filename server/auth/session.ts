@@ -21,6 +21,12 @@ export interface VerifiedIdentity {
   readonly firebaseUid: string;
   readonly email: string;
   readonly displayName: string;
+  /**
+   * Whether the identity provider has verified ownership of `email` (`F-37`). The Firebase
+   * verifier refuses tokens without it; the sandbox and desktop issuers assert it because they
+   * are the identity authority for their own non-production realm.
+   */
+  readonly emailVerified?: boolean;
 }
 
 export type VerifierKind = 'firebase' | 'sandbox-hmac';
@@ -130,6 +136,7 @@ export function createSandboxTokenVerifier(params: {
         firebaseUid: payload.uid,
         email: payload.email,
         displayName: payload.name.length > 0 ? payload.name : payload.email,
+        emailVerified: true,
       };
     },
   };
@@ -139,6 +146,19 @@ export interface FirebaseSessionConfig {
   readonly projectId: string;
   readonly clientEmail: string;
   readonly privateKey: string;
+}
+
+/**
+ * `F-37`: a Firebase ID token is only accepted when the provider has verified the email claim.
+ * Pure so the rule is unit-testable without Firebase credentials.
+ */
+export function assertFirebaseEmailVerified(decoded: { readonly email_verified?: boolean }): void {
+  if (decoded.email_verified !== true) {
+    throw new AppError('TOKEN_INVALID', {
+      userMessage: 'Your account email is not verified. Verify it with your identity provider and sign in again.',
+      details: { reason: 'EMAIL_NOT_VERIFIED' },
+    });
+  }
 }
 
 /**
@@ -167,13 +187,16 @@ export async function createFirebaseTokenVerifier(config: FirebaseSessionConfig)
     async verify(idToken: string): Promise<VerifiedIdentity> {
       try {
         const decoded = await auth.verifyIdToken(idToken, true);
+        assertFirebaseEmailVerified(decoded);
         const email = decoded.email ?? '';
         return {
           firebaseUid: decoded.uid,
           email: email.length > 0 ? email : `${decoded.uid}@firebase.invalid`,
           displayName: decoded.name ?? (email.length > 0 ? email : 'Signed-in user'),
+          emailVerified: true,
         };
       } catch (error) {
+        if (error instanceof AppError) throw error;
         throw new AppError('TOKEN_INVALID', {
           userMessage: 'Firebase rejected the session token (expired, revoked, or forged).',
           details: { reason: error instanceof Error ? error.name : 'UNKNOWN' },
@@ -346,6 +369,7 @@ export function createRotatingTokenVerifier(keys: ReadonlyArray<KeyRingEntry>): 
         firebaseUid: payload.uid,
         email: payload.email,
         displayName: payload.name.length > 0 ? payload.name : payload.email,
+        emailVerified: true,
       };
     },
   };
@@ -371,6 +395,7 @@ export const DESKTOP_LOCAL_IDENTITY: VerifiedIdentity = {
   firebaseUid: 'desktop-local-owner',
   email: 'local@desktop.onefpa.internal',
   displayName: 'Desktop Local Owner',
+  emailVerified: true,
 };
 
 const LOOPBACK_HOST_RE = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i;
