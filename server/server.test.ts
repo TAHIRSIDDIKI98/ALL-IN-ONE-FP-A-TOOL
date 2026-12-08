@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +16,13 @@ import { ApiClientError, createApiClient } from '../src/api/client.js';
 import { seedChartOfAccounts } from './db/repositories/import.js';
 import { MESSY_CSV } from './db/testing/corpus-fixtures.js';
 import { verifyCompanyAuditLog } from './audit/index.js';
+import { computeEnvelopeSha256, type WorkspaceEnvelope } from '../core/ops/workspaceSync.js';
+import {
+  createDsrRequest,
+  downloadDsrExport,
+  executeDsrRequest,
+  getDsrRequest,
+} from './db/repositories/dsr.js';
 import { recordUsageMeterSafe } from './db/repositories/billing.js';
 import { CoaMappingReportSchema } from '../shared/coaMapping.js';
 import {
@@ -39,6 +46,9 @@ import { NormalizedJournalEntrySchema } from '../shared/integrations.js';
 import { buildSyntheticPartnerDataset } from '../core/onboarding/index.js';
 
 const SECRET = 'server-test-sandbox-secret-long-enough';
+const SLACK_SIGNING_SECRET = 'test-slack-signing-secret-0123456789';
+const TEAMS_SIGNING_SECRET = 'test-teams-signing-secret-0123456789';
+const STRIPE_WEBHOOK_SECRET = 'test-stripe-webhook-secret-0123456789';
 
 let db: DatabaseHandle;
 let server: Server;
@@ -155,7 +165,18 @@ beforeAll(async () => {
   db = await openSandboxDatabase();
   await applyMigrations(db);
   const verifier = createSandboxTokenVerifier({ secret: SECRET });
-  const started = await listen(createSpineApp({ db, verifier, sandboxSecret: SECRET }));
+  const started = await listen(
+    createSpineApp({
+      db,
+      verifier,
+      sandboxSecret: SECRET,
+      integrationSecrets: {
+        slack: SLACK_SIGNING_SECRET,
+        teams: TEAMS_SIGNING_SECRET,
+        stripe: STRIPE_WEBHOOK_SECRET,
+      },
+    }),
+  );
   server = started.server;
   baseUrl = started.baseUrl;
 
@@ -180,11 +201,16 @@ describe('M1 Express spine API (/server/app.ts)', () => {
   it('serves /healthz and a real database-backed /readyz', async () => {
     const health = await fetch(`${baseUrl}/healthz`);
     expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true, service: 'onefpa-api', milestone: 'M1' });
+    expect(await health.json()).toEqual({
+      ok: true,
+      service: 'onefpa-api',
+      version: '0.1.0',
+      schemaRevision: '0043',
+    });
 
     const ready = await fetch(`${baseUrl}/readyz`);
     expect(ready.status).toBe(200);
-    expect(await ready.json()).toEqual({ ok: true, database: 'pglite' });
+    expect(await ready.json()).toEqual({ ok: true, database: 'pglite', schemaRevision: '0043' });
   });
 
   it('returns typed 401 envelopes for missing, malformed, forged, and expired sessions', async () => {
@@ -8928,7 +8954,7 @@ describe('M1 Express spine API (/server/app.ts)', () => {
     });
     expect(badSlackRes.status).toBe(401);
 
-    const slackSecret = 'onefpa-dev-slack-secret';
+    const slackSecret = SLACK_SIGNING_SECRET;
     const ts = String(Math.floor(Date.now() / 1000));
     const slackBodyObj = {
       companyId,
@@ -9305,14 +9331,71 @@ describe('FIX-03: GDPR DSR Multi-Identity Erase, Real Export Fulfillment & PII M
       [companyId, planVersionId, u1, u2],
     );
 
-    // 1. Access request -> real count & real export bundle (not fake 12) + no plaintext email in audit_log
+    // Every other place the subject's data lives: chat, copilot, notifications, an approval task,
+    // the sync envelope, a backup and an API key.
+    const scenarioRes = await db.query<{ scenario_id: string }>(
+      `SELECT scenario_id FROM plan_version WHERE id = $1`,
+      [planVersionId],
+    );
+    const scenarioId = scenarioRes.rows[0]!.scenario_id;
+    const jobRes = await db.query<{ id: string }>(
+      `INSERT INTO job (company_id, kind, idempotency_key, status, attempts, payload, created_by)
+       VALUES ($1, 'notification.dispatch', 'fix03-notify', 'queued', 0, '{"event":"mention"}'::jsonb, $2) RETURNING id`,
+      [companyId, u1],
+    );
+    await db.query(
+      `INSERT INTO notification (company_id, recipient_id, job_id, event_kind, plan_version_id, title, body)
+       VALUES ($1, $2, $3, 'mention', $4, $5, $6)`,
+      [companyId, u1, jobRes.rows[0]!.id, planVersionId, `Mention for ${subjectEmail}`, `Please review, ${subjectEmail}.`],
+    );
+    await db.query(
+      `INSERT INTO ai_chat_thread (thread_id, company_id, user_id, messages_json) VALUES ('fix03-thread', $1, $2, $3)`,
+      [companyId, u1, JSON.stringify([{ role: 'user', text: `My salary is private (${subjectEmail})` }])],
+    );
+    await db.query(
+      `INSERT INTO ai_copilot_session (company_id, prompt_summary, step_count, steps_json, proposal_diff_json, created_by)
+       VALUES ($1, $2, 1, '[]'::jsonb, '{}'::jsonb, $3)`,
+      [companyId, `Forecast for ${subjectEmail}`, u2],
+    );
+    await db.query(
+      `INSERT INTO approval_task (company_id, scenario_id, plan_version_id, title, created_by)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [companyId, scenarioId, planVersionId, `Sign-off for ${subjectEmail}`, u1],
+    );
+    const envelope = {
+      companyId,
+      schemaVersion: 1,
+      currency: 'USD',
+      periodCount: 12,
+      accounts: [{ code: '4000', amount: '100.00' }],
+      uploadedBy: subjectEmail,
+    } as unknown as WorkspaceEnvelope;
+    const envelopeSha = computeEnvelopeSha256(envelope).sha256;
+    await db.query(
+      `INSERT INTO workspace_sync_envelope (company_id, user_id, schema_version, payload_sha256, manifest_json, encrypted_payload)
+       VALUES ($1, $2, 1, $3, '[]', $4)`,
+      [companyId, u1, envelopeSha, JSON.stringify(envelope)],
+    );
+    await db.query(
+      `INSERT INTO workspace_backup_snapshot (company_id, user_id, snapshot_sha256, snapshot_json, label)
+       VALUES ($1, $2, $3, $4, 'nightly')`,
+      [companyId, u2, envelopeSha, JSON.stringify(envelope)],
+    );
+    const apiKeyId = randomUUID();
+    await db.query(
+      `INSERT INTO api_key (id, company_id, name, key_prefix, key_hash, created_by)
+       VALUES ($1, $2, 'Subject key', 'ofk_live', $3, $4)`,
+      [apiKeyId, companyId, 'a'.repeat(64), u1],
+    );
+
+    // 1. Access request -> counts and a digest only; the bundle is downloaded on demand and never stored
     const accessCreateRes = await fetch(`${baseUrl}/api/companies/${companyId}/dsr`, {
       method: 'POST',
       headers: bearer(owner),
       body: JSON.stringify({ requestKind: 'access', subjectEmail }),
     });
     expect(accessCreateRes.status).toBe(201);
-    const accessReq = (await accessCreateRes.json()) as { id: string; resultSummaryJson: Record<string, unknown> };
+    const accessReq = (await accessCreateRes.json()) as { id: string; subjectEmailHash: string; resultSummaryJson: Record<string, unknown> };
     expect(accessReq.resultSummaryJson['subjectEmail']).toBeUndefined();
     expect(accessReq.resultSummaryJson['emailMasked']).toBe('a***@onefpa.test');
 
@@ -9326,25 +9409,80 @@ describe('FIX-03: GDPR DSR Multi-Identity Erase, Real Export Fulfillment & PII M
       resultSummaryJson: {
         recordsExported: number;
         matchedUsers: number;
-        exportBundle: { profiles: unknown[]; comments: unknown[]; dsrRequests: unknown[] };
+        exportBundle?: unknown;
+        exportBundleSha256: string;
+        exportDownloadPath: string;
       };
     };
     expect(accessExec.status).toBe('completed');
     expect(accessExec.resultSummaryJson.matchedUsers).toBe(2);
-    // 2 profiles + 2 comments + 1 dsr_request = 5 real records (never hardcoded 12)
-    expect(accessExec.resultSummaryJson.recordsExported).toBe(5);
-    expect(accessExec.resultSummaryJson.exportBundle.profiles).toHaveLength(2);
-    expect(accessExec.resultSummaryJson.exportBundle.comments).toHaveLength(2);
+    // 2 profiles + 2 comments + 1 approval task + 1 dsr_request = 6 real records (never hardcoded 12)
+    expect(accessExec.resultSummaryJson.recordsExported).toBe(6);
+    expect(accessExec.resultSummaryJson.exportBundle).toBeUndefined();
+    expect(accessExec.resultSummaryJson.exportBundleSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(accessExec.resultSummaryJson.exportDownloadPath).toBe(`/api/companies/${companyId}/dsr/${accessReq.id}/export`);
 
-    // Verify audit_log rows for DSR contain zero plaintext subjectEmail
+    const exportRes = await fetch(`${baseUrl}/api/companies/${companyId}/dsr/${accessReq.id}/export`, {
+      headers: bearer(owner),
+    });
+    expect(exportRes.status).toBe(200);
+    expect(exportRes.headers.get('content-disposition')).toContain('attachment; filename="onefpa-dsr-export-');
+    const exported = (await exportRes.json()) as {
+      recordsExported: number;
+      exportBundleSha256: string;
+      exportBundle: {
+        profiles: unknown[];
+        comments: Array<{ body: string }>;
+        approvalTasks: unknown[];
+        dsrRequests: unknown[];
+      };
+    };
+    expect(exported.recordsExported).toBe(6);
+    expect(exported.exportBundle.profiles).toHaveLength(2);
+    expect(exported.exportBundle.comments.map((c) => c.body).sort()).toEqual([
+      'First note from Alice SSO',
+      'Second note from Alice Mobile',
+    ]);
+    expect(exported.exportBundle.approvalTasks).toHaveLength(1);
+    expect(exported.exportBundle.dsrRequests).toHaveLength(1);
+    // The download is self-describing: its digest is the SHA-256 of the bundle it returns. It is not
+    // the digest recorded at execution, because the bundle lists this request's own status, which
+    // changes from 'submitted' to 'completed' when the request is executed.
+    expect(exported.exportBundleSha256).toBe(
+      createHash('sha256').update(JSON.stringify(exported.exportBundle)).digest('hex'),
+    );
+
+    const viewer: VerifiedIdentity = {
+      firebaseUid: 'sandbox:fix03-viewer@onefpa.test',
+      email: 'fix03-viewer@onefpa.test',
+      displayName: 'FIX03 Viewer',
+    };
+    const viewerRes = await db.query<{ id: string }>(
+      `INSERT INTO app_user (firebase_uid, email, display_name) VALUES ($1, $2, $3) RETURNING id`,
+      [viewer.firebaseUid, viewer.email, viewer.displayName],
+    );
+    await db.query(`INSERT INTO membership (company_id, user_id, role) VALUES ($1, $2, 'viewer')`, [
+      companyId,
+      viewerRes.rows[0]!.id,
+    ]);
+    const viewerExport = await fetch(`${baseUrl}/api/companies/${companyId}/dsr/${accessReq.id}/export`, {
+      headers: bearer(viewer),
+    });
+    expect(viewerExport.status).toBe(403);
+
+    // Verify audit_log rows for DSR contain neither the subject email nor any comment body
     const auditRes = await db.query<{ action: string; old_payload: unknown; new_payload: unknown }>(
       `SELECT action, old_payload, new_payload FROM audit_log WHERE company_id = $1 AND target_table = 'dsr_request'`,
       [companyId],
     );
-    expect(auditRes.rows.length).toBeGreaterThanOrEqual(2);
+    expect(auditRes.rows.length).toBeGreaterThanOrEqual(3);
     for (const row of auditRes.rows) {
-      expect(JSON.stringify(row)).not.toContain(subjectEmail);
+      const serialized = JSON.stringify(row);
+      expect(serialized).not.toContain(subjectEmail);
+      expect(serialized).not.toContain('First note from Alice SSO');
+      expect(serialized).not.toContain('Second note from Alice Mobile');
     }
+    expect(auditRes.rows.some((r) => r.action === 'dsr.export_downloaded')).toBe(true);
 
     // 2. Rectification request without displayName fails 422; with displayName rectifies matching users
     const rectifyCreateRes = await fetch(`${baseUrl}/api/companies/${companyId}/dsr`, {
@@ -9374,7 +9512,7 @@ describe('FIX-03: GDPR DSR Multi-Identity Erase, Real Export Fulfillment & PII M
     );
     expect(rectifiedNames.rows.map((r) => r.display_name)).toEqual(['Alice Rectified', 'Alice Rectified']);
 
-    // 3. Erase request scrubs BOTH identities + ALL their comments inside one transaction
+    // 3. Erase request cascades over every subject-linked table inside one transaction
     const eraseCreateRes = await fetch(`${baseUrl}/api/companies/${companyId}/dsr`, {
       method: 'POST',
       headers: bearer(owner),
@@ -9389,23 +9527,237 @@ describe('FIX-03: GDPR DSR Multi-Identity Erase, Real Export Fulfillment & PII M
     });
     expect(eraseExecRes.status).toBe(200);
     const eraseExec = (await eraseExecRes.json()) as {
-      resultSummaryJson: { matchedUsers: number; redactedComments: number };
+      status: string;
+      resultSummaryJson: {
+        matchedUsers: number;
+        redactedComments: number;
+        deletedChatThreads: number;
+        deletedCopilotSessions: number;
+        deletedNotifications: number;
+        revokedApiKeys: number;
+        scrubbedColumns: string[];
+        digestsRefreshed: { envelopes: number; backups: number };
+        immutableRowsRetained: number;
+        residueCheck: string;
+      };
     };
-    expect(eraseExec.resultSummaryJson.matchedUsers).toBe(2);
-    expect(eraseExec.resultSummaryJson.redactedComments).toBe(2);
+    expect(eraseExec.status).toBe('completed');
+    const eraseSummary = eraseExec.resultSummaryJson;
+    expect(eraseSummary.matchedUsers).toBe(2);
+    expect(eraseSummary.redactedComments).toBe(2);
+    expect(eraseSummary.deletedChatThreads).toBe(1);
+    expect(eraseSummary.deletedCopilotSessions).toBe(1);
+    expect(eraseSummary.deletedNotifications).toBe(1);
+    expect(eraseSummary.revokedApiKeys).toBe(1);
+    expect(eraseSummary.digestsRefreshed).toEqual({ envelopes: 1, backups: 1 });
+    expect(eraseSummary.residueCheck).toBe('passed');
+    // Append-only rows written under the pseudonymisation policy carry no clear-text identifier.
+    expect(eraseSummary.immutableRowsRetained).toBe(0);
+    expect(eraseSummary.scrubbedColumns).toEqual(
+      expect.arrayContaining([
+        'approval_task.title:1',
+        'workspace_sync_envelope.encrypted_payload:1',
+        'workspace_backup_snapshot.snapshot_json:1',
+      ]),
+    );
 
-    const postEraseUsers = await db.query<{ display_name: string }>(
-      `SELECT display_name FROM app_user WHERE id = ANY($1::uuid[])`,
+    const postEraseUsers = await db.query<{ email: string; display_name: string; firebase_uid: string }>(
+      `SELECT email, display_name, firebase_uid FROM app_user WHERE id = ANY($1::uuid[])`,
       [[u1, u2]],
     );
-    expect(postEraseUsers.rows.every((r) => r.display_name === `[REDACTED-DSR-${eraseReq.id}]`)).toBe(true);
+    expect(postEraseUsers.rows).toHaveLength(2);
+    for (const row of postEraseUsers.rows) {
+      expect(row.display_name).toBe(`[REDACTED-DSR-${eraseReq.id}]`);
+      expect(row.email).toMatch(/^erased\+[0-9a-f-]{36}@erased\.invalid$/);
+      expect(row.firebase_uid).toMatch(/^erased:[0-9a-f-]{36}$/);
+    }
 
     const postEraseComments = await db.query<{ body: string }>(
       `SELECT body FROM comment WHERE company_id = $1`,
       [companyId],
     );
     expect(postEraseComments.rows.every((r) => r.body === `[REDACTED-DSR-${eraseReq.id}]`)).toBe(true);
-  }, 45_000);
+
+    const contentCounts = await db.query<{ chat: number; copilot: number; notifications: number }>(
+      `SELECT (SELECT COUNT(*)::int FROM ai_chat_thread WHERE company_id = $1) AS chat,
+              (SELECT COUNT(*)::int FROM ai_copilot_session WHERE company_id = $1) AS copilot,
+              (SELECT COUNT(*)::int FROM notification WHERE company_id = $1) AS notifications`,
+      [companyId],
+    );
+    expect(contentCounts.rows[0]).toEqual({ chat: 0, copilot: 0, notifications: 0 });
+
+    const taskRows = await db.query<{ title: string }>(`SELECT title FROM approval_task WHERE company_id = $1`, [companyId]);
+    expect(taskRows.rows[0]?.title).toBe(`Sign-off for [REDACTED-DSR-${eraseReq.id}]`);
+
+    const envelopeRows = await db.query<{ payload_sha256: string; encrypted_payload: string }>(
+      `SELECT payload_sha256, encrypted_payload FROM workspace_sync_envelope WHERE company_id = $1`,
+      [companyId],
+    );
+    const storedEnvelope = envelopeRows.rows[0]!;
+    expect(storedEnvelope.encrypted_payload).not.toContain(subjectEmail);
+    expect(storedEnvelope.payload_sha256).toBe(
+      computeEnvelopeSha256(JSON.parse(storedEnvelope.encrypted_payload) as WorkspaceEnvelope).sha256,
+    );
+    const backupRows = await db.query<{ snapshot_sha256: string; snapshot_json: string }>(
+      `SELECT snapshot_sha256, snapshot_json FROM workspace_backup_snapshot WHERE company_id = $1`,
+      [companyId],
+    );
+    expect(backupRows.rows[0]?.snapshot_json).not.toContain(subjectEmail);
+    expect(backupRows.rows[0]?.snapshot_sha256).toBe(
+      computeEnvelopeSha256(JSON.parse(backupRows.rows[0]!.snapshot_json) as WorkspaceEnvelope).sha256,
+    );
+
+    const keyRows = await db.query<{ revoked_at: string | null }>(`SELECT revoked_at FROM api_key WHERE id = $1`, [apiKeyId]);
+    expect(keyRows.rows[0]?.revoked_at).not.toBeNull();
+
+    // Independent residue scan: no text/JSON column of any company-scoped table may still contain
+    // the subject's e-mail or current display name. One round trip: the loop runs inside the database.
+    const escape = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = `(?:${escape(subjectEmail)})|(?<!\\w)(?:${escape('Alice Rectified')})(?!\\w)`;
+    await db.query(
+      `CREATE FUNCTION fix03_find_leaks(p_company uuid, p_pattern text) RETURNS TABLE(leak text)
+       LANGUAGE plpgsql AS $$
+       DECLARE
+         r record;
+         n bigint;
+       BEGIN
+         FOR r IN
+           SELECT c.table_name,
+                  string_agg(format('COALESCE(%I::text, '''')', c.column_name), ' || E''\n'' || ') AS expr
+             FROM information_schema.columns c
+             JOIN information_schema.tables t
+               ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
+            WHERE c.table_schema = 'public'
+              AND c.data_type IN ('text', 'character varying', 'jsonb', 'json')
+              AND EXISTS (
+                SELECT 1 FROM information_schema.columns cc
+                 WHERE cc.table_schema = 'public' AND cc.table_name = c.table_name AND cc.column_name = 'company_id'
+              )
+            GROUP BY c.table_name
+         LOOP
+           EXECUTE format('SELECT COUNT(*) FROM %I WHERE company_id = $1 AND (%s) ~* $2', r.table_name, r.expr)
+             INTO n USING p_company, p_pattern;
+           IF n > 0 THEN
+             leak := r.table_name;
+             RETURN NEXT;
+           END IF;
+         END LOOP;
+       END $$`,
+    );
+    const leakRows = await db.query<{ leak: string }>(`SELECT leak FROM fix03_find_leaks($1, $2)`, [companyId, pattern]);
+    await db.query(`DROP FUNCTION fix03_find_leaks(uuid, text)`);
+    const leaks = leakRows.rows.map((r) => r.leak);
+    expect(leaks).toEqual([]);
+    // The append-only ledger keeps neither the e-mail nor the display name nor a copy of the
+    // approval title: identifiers are pseudonymised and free text is digested at write time.
+    const ledgerLeaks = await db.query<{ rows: number }>(
+      `SELECT COUNT(*)::int AS rows FROM audit_log
+        WHERE company_id = $1
+          AND (COALESCE(old_payload::text, '') ~* $2 OR COALESCE(new_payload::text, '') ~* $2)`,
+      [companyId, pattern],
+    );
+    expect(ledgerLeaks.rows[0]?.rows).toBe(0);
+    const ledgerText = await db.query<{ text: string }>(
+      `SELECT COALESCE(old_payload::text, '') || COALESCE(new_payload::text, '') AS text
+         FROM audit_log WHERE company_id = $1`,
+      [companyId],
+    );
+    expect(ledgerText.rows.map((r) => r.text).join('\n')).not.toContain(`Sign-off for ${subjectEmail}`);
+    expect((await verifyCompanyAuditLog(db, companyId)).valid).toBe(true);
+
+    // Every DSR summary for the subject lost its masked e-mail and rectification payload.
+    const summaries = await db.query<{ result_summary_json: Record<string, unknown> }>(
+      `SELECT result_summary_json FROM dsr_request WHERE company_id = $1 AND subject_email_hash = $2`,
+      [companyId, accessReq.subjectEmailHash],
+    );
+    expect(summaries.rows.length).toBeGreaterThanOrEqual(3);
+    for (const row of summaries.rows) {
+      expect(row.result_summary_json['emailMasked']).toBeUndefined();
+      expect(row.result_summary_json['rectification']).toBeUndefined();
+    }
+  }, 60_000);
+
+  it('refuses to complete an erasure while residue remains and rolls the whole cascade back', async () => {
+    // A row the cascade cannot rewrite: a BEFORE UPDATE trigger that keeps the old row. The request
+    // must stay open with DSR_RESIDUE_REMAINS instead of being marked completed.
+    const gateCompanyId = randomUUID();
+    const gateOwnerId = randomUUID();
+    const gateSubjectId = randomUUID();
+    const gateScenarioId = randomUUID();
+    const gatePlanVersionId = randomUUID();
+    const gateSubjectEmail = 'gate.subject@onefpa.test';
+    await db.query(`INSERT INTO company (id, name, base_currency) VALUES ($1, 'DSR Gate Corp', 'USD')`, [gateCompanyId]);
+    await db.query(
+      `INSERT INTO app_user (id, firebase_uid, email, display_name)
+       VALUES ($1, 'fb-gate-owner', 'gate-owner@onefpa.test', 'Gate Owner'), ($2, 'fb-gate-subject', $3, 'Gate Subject')`,
+      [gateOwnerId, gateSubjectId, gateSubjectEmail],
+    );
+    await db.query(
+      `INSERT INTO membership (company_id, user_id, role) VALUES ($1, $2, 'owner'), ($1, $3, 'editor')`,
+      [gateCompanyId, gateOwnerId, gateSubjectId],
+    );
+    await db.query(
+      `INSERT INTO scenario (id, company_id, kind, name, status) VALUES ($1, $2, 'budget', 'Base', 'draft')`,
+      [gateScenarioId, gateCompanyId],
+    );
+    await db.query(
+      `INSERT INTO plan_version (id, company_id, scenario_id, version_no, label, is_current)
+       VALUES ($1, $2, $3, 1, 'v1', true)`,
+      [gatePlanVersionId, gateCompanyId, gateScenarioId],
+    );
+    const gateComment = await db.query<{ id: string }>(
+      `INSERT INTO comment (company_id, plan_version_id, anchor_kind, anchor_key, author_id, body)
+       VALUES ($1, $2, 'version', 'version', $3, $4) RETURNING id`,
+      [gateCompanyId, gatePlanVersionId, gateSubjectId, `Note by the subject (${gateSubjectEmail})`],
+    );
+    await db.query(
+      `CREATE FUNCTION dsr_gate_block_comment_update() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN RETURN OLD; END $$`,
+    );
+    await db.query(
+      `CREATE TRIGGER dsr_gate_block_comment_update BEFORE UPDATE ON comment
+         FOR EACH ROW EXECUTE FUNCTION dsr_gate_block_comment_update()`,
+    );
+
+    const now = new Date().toISOString();
+    const request = await createDsrRequest(
+      db,
+      gateCompanyId,
+      gateOwnerId,
+      { requestKind: 'erase', subjectEmail: gateSubjectEmail },
+      now,
+    );
+    const failure = await db
+      .transaction((tx) => executeDsrRequest(tx, gateCompanyId, gateOwnerId, request.id, now))
+      .then(() => null)
+      .catch((err: unknown) => err);
+    expect(failure).not.toBeNull();
+    expect(failure).toMatchObject({ code: 'DSR_RESIDUE_REMAINS', httpStatus: 500, retryable: false });
+    expect((failure as { details: { residue: string[] } }).details.residue).toContain('comment.body:1');
+
+    const after = await getDsrRequest(db, gateCompanyId, request.id);
+    expect(after?.status).toBe('submitted');
+    expect(after?.completedAt).toBeNull();
+    const subject = await db.query<{ email: string; display_name: string; firebase_uid: string }>(
+      `SELECT email, display_name, firebase_uid FROM app_user WHERE id = $1`,
+      [gateSubjectId],
+    );
+    expect(subject.rows[0]).toEqual({
+      email: gateSubjectEmail,
+      display_name: 'Gate Subject',
+      firebase_uid: 'fb-gate-subject',
+    });
+    const comment = await db.query<{ body: string }>(`SELECT body FROM comment WHERE id = $1`, [
+      gateComment.rows[0]!.id,
+    ]);
+    expect(comment.rows[0]?.body).toBe(`Note by the subject (${gateSubjectEmail})`);
+    await expect(downloadDsrExport(db, gateCompanyId, gateOwnerId, request.id, now)).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    });
+
+    await db.query(`DROP TRIGGER dsr_gate_block_comment_update ON comment`);
+    await db.query(`DROP FUNCTION dsr_gate_block_comment_update()`);
+  }, 30_000);
 });
 
 describe('FIX-06: KWD 3dp Import Precision, Cross-Date Grouping & Consolidation Guards', () => {
@@ -9738,7 +10090,7 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
       null,
       2,
     );
-    const staleSig = 'v0=' + createHmac('sha256', 'onefpa-dev-slack-secret').update(`v0:${staleTs}:${slackPrettyRaw}`).digest('hex');
+    const staleSig = 'v0=' + createHmac('sha256', SLACK_SIGNING_SECRET).update(`v0:${staleTs}:${slackPrettyRaw}`).digest('hex');
     const staleSlackRes = await fetch(`${baseUrl}/api/integrations/slack/actions`, {
       method: 'POST',
       headers: {
@@ -9751,7 +10103,7 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
     expect(staleSlackRes.status).toBe(401);
 
     const freshTs = String(Math.floor(Date.now() / 1000));
-    const freshSig = 'v0=' + createHmac('sha256', 'onefpa-dev-slack-secret').update(`v0:${freshTs}:${slackPrettyRaw}`).digest('hex');
+    const freshSig = 'v0=' + createHmac('sha256', SLACK_SIGNING_SECRET).update(`v0:${freshTs}:${slackPrettyRaw}`).digest('hex');
     const freshSlackRes = await fetch(`${baseUrl}/api/integrations/slack/actions`, {
       method: 'POST',
       headers: {
@@ -9763,43 +10115,17 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
     });
     expect(freshSlackRes.status).toBe(200);
 
-    // 4. Fail-closed production secret enforcement (Slack, Teams, Stripe) & sandbox-token disabled
+    // 4. Fail-closed secret enforcement (Slack, Teams, Stripe) in EVERY environment & sandbox-token disabled
     const prevNodeEnv = process.env['NODE_ENV'];
     const prevStripeSec = process.env['STRIPE_WEBHOOK_SECRET'];
     const prevSlackSec = process.env['ONEFPA_SLACK_SIGNING_SECRET'];
+    const prevTeamsSec = process.env['ONEFPA_TEAMS_SIGNING_SECRET'];
+    const stripeTestRaw = JSON.stringify({ id: 'evt_failclosed', created: Math.floor(Date.now() / 1000), type: 'ping' });
     process.env['NODE_ENV'] = 'production';
     delete process.env['STRIPE_WEBHOOK_SECRET'];
     delete process.env['ONEFPA_SLACK_SIGNING_SECRET'];
+    delete process.env['ONEFPA_TEAMS_SIGNING_SECRET'];
     try {
-      expect(
-        (
-          await fetch(`${baseUrl}/api/integrations/slack/actions`, {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              'x-slack-request-timestamp': freshTs,
-              'x-slack-signature': freshSig,
-            },
-            body: slackPrettyRaw,
-          })
-        ).status,
-      ).toBe(500);
-
-      const stripeTestRaw = JSON.stringify({ id: 'evt_failclosed', created: Math.floor(Date.now() / 1000), type: 'ping' });
-      expect(
-        (
-          await fetch(`${baseUrl}/api/billing/webhooks/stripe`, {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              'stripe-signature': signStripePayload(stripeTestRaw, 'whsec_test_secret'),
-            },
-            body: stripeTestRaw,
-          })
-        ).status,
-      ).toBe(500);
-
-      // Sandbox token route must not exist when NODE_ENV=production
       const { createSandboxTokenVerifier } = await import('./auth/session.js');
       const prodApp = createSpineApp({
         db,
@@ -9809,7 +10135,45 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
       const prodServer = prodApp.listen(0, '127.0.0.1');
       await new Promise<void>((resolve) => prodServer.once('listening', () => resolve()));
       const prodAddr = prodServer.address() as { port: number };
-      const prodSbxRes = await fetch(`http://127.0.0.1:${prodAddr.port}/api/session/sandbox-token`, {
+      const prodBase = `http://127.0.0.1:${prodAddr.port}`;
+
+      // No signing secret configured: every inbound webhook fails closed with 503 (never a default secret).
+      const noSecretSlack = await fetch(`${prodBase}/api/integrations/slack/actions`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-slack-request-timestamp': freshTs,
+          'x-slack-signature': freshSig,
+        },
+        body: slackPrettyRaw,
+      });
+      expect(noSecretSlack.status).toBe(503);
+      expect(((await noSecretSlack.json()) as { error: { code: string } }).error.code).toBe(
+        'INTEGRATION_NOT_CONFIGURED',
+      );
+
+      const noSecretTeams = await fetch(`${prodBase}/api/integrations/teams/actions`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-teams-signature': createHmac('sha256', 'onefpa-dev-teams-secret').update(slackPrettyRaw).digest('hex'),
+        },
+        body: slackPrettyRaw,
+      });
+      expect(noSecretTeams.status).toBe(503);
+
+      const noSecretStripe = await fetch(`${prodBase}/api/billing/webhooks/stripe`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'stripe-signature': signStripePayload(stripeTestRaw, 'whsec_test_secret'),
+        },
+        body: stripeTestRaw,
+      });
+      expect(noSecretStripe.status).toBe(503);
+
+      // Sandbox token route must not exist when NODE_ENV=production
+      const prodSbxRes = await fetch(`${prodBase}/api/session/sandbox-token`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email: 'a@b.com', displayName: 'X', ttlSeconds: 60 }),
@@ -9820,7 +10184,43 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
       process.env['NODE_ENV'] = prevNodeEnv;
       if (prevStripeSec !== undefined) process.env['STRIPE_WEBHOOK_SECRET'] = prevStripeSec;
       if (prevSlackSec !== undefined) process.env['ONEFPA_SLACK_SIGNING_SECRET'] = prevSlackSec;
+      if (prevTeamsSec !== undefined) process.env['ONEFPA_TEAMS_SIGNING_SECRET'] = prevTeamsSec;
     }
+
+    // 4b. The committed fallback secrets are rejected by a configured server (401) in every environment.
+    const legacyTs = String(Math.floor(Date.now() / 1000));
+    const legacySlackSig =
+      'v0=' + createHmac('sha256', 'onefpa-dev-slack-secret').update(`v0:${legacyTs}:${slackPrettyRaw}`).digest('hex');
+    const legacySlackRes = await fetch(`${baseUrl}/api/integrations/slack/actions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-slack-request-timestamp': legacyTs,
+        'x-slack-signature': legacySlackSig,
+      },
+      body: slackPrettyRaw,
+    });
+    expect(legacySlackRes.status).toBe(401);
+
+    const legacyTeamsRes = await fetch(`${baseUrl}/api/integrations/teams/actions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-teams-signature': createHmac('sha256', 'onefpa-dev-teams-secret').update(slackPrettyRaw).digest('hex'),
+      },
+      body: slackPrettyRaw,
+    });
+    expect(legacyTeamsRes.status).toBe(401);
+
+    const legacyStripeRes = await fetch(`${baseUrl}/api/billing/webhooks/stripe`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'stripe-signature': signStripePayload(stripeTestRaw, 'whsec_test_secret'),
+      },
+      body: stripeTestRaw,
+    });
+    expect(legacyStripeRes.status).toBe(401);
 
     // 5. Stripe webhook: real UUID system actor, fail-closed unpaid->past_due, tier from price metadata, idempotency + monotonic order
     const subSetupRes = await fetch(`${baseUrl}/api/companies/${companyId}/billing/subscription`, {
@@ -9858,7 +10258,7 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'stripe-signature': signStripePayload(stripeEvent1Raw, 'whsec_test_secret', nowTs),
+        'stripe-signature': signStripePayload(stripeEvent1Raw, STRIPE_WEBHOOK_SECRET, nowTs),
       },
       body: stripeEvent1Raw,
     });
@@ -9873,7 +10273,7 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'stripe-signature': signStripePayload(stripeEvent1Raw, 'whsec_test_secret', nowTs),
+        'stripe-signature': signStripePayload(stripeEvent1Raw, STRIPE_WEBHOOK_SECRET, nowTs),
       },
       body: stripeEvent1Raw,
     });
@@ -9897,7 +10297,7 @@ describe('FIX-07: Webhook SSRF, Raw-Body Replay, Production Secrets, /v1/* Scope
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'stripe-signature': signStripePayload(staleEventRaw, 'whsec_test_secret', nowTs),
+        'stripe-signature': signStripePayload(staleEventRaw, STRIPE_WEBHOOK_SECRET, nowTs),
       },
       body: staleEventRaw,
     });

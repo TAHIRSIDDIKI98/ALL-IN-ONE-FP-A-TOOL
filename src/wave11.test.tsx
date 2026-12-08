@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import SignInPage from './pages/SignInPage.js';
@@ -15,7 +15,12 @@ import {
   listPendingMutations,
   clearPendingMutation,
 } from './services/localWorkspaceStore.js';
-import { syncWorkspaceLifecycle } from './services/cloudSyncService.js';
+import {
+  syncWorkspaceLifecycle,
+  flushSyncOutbox,
+  pushEnvelopeWithConflictGuard,
+  SyncConflictError,
+} from './services/cloudSyncService.js';
 import {
   computeCanonicalSha256,
   readAppDataEnvelope,
@@ -181,6 +186,8 @@ describe('Wave 11 WI-0105B Cloud Sync, Drive SHA-256 & 7-Spine UI Remediations',
     expect(html).toContain('Cloud sync status unavailable: 503');
     expect(html).toContain('Retry');
     expect(html).toContain('Pull from Drive AppData');
+    expect(html).toContain('Pull from Cloud');
+    expect(html).toContain('Replay Queued');
     expect(html).not.toContain('rounded-full');
     expect(html).not.toContain('<h1');
   });
@@ -442,3 +449,211 @@ describe('Wave 11 WI-0105B Cloud Sync, Drive SHA-256 & 7-Spine UI Remediations',
 
 
 
+
+describe('Wave 11 WI-0100A Conflict-Safe Cloud Sync & Outbox Replay', () => {
+  const envelopeFor = (companyId: string, amount: string) => ({
+    companyId,
+    schemaVersion: 1,
+    currency: 'USD' as const,
+    periodCount: 12,
+    accounts: [{ code: '4000', amount }],
+  });
+
+  interface FakeCloud {
+    head: string;
+    pushes: Array<{ baseSha256: string; resolution?: string | undefined; sha256: string }>;
+    failNextStatusWith?: Error | undefined;
+  }
+
+  function installFakeCloud(cloud: FakeCloud) {
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/workspace-sync/status')) {
+        if (cloud.failNextStatusWith) {
+          const failure = cloud.failNextStatusWith;
+          cloud.failNextStatusWith = undefined;
+          throw failure;
+        }
+        const query = new URL(url, 'http://localhost').searchParams;
+        const base = query.get('baseSha256') ?? cloud.head;
+        const local = query.get('localSha256') ?? '0'.repeat(64);
+        const status =
+          base === cloud.head ? (local === base ? 'in_sync' : 'local_ahead') : 'conflict';
+        return new Response(
+          JSON.stringify({ status, action: status === 'conflict' ? 'manual_review' : 'noop', baseSha256: base, localSha256: local, cloudSha256: cloud.head, requiresManualChoice: status === 'conflict' }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/workspace-sync/push')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          envelope: { accounts: Array<{ amount: string }> };
+          baseSha256: string;
+          resolution?: string;
+        };
+        const sha256 = await computeCanonicalSha256(body.envelope);
+        cloud.pushes.push({ baseSha256: body.baseSha256, resolution: body.resolution, sha256 });
+        if (body.baseSha256 !== cloud.head && body.resolution !== 'keep_local') {
+          return new Response(
+            JSON.stringify({ error: { code: 'SYNC_CONFLICT_MANUAL_REVIEW', userMessage: 'Cloud changed.', httpStatus: 409, details: { status: 'conflict', cloudSha256: cloud.head } } }),
+            { status: 409, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        const previous = cloud.head;
+        cloud.head = sha256;
+        return new Response(
+          JSON.stringify({ pushed: true, status: 'in_sync', baseSha256: sha256, previousCloudSha256: previous }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ error: { code: 'NOT_FOUND', userMessage: 'no route', httpStatus: 404, details: {} } }), { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchImpl);
+    return fetchImpl;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('refuses to overwrite a diverged cloud and records the conflict instead of queueing it', async () => {
+    const companyId = 'aaaaaaaa-1111-4111-8111-111111111111';
+    const local = envelopeFor(companyId, '200.00');
+    const localSha = await computeCanonicalSha256(local);
+    const staleBase = 'a'.repeat(64);
+    await saveLocalEnvelope(companyId, local, localSha, staleBase);
+
+    const cloud: FakeCloud = { head: 'b'.repeat(64), pushes: [] };
+    installFakeCloud(cloud);
+    vi.spyOn(firebaseAuth, 'getFirebaseIdToken').mockResolvedValue('id-token');
+
+    await expect(
+      syncWorkspaceLifecycle(companyId, local, localSha, 'user-1', {
+        baseSha256: staleBase,
+        writeFirestoreMetadata: async () => undefined,
+      }),
+    ).rejects.toBeInstanceOf(SyncConflictError);
+    expect(cloud.pushes).toHaveLength(0);
+    expect(await listPendingMutations(companyId)).toHaveLength(0);
+    expect((await loadLocalEnvelope(companyId))?.baseSha256).toBe(staleBase);
+  });
+
+  it('queues a retryable failure with the full envelope and replays it once the server accepts it', async () => {
+    const companyId = 'bbbbbbbb-2222-4222-8222-222222222222';
+    const local = envelopeFor(companyId, '300.00');
+    const localSha = await computeCanonicalSha256(local);
+    const zero = '0'.repeat(64);
+
+    const cloud: FakeCloud = { head: zero, pushes: [], failNextStatusWith: new TypeError('network down') };
+    installFakeCloud(cloud);
+    vi.spyOn(firebaseAuth, 'getFirebaseIdToken').mockResolvedValue('id-token');
+
+    await expect(
+      syncWorkspaceLifecycle(companyId, local, localSha, 'user-1', {
+        baseSha256: zero,
+        writeFirestoreMetadata: async () => undefined,
+      }),
+    ).rejects.toThrow('network down');
+    const queued = await listPendingMutations(companyId);
+    expect(queued).toHaveLength(1);
+    expect(queued[0]?.kind).toBe('sync_envelope');
+    expect(JSON.parse(queued[0]?.payloadJson ?? '{}')).toMatchObject({ sha256: localSha, baseSha256: zero });
+    expect(JSON.parse(queued[0]?.payloadJson ?? '{}').envelope.accounts[0].amount).toBe('300.00');
+
+    await expect(
+      syncWorkspaceLifecycle(companyId, local, localSha, 'user-1', {
+        baseSha256: zero,
+        writeFirestoreMetadata: async () => undefined,
+      }),
+    ).resolves.toMatchObject({
+      pushed: true,
+      baseSha256: localSha,
+      replayed: 1,
+      firestoreMetadataSynced: true,
+      firestoreMirrorError: null,
+    });
+    expect(cloud.head).toBe(localSha);
+    expect(cloud.pushes).toHaveLength(1);
+    expect(await listPendingMutations(companyId)).toHaveLength(0);
+    expect((await loadLocalEnvelope(companyId))?.baseSha256).toBe(localSha);
+  });
+
+  it('never queues a rejected session or a conflict raised mid-write', async () => {
+    const companyId = 'cccccccc-3333-4333-8333-333333333333';
+    const local = envelopeFor(companyId, '400.00');
+    const localSha = await computeCanonicalSha256(local);
+    const zero = '0'.repeat(64);
+    installFakeCloud({ head: zero, pushes: [] });
+    vi.spyOn(firebaseAuth, 'getFirebaseIdToken').mockResolvedValue(null);
+
+    await expect(
+      syncWorkspaceLifecycle(companyId, local, localSha, 'user-1', {
+        baseSha256: zero,
+        writeFirestoreMetadata: async () => undefined,
+      }),
+    ).rejects.toThrow('Sign in');
+    expect(await listPendingMutations(companyId)).toHaveLength(0);
+  });
+
+  it('keeps unknown and conflicting outbox entries instead of dropping them', async () => {
+    const companyId = 'dddddddd-4444-4444-8444-444444444444';
+    await enqueueLocalMutation({
+      id: 'legacy-1',
+      companyId,
+      kind: 'update_account',
+      payloadJson: JSON.stringify({ code: '1000' }),
+      createdAt: new Date().toISOString(),
+    });
+    const stale = envelopeFor(companyId, '500.00');
+    const staleSha = await computeCanonicalSha256(stale);
+    await enqueueLocalMutation({
+      id: 'stale-1',
+      companyId,
+      kind: 'sync_envelope',
+      payloadJson: JSON.stringify({ envelope: stale, sha256: staleSha, baseSha256: 'c'.repeat(64) }),
+      createdAt: new Date().toISOString(),
+    });
+
+    const cloud: FakeCloud = { head: 'd'.repeat(64), pushes: [] };
+    installFakeCloud(cloud);
+    const client = createApiClient({ getToken: () => 'id-token' });
+
+    await expect(flushSyncOutbox(client, companyId)).rejects.toBeInstanceOf(SyncConflictError);
+    expect(cloud.pushes).toHaveLength(0);
+    const remaining = await listPendingMutations(companyId);
+    expect(remaining.map((m) => m.id).sort()).toEqual(['legacy-1', 'stale-1']);
+
+    // An explicit destructive choice is the only way the queued envelope replaces the head.
+    const forced = await pushEnvelopeWithConflictGuard(client, companyId, stale, staleSha, 'c'.repeat(64), 'keep_local');
+    expect(forced.baseSha256).toBe(staleSha);
+    expect(cloud.pushes[0]?.resolution).toBe('keep_local');
+  });
+
+  it('keeps a successful cloud push when the best-effort Firestore mirror fails', async () => {
+    const companyId = 'eeeeeeee-5555-4555-8555-555555555555';
+    const local = envelopeFor(companyId, '600.00');
+    const localSha = await computeCanonicalSha256(local);
+    const zero = '0'.repeat(64);
+    const cloud: FakeCloud = { head: zero, pushes: [] };
+    installFakeCloud(cloud);
+    vi.spyOn(firebaseAuth, 'getFirebaseIdToken').mockResolvedValue('id-token');
+    const mirror = vi.fn(async () => {
+      throw new Error('permission-denied');
+    });
+
+    await expect(
+      syncWorkspaceLifecycle(companyId, local, localSha, 'user-1', {
+        baseSha256: zero,
+        writeFirestoreMetadata: mirror,
+      }),
+    ).resolves.toMatchObject({
+      pushed: true,
+      baseSha256: localSha,
+      firestoreMetadataSynced: false,
+      firestoreMirrorError: 'Error',
+    });
+    expect(mirror).toHaveBeenCalledWith({ uid: 'user-1', companyId, sha256: localSha });
+    expect(cloud.head).toBe(localSha);
+    expect(await listPendingMutations(companyId)).toHaveLength(0);
+  });
+});

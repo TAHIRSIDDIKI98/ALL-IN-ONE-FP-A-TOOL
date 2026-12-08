@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { generateFiscalYears, type CalendarGenerateOptions } from '../../../core/calendar/index.js';
 import { scaleForCurrency } from '../../../core/money/index.js';
 import { STATEMENT_LINE_CATALOG } from '../../../core/statements/index.js';
@@ -10,7 +11,7 @@ import type {
 } from '../../../shared/setup.js';
 import { appendAuditLog } from '../../audit/index.js';
 import type { SqlExecutor } from '../migrate.js';
-import { isUniqueViolation } from '../client.js';
+import { isUniqueViolation, type DatabaseHandle } from '../client.js';
 
 /**
  * Spine setup repositories (MASTER_PROMPT §2.2, §3.4, §4.6).
@@ -421,6 +422,58 @@ export async function findAppUserByFirebaseUid(
   const row = res.rows[0];
   if (row === undefined) return null;
   return { id: row.id, email: row.email, displayName: row.display_name };
+}
+
+/**
+ * `F-07` invitation claim: binds an invited (unclaimed) `app_user` row to a verified identity.
+ *
+ * An owner invites a member by email, so the row is created with a `pending:` placeholder uid.
+ * The first sign-in whose *verified* email matches the invitation takes ownership of the row.
+ * Legacy rows created with the synthetic `sandbox:<email>` uid are claimable the same way.
+ * A row that already carries a real uid is never re-bound.
+ */
+export async function claimPendingAppUser(
+  db: DatabaseHandle,
+  params: {
+    readonly firebaseUid: string;
+    readonly email: string;
+    readonly occurredAt: string;
+  },
+): Promise<{ readonly id: string; readonly email: string; readonly displayName: string } | null> {
+  const normalizedEmail = params.email.trim().toLowerCase();
+  if (normalizedEmail.length === 0) return null;
+  const uidSha256 = createHash('sha256').update(params.firebaseUid, 'utf8').digest('hex');
+
+  return db.transaction(async (tx) => {
+    const claimed = await tx.query<{ id: string; email: string; display_name: string }>(
+      `UPDATE app_user
+          SET firebase_uid = $1
+        WHERE lower(email) = $2
+          AND (firebase_uid LIKE 'pending:%' OR firebase_uid = 'sandbox:' || lower(email))
+        RETURNING id, email, display_name`,
+      [params.firebaseUid, normalizedEmail],
+    );
+    const row = claimed.rows[0];
+    if (row === undefined) return null;
+
+    const memberships = await tx.query<{ company_id: string }>(
+      `SELECT company_id FROM membership WHERE user_id = $1 ORDER BY company_id`,
+      [row.id],
+    );
+    for (const membership of memberships.rows) {
+      await appendAuditLog(tx, {
+        companyId: membership.company_id,
+        actorId: row.id,
+        action: 'member.identity_claimed',
+        targetTable: 'app_user',
+        targetId: row.id,
+        oldPayload: null,
+        newPayload: { firebaseUidSha256: uidSha256 },
+        occurredAt: params.occurredAt,
+      });
+    }
+    return { id: row.id, email: row.email, displayName: row.display_name };
+  });
 }
 
 /**

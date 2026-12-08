@@ -136,7 +136,7 @@ export const DsrRequestSchema = z.object({
   requestedBy: z.string().uuid(),
   dueAt: z.string(),
   completedAt: z.string().nullable(),
-  resultSummaryJson: z.record(z.unknown()),
+  resultSummaryJson: z.record(z.string(), z.unknown()),
   createdAt: z.string(),
 });
 export type DsrRequest = z.infer<typeof DsrRequestSchema>;
@@ -159,3 +159,60 @@ export const ExecuteDsrRequestSchema = z
   })
   .optional();
 export type ExecuteDsrRequest = z.infer<typeof ExecuteDsrRequestSchema>;
+
+/** Access/portability bundle generated on demand; never stored server-side (`WI-0067B`). */
+export const DsrExportBundleSchema = z.object({
+  profiles: z.array(
+    z.object({
+      userId: z.string().uuid(),
+      displayName: z.string(),
+      role: z.string(),
+      emailMasked: z.string(),
+      createdAt: z.string(),
+    }),
+  ),
+  comments: z.array(
+    z.object({
+      id: z.string().uuid(),
+      planVersionId: z.string().uuid(),
+      anchorKind: z.string(),
+      anchorKey: z.string(),
+      body: z.string(),
+      createdAt: z.string(),
+    }),
+  ),
+  approvalTasks: z.array(
+    z.object({
+      id: z.string().uuid(),
+      title: z.string(),
+      status: z.string(),
+      createdBy: z.string().uuid(),
+      assigneeId: z.string().uuid().nullable(),
+      submittedBy: z.string().uuid().nullable(),
+      decidedBy: z.string().uuid().nullable(),
+      createdAt: z.string(),
+    }),
+  ),
+  dsrRequests: z.array(
+    z.object({
+      id: z.string().uuid(),
+      requestKind: z.string(),
+      status: z.string(),
+      dueAt: z.string(),
+      createdAt: z.string(),
+    }),
+  ),
+  recordsExported: z.number().int().nonnegative(),
+});
+export type DsrExportBundle = z.infer<typeof DsrExportBundleSchema>;
+
+export const DsrExportResponseSchema = z.object({
+  requestId: z.string().uuid(),
+  requestKind: z.enum(['access', 'port']),
+  subjectEmailHash: z.string().min(1),
+  generatedAt: z.string(),
+  recordsExported: z.number().int().nonnegative(),
+  exportBundleSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  exportBundle: DsrExportBundleSchema,
+});
+export type DsrExportResponse = z.infer<typeof DsrExportResponseSchema>;

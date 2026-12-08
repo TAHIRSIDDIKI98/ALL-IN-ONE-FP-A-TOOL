@@ -415,11 +415,13 @@ export async function addCompanyMember(
   if (existingUser !== undefined) {
     memberUserId = existingUser.id;
   } else {
+    // `F-07`: an invited member has no identity yet, so the row carries a `pending:` placeholder
+    // uid. `claimPendingAppUser` binds it to the first sign-in with a verified matching email.
     const insUser = await tx.query<{ id: string }>(
       `INSERT INTO app_user (firebase_uid, email, display_name)
-       VALUES ($1, $2, $3)
+       VALUES ('pending:' || gen_random_uuid()::text, $1, $2)
        RETURNING id`,
-      [`sandbox:${normalizedEmail}`, normalizedEmail, displayName],
+      [normalizedEmail, displayName],
     );
     memberUserId = insUser.rows[0]!.id;
   }

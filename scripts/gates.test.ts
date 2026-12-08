@@ -700,67 +700,67 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
     });
   });
 
-  it('DEC-041 session-contract gate passes on repo and fires exit 1 on every planted SC1-SC8 violation', () => {
-    // Helper builds a clean minimal continuity workspace with optional git history
-    const buildCleanContinuityWs = (opts?: { withGit?: boolean }) => {
-      const ws = makeTempWorkspace();
-      mkdirSync(join(ws, 'docs', 'handover'), { recursive: true });
-      const contract =
-        '# Contract\nRead SESSION_START.md first. ACK STATE-HASH=<sha256>. docs/CLAIMS.json docs/SESSION_LOG.md MASTER_PROMPT.md\n';
-      for (const f of ['AGENTS.md', 'GEMINI.md', 'CLAUDE.md']) {
-        writeFileSync(join(ws, f), contract);
-      }
-      writeFileSync(join(ws, 'TASKBOARD.md'), '# TASKBOARD\n\n## §Work Items\n');
-      const body = [
-        '# SESSION_START',
-        '## STATE',
-        'M4 conditional',
-        '## VERIFY',
-        'green',
-        '## RATCHET',
-        '45/365/4007/0/0',
-        '## CLAIMS',
-        'none',
-        '## OPEN DECISIONS',
-        'DEC-041',
-        '## UNMET OWNER/EXTERNAL GATES',
-        'WI-0059-OWN',
-        '## FORBIDDEN THIS WAVE',
-        'scripts/*',
-        '## NEXT PACKET',
-        'docs/packets/D1.md',
-        '',
-      ].join('\n');
-      const hash = computeSessionStartHash(body);
-      writeFileSync(join(ws, 'SESSION_START.md'), `${body}STATE-HASH: ${hash}\n`);
-      writeFileSync(join(ws, 'docs', 'CLAIMS.json'), '{}\n');
-      writeFileSync(
-        join(ws, 'docs', 'handover', 'H-001.md'),
-        '# Handover H-001\n\n## DID\nBootstrapped continuity.\n\n## EVIDENCE\nverify green.\n\n## UNFINISHED\nD1-D8 pending.\n\n## EXACT NEXT STEP\nRun docs/packets/D1.md.\n',
-      );
-      writeFileSync(
-        join(ws, 'docs', 'SESSION_LOG.md'),
-        [
-          '# Session Log',
-          '| session_id | account_label | model | start_utc | end_utc | WI claimed | commits | verify result | status transition | handover path | state_hash acked |',
-          '|---|---|---|---|---|---|---|---|---|---|---|',
-          `| S-001 | A | Gemini 4 Neon | 2026-12-04T20:00:00Z | 2026-12-04T21:00:00Z | DEC-041 | — | PASS | continuity active | docs/handover/H-001.md | ${hash} |`,
-          '',
-        ].join('\n'),
-      );
+// Builds a clean minimal continuity workspace with optional git history (SC1-SC8 fixtures).
+function buildCleanContinuityWs(opts?: { withGit?: boolean }) {
+  const ws = makeTempWorkspace();
+  mkdirSync(join(ws, 'docs', 'handover'), { recursive: true });
+  const contract =
+    '# Contract\nRead SESSION_START.md first. ACK STATE-HASH=<sha256>. docs/CLAIMS.json docs/SESSION_LOG.md MASTER_PROMPT.md\n';
+  for (const f of ['AGENTS.md', 'GEMINI.md', 'CLAUDE.md']) {
+    writeFileSync(join(ws, f), contract);
+  }
+  writeFileSync(join(ws, 'TASKBOARD.md'), '# TASKBOARD\n\n## §Work Items\n');
+  const body = [
+    '# SESSION_START',
+    '## STATE',
+    'M4 conditional',
+    '## VERIFY',
+    'green',
+    '## RATCHET',
+    '45/365/4007/0/0',
+    '## CLAIMS',
+    'none',
+    '## OPEN DECISIONS',
+    'DEC-041',
+    '## UNMET OWNER/EXTERNAL GATES',
+    'WI-0059-OWN',
+    '## FORBIDDEN THIS WAVE',
+    'scripts/*',
+    '## NEXT PACKET',
+    'docs/packets/D1.md',
+    '',
+  ].join('\n');
+  const hash = computeSessionStartHash(body);
+  writeFileSync(join(ws, 'SESSION_START.md'), `${body}STATE-HASH: ${hash}\n`);
+  writeFileSync(join(ws, 'docs', 'CLAIMS.json'), '{}\n');
+  writeFileSync(
+    join(ws, 'docs', 'handover', 'H-001.md'),
+    '# Handover H-001\n\n## DID\nBootstrapped continuity.\n\n## EVIDENCE\nverify green.\n\n## UNFINISHED\nD1-D8 pending.\n\n## EXACT NEXT STEP\nRun docs/packets/D1.md.\n',
+  );
+  writeFileSync(
+    join(ws, 'docs', 'SESSION_LOG.md'),
+    [
+      '# Session Log',
+      '| session_id | account_label | model | start_utc | end_utc | WI claimed | commits | verify result | status transition | handover path | state_hash acked |',
+      '|---|---|---|---|---|---|---|---|---|---|---|',
+      `| S-001 | A | Gemini 4 Neon | 2026-12-04T20:00:00Z | 2026-12-04T21:00:00Z | DEC-041 | — | PASS | continuity active | docs/handover/H-001.md | ${hash} |`,
+      '',
+    ].join('\n'),
+  );
 
-      if (opts?.withGit) {
-        const git = (args: string[]) => {
-          const res = spawnSync('git', args, { cwd: ws, encoding: 'utf8' });
-          expect(res.status).toBe(0);
-          return res.stdout.trim();
-        };
-        git(['init', '-q']);
-        git(['add', '.']);
-        git(['-c', 'user.email=neon@test.local', '-c', 'user.name=Neon', 'commit', '-q', '-m', 'docs(continuity): add SESSION_START', '-m', 'WI-D8 bootstrap']);
-      }
-      return { ws, hash };
+  if (opts?.withGit) {
+    const git = (args: string[]) => {
+      const res = spawnSync('git', args, { cwd: ws, encoding: 'utf8' });
+      expect(res.status).toBe(0);
+      return res.stdout.trim();
     };
+    git(['init', '-q']);
+    git(['add', '.']);
+    git(['-c', 'user.email=neon@test.local', '-c', 'user.name=Neon', 'commit', '-q', '-m', 'docs(continuity): add SESSION_START', '-m', 'WI-D8 bootstrap']);
+  }
+  return { ws, hash };
+}
+  it('DEC-041 session-contract gate passes on repo and fires exit 1 on every planted SC1-SC8 violation', () => {
 
     // Baseline: clean temp workspace and real repo both exit 0
     const clean = buildCleanContinuityWs({ withGit: true });
@@ -881,6 +881,117 @@ describe('WI-0002 Gate Integrity & Salvage Ports P01–P04 (PR3, P5, S4, S8)', (
     expect(sc8.violations.length).toBeGreaterThan(0);
     expect(sc8.violations.join('\n')).toContain('SC8_NEON_AUDIT: Session S-002');
     expect(sc8.violations.join('\n')).toContain('SC8_NEON_AUDIT: TASKBOARD.md marks WI-D1 as VERIFIED without a Neon audit record');
+  });
+
+  it('SC6 attributes a commit to the row that records its SHA before any WI-id fallback', () => {
+    const { ws, hash } = buildCleanContinuityWs({ withGit: true });
+    const git = (args: string[]) => {
+      const res = spawnSync('git', args, { cwd: ws, encoding: 'utf8' });
+      expect(res.status).toBe(0);
+      return res.stdout.trim();
+    };
+    const logPath = join(ws, 'docs', 'SESSION_LOG.md');
+    const executorRow = `| S-002 | B | Gemini 3.5 Flash-Lite | 2026-12-04T21:10:00Z | 2026-12-04T21:20:00Z | WI-D7 | — | PASS | IN_PROGRESS | docs/handover/H-001.md | ${hash} |\n`;
+    const neonRow = (sha: string) =>
+      `| S-003 | A | Gemini 4 Neon | 2026-12-05T21:10:00Z | 2026-12-05T21:20:00Z | WI-D7 | ${sha} | PASS | IN_PROGRESS | docs/handover/H-001.md | ${hash} |\n`;
+
+    mkdirSync(join(ws, 'scripts'), { recursive: true });
+    writeFileSync(join(ws, 'scripts', 'ratchet.json'), '{}\n');
+    git(['add', 'scripts/ratchet.json']);
+    git([
+      '-c',
+      'user.email=owner@test.local',
+      '-c',
+      'user.name=Owner',
+      'commit',
+      '-q',
+      '-m',
+      'chore(gates): refresh ratchet',
+      '-m',
+      'WI-D7',
+    ]);
+    const sha = git(['rev-parse', '--short=7', 'HEAD']);
+    const baseLog = readFileSync(logPath, 'utf8');
+
+    // An earlier executor row claims the same WI but never recorded this SHA; a later Neon row does.
+    writeFileSync(logPath, `${baseLog}${executorRow}${neonRow(sha)}`);
+    const attributed = checkSessionContract(ws).violations.join('\n');
+    expect(attributed).not.toContain('SC7_EXECUTOR_FORBIDDEN');
+    expect(attributed).not.toContain('SC6_COMMIT_SESSION_LOG');
+
+    // Without the SHA anywhere, the WI fallback still attributes the commit to the executor row.
+    writeFileSync(logPath, `${baseLog}${executorRow}`);
+    expect(checkSessionContract(ws).violations.join('\n')).toContain('SC7_EXECUTOR_FORBIDDEN');
+  });
+
+  it('DEC-050 session-contract re-baseline grandfathers pre-boundary commits and still fails post-boundary ones', () => {
+    const { ws } = buildCleanContinuityWs({ withGit: true });
+    const git = (args: string[]) => {
+      const res = spawnSync('git', args, { cwd: ws, encoding: 'utf8' });
+      expect(res.status).toBe(0);
+      return res.stdout.trim();
+    };
+
+    // Pre-boundary feature commit without a WI id or SESSION_LOG row (published history).
+    mkdirSync(join(ws, 'core'), { recursive: true });
+    writeFileSync(join(ws, 'core', 'legacy.ts'), 'export const legacy = 1;\n');
+    git(['add', 'core/legacy.ts']);
+    git([
+      '-c',
+      'user.email=legacy@test.local',
+      '-c',
+      'user.name=Legacy',
+      'commit',
+      '-q',
+      '-m',
+      'feat(core): legacy work without id',
+    ]);
+    const boundary = git(['rev-parse', 'HEAD']);
+
+    // Without a baseline the gate fails on the legacy commit.
+    expect(checkSessionContract(ws).violations.join('\n')).toContain('SC5_COMMIT_WI');
+
+    // Owner-decided re-baseline: the legacy commit becomes grandfathered.
+    mkdirSync(join(ws, 'scripts'), { recursive: true });
+    const writeBaseline = (value: unknown) =>
+      writeFileSync(join(ws, 'scripts', 'commit-baseline.json'), JSON.stringify(value));
+    writeBaseline({
+      decision: 'DEC-050',
+      enforcedFrom: boundary,
+      sessionContractEnforcedFrom: boundary,
+      note: 're-baselined at the first compliant commit after the audit HEAD',
+    });
+    expect(checkSessionContract(ws).violations).toEqual([]);
+
+    // A new violating commit after the boundary still fails SC5 and SC6.
+    writeFileSync(join(ws, 'core', 'stray.ts'), 'export const stray = 2;\n');
+    git(['add', 'core/stray.ts']);
+    git([
+      '-c',
+      'user.email=exec@test.local',
+      '-c',
+      'user.name=Exec',
+      'commit',
+      '-q',
+      '-m',
+      'feat(core): stray edit without id',
+    ]);
+    const after = checkSessionContract(ws).violations.join('\n');
+    expect(after).toContain('SC5_COMMIT_WI');
+    expect(after).toContain('SC6_COMMIT_SESSION_LOG');
+    expect(after).not.toContain('legacy work without id');
+
+    // --all-commits still audits the entire history.
+    const all = checkSessionContract(ws, { allCommits: true }).violations.join('\n');
+    expect(all).toContain('legacy work without id');
+
+    // Malformed and non-ancestor boundaries fail closed.
+    writeBaseline({ decision: 'DEC-050', sessionContractEnforcedFrom: 'abc', note: 'x'.repeat(30) });
+    expect(checkSessionContract(ws).violations.join('\n')).toContain(
+      'sessionContractEnforcedFrom must be a full 40-character',
+    );
+    writeBaseline({ decision: 'DEC-050', sessionContractEnforcedFrom: 'a'.repeat(40), note: 'x'.repeat(30) });
+    expect(checkSessionContract(ws).violations.join('\n')).toContain('is not an ancestor of HEAD');
   });
 });
 

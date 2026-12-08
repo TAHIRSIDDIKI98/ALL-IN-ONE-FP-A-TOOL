@@ -61,6 +61,11 @@ export async function upsertWorkspaceEnvelope(
     payloadSha256: string;
     manifestJson: string;
     encryptedPayload: string;
+    syncContext?: {
+      baseSha256: string;
+      previousCloudSha256: string;
+      resolution: string | null;
+    };
   },
 ): Promise<WorkspaceSyncEnvelopeRow | null> {
   const now = new Date().toISOString();
@@ -83,7 +88,17 @@ export async function upsertWorkspaceEnvelope(
     targetTable: 'workspace_sync_envelope',
     targetId: data.id,
     oldPayload: null,
-    newPayload: { payloadSha256: data.payloadSha256, schemaVersion: data.schemaVersion },
+    newPayload: {
+      payloadSha256: data.payloadSha256,
+      schemaVersion: data.schemaVersion,
+      ...(data.syncContext
+        ? {
+            baseSha256: data.syncContext.baseSha256,
+            previousCloudSha256: data.syncContext.previousCloudSha256,
+            resolution: data.syncContext.resolution,
+          }
+        : {}),
+    },
     occurredAt: now,
   });
 

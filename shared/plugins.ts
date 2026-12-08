@@ -64,7 +64,7 @@ export const PluginRunRecordSchema = z.object({
   fuelLimit: z.number().int().positive(),
   fuelUsed: z.number().int().nonnegative(),
   status: z.enum(['ok', 'error']),
-  outputJson: z.record(z.unknown()),
+  outputJson: z.record(z.string(), z.unknown()),
   errorCode: z.string().nullable(),
   createdAt: z.string(),
 });

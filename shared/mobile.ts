@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const MobileActionSchema = z.object({
   idempotencyKey: z.string().min(1),
   actionType: z.string().min(1),
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   createdAt: z.string(),
 });
 export type MobileAction = z.infer<typeof MobileActionSchema>;

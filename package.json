@@ -5,7 +5,7 @@
   "type": "module",
   "description": "OneFP&A — Cloud all-in-one FP&A platform (M0 Foundation)",
   "engines": {
-    "node": ">=20.20.0"
+    "node": ">=22.0.0"
   },
   "scripts": {
     "dev": "tsx server/index.ts",
@@ -49,13 +49,11 @@
     "ag-grid-community": "36.3.0",
     "ag-grid-react": "36.3.0",
     "decimal.js": "10.6.0",
-    "drizzle-kit": "0.30.4",
-    "drizzle-orm": "0.39.3",
     "exceljs": "4.4.0",
     "express": "5.3.0",
-    "firebase": "11.10.0",
-    "firebase-admin": "13.10.0",
-    "jszip": "3.10.1",
+    "firebase": "12.19.0",
+    "firebase-admin": "14.5.1",
+    "jszip": "3.10.2",
     "pdfmake": "0.3.15",
     "pg": "8.13.1",
     "postgres": "4.1.1",
@@ -63,7 +61,7 @@
     "react": "19.1.10",
     "react-dom": "19.1.10",
     "supertest": "7.3.2",
-    "zod": "3.25.76",
+    "zod": "4.6.7",
     "zustand": "5.1.0"
   },
   "devDependencies": {
@@ -80,5 +78,18 @@
     "typescript": "5.9.3",
     "vite": "6.4.6",
     "vitest": "3.2.7"
+  },
+  "overrides": {
+    "unzipper": "0.12.5",
+    "archiver": "8.0.0",
+    "readdir-glob": "4.0.0",
+    "glob": "15.0.2",
+    "uuid": "11.1.1",
+    "image-size": "2.3.0",
+    "websocket-driver": "0.8.3",
+    "@grpc/grpc-js": "1.14.7",
+    "@firebase/database-compat": "2.1.7",
+    "@firebase/app": "0.16.2",
+    "@firebase/app-compat": "0.5.18"
   }
 }

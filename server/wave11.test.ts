@@ -6,6 +6,7 @@ import { createSpineApp } from './app.js';
 import { createSandboxTokenVerifier } from './auth/session.js';
 import { openSandboxDatabase, type DatabaseHandle } from './db/client.js';
 import { applyMigrations } from './db/migrate.js';
+import { computeEnvelopeSha256 } from '../core/ops/workspaceSync.js';
 
 const SECRET = 'wave11-sandbox-secret-long-enough-0123456789';
 
@@ -105,7 +106,7 @@ describe('Wave 11 AI Suite & 3-Layer Sync Backend Tests', () => {
         .post(`/api/companies/${companyId}/workspace-sync/backups`)
         .set('Authorization', `Bearer ${token}`)
         .send({
-          id: `22222222-3333-4444-5555-${String(i).padStart(12, '0')}`,
+          id: `22222222-3333-4444-8555-${String(i).padStart(12, '0')}`,
           snapshotSha256: `${String(i).repeat(12)}${'0'.repeat(52)}`,
           snapshotJson: JSON.stringify({ version: i }),
           label: `Backup #${i}`
@@ -119,6 +120,144 @@ describe('Wave 11 AI Suite & 3-Layer Sync Backend Tests', () => {
     expect(listBackupsRes.status).toBe(200);
     const backupsBody = listBackupsRes.body as { backups: unknown[] };
     expect(backupsBody.backups.length).toBe(5);
+  });
+
+  it('WI-0100A: refuses a stale-base push with 409 unless keep_local is chosen explicitly', async () => {
+    const signInRes = await request(app)
+      .post('/api/session/sandbox-token')
+      .send({ email: 'conflict.test@onefpa.test', displayName: 'Conflict Tester', ttlSeconds: 600 });
+    expect(signInRes.status).toBe(201);
+    const token = (signInRes.body as { token: string }).token;
+
+    const compRes = await request(app)
+      .post('/api/setup/company')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        companyName: 'Conflict Corp',
+        baseCurrency: 'USD',
+        calendarKind: '12month',
+        fiscalYear: 2026,
+        entityCode: '001',
+        entityName: 'HQ',
+      });
+    expect(compRes.status).toBe(201);
+    const companyId = (compRes.body as { companyId: string }).companyId;
+    const envelope = (amount: string) => ({
+      companyId,
+      schemaVersion: 1,
+      currency: 'USD',
+      periodCount: 12,
+      accounts: [{ code: '4000', amount }],
+    });
+    const sha = (amount: string) => computeEnvelopeSha256(envelope(amount)).sha256;
+    const ZERO = '0'.repeat(64);
+
+    // First sync from an empty cloud is a plain local_ahead push.
+    const first = await request(app)
+      .post(`/api/companies/${companyId}/workspace-sync/push`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ envelope: envelope('100.00'), baseSha256: ZERO });
+    expect(first.status).toBe(200);
+    expect((first.body as { pushed: boolean; baseSha256: string }).pushed).toBe(true);
+    const firstSha = (first.body as { baseSha256: string }).baseSha256;
+    expect(firstSha).toBe(sha('100.00'));
+
+    // Status now reports the divergence when the client supplies its own base.
+    const statusRes = await request(app)
+      .get(`/api/companies/${companyId}/workspace-sync/status?localSha256=${sha('200.00')}&baseSha256=${firstSha}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(statusRes.status).toBe(200);
+    expect((statusRes.body as { status: string; baseSha256: string }).status).toBe('local_ahead');
+    expect((statusRes.body as { baseSha256: string }).baseSha256).toBe(firstSha);
+
+    // Device B advances the cloud from the same base.
+    const second = await request(app)
+      .post(`/api/companies/${companyId}/workspace-sync/push`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ envelope: envelope('150.00'), baseSha256: firstSha });
+    expect(second.status).toBe(200);
+
+    // Device A still believes the cloud is at firstSha: an unconditional write is refused.
+    const stale = await request(app)
+      .post(`/api/companies/${companyId}/workspace-sync/push`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ envelope: envelope('200.00'), baseSha256: firstSha });
+    expect(stale.status).toBe(409);
+    const staleBody = stale.body as { error: { code: string; details: Record<string, unknown> } };
+    expect(staleBody.error.code).toBe('SYNC_CONFLICT_MANUAL_REVIEW');
+    expect(staleBody.error.details['status']).toBe('conflict');
+    expect(staleBody.error.details['cloudSha256']).toBe(sha('150.00'));
+    expect(staleBody.error.details['localSha256']).toBe(sha('200.00'));
+
+    // The cloud is untouched by the refused push.
+    const pullAfterStale = await request(app)
+      .post(`/api/companies/${companyId}/workspace-sync/pull`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    expect(pullAfterStale.status).toBe(200);
+    expect((pullAfterStale.body as { baseSha256: string }).baseSha256).toBe(sha('150.00'));
+
+    // Non-destructive resolutions never write.
+    for (const resolution of ['pull_cloud', 'pull_drive', 'manual_review'] as const) {
+      const refused = await request(app)
+        .post(`/api/companies/${companyId}/workspace-sync/push`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ envelope: envelope('200.00'), baseSha256: firstSha, resolution });
+      expect(refused.status).toBe(409);
+      expect((refused.body as { error: { details: Record<string, unknown> } }).error.details['resolution']).toBe(resolution);
+    }
+
+    // A stale push whose local copy equals the base would roll the cloud back: also refused.
+    const rollback = await request(app)
+      .post(`/api/companies/${companyId}/workspace-sync/push`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ envelope: envelope('100.00'), baseSha256: firstSha });
+    expect(rollback.status).toBe(409);
+    expect((rollback.body as { error: { details: Record<string, unknown> } }).error.details['status']).toBe('remote_ahead');
+
+    // Only the explicit destructive choice overwrites, and it is audited.
+    const forced = await request(app)
+      .post(`/api/companies/${companyId}/workspace-sync/push`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ envelope: envelope('200.00'), baseSha256: firstSha, resolution: 'keep_local' });
+    expect(forced.status).toBe(200);
+    expect((forced.body as { pushed: boolean; previousCloudSha256: string }).pushed).toBe(true);
+    expect((forced.body as { previousCloudSha256: string }).previousCloudSha256).toBe(sha('150.00'));
+
+    const auditRes = await db.query<{ new_payload: Record<string, unknown> }>(
+      `SELECT new_payload FROM audit_log
+        WHERE company_id = $1 AND action = 'workspace_envelope.upserted'
+        ORDER BY occurred_at DESC, created_at DESC, id DESC LIMIT 1`,
+      [companyId],
+    );
+    expect(auditRes.rows[0]?.new_payload['resolution']).toBe('keep_local');
+    expect(auditRes.rows[0]?.new_payload['previousCloudSha256']).toBe(sha('150.00'));
+
+    // Re-pushing the current head is an idempotent no-op.
+    const noop = await request(app)
+      .post(`/api/companies/${companyId}/workspace-sync/push`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ envelope: envelope('200.00'), baseSha256: sha('200.00') });
+    expect(noop.status).toBe(200);
+    expect((noop.body as { pushed: boolean }).pushed).toBe(false);
+
+    // An envelope labelled for another company, a malformed base and a malformed query are rejected.
+    const mismatch = await request(app)
+      .post(`/api/companies/${companyId}/workspace-sync/push`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ envelope: { ...envelope('300.00'), companyId: '11111111-2222-4333-8444-555555555555' }, baseSha256: sha('200.00') });
+    expect(mismatch.status).toBe(422);
+
+    const malformedBase = await request(app)
+      .post(`/api/companies/${companyId}/workspace-sync/push`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ envelope: envelope('300.00'), baseSha256: 'not-a-sha' });
+    expect(malformedBase.status).toBe(422);
+
+    const malformedQuery = await request(app)
+      .get(`/api/companies/${companyId}/workspace-sync/status?baseSha256=zz`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(malformedQuery.status).toBe(422);
   });
 
   it('WI-0105A: enforces missing GEMINI_API_KEY fail-closed 503 when strict mode is enabled', async () => {

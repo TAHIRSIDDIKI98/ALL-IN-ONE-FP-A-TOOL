@@ -9,7 +9,7 @@ export interface SqlExecutor {
   ): Promise<{ rows: T[] }>;
 }
 
-const MIGRATION_SENTINEL_CHECKS: Readonly<Record<string, string>> = {
+export const MIGRATION_SENTINEL_CHECKS: Readonly<Record<string, string>> = {
   '0001_m1_spine.sql': "SELECT to_regclass('public.app_user') AS reg",
   '0002_m2_collaboration.sql': "SELECT to_regclass('public.approval_task') AS reg",
   '0003_m2_workforce.sql': "SELECT to_regclass('public.workforce_position') AS reg",
@@ -80,13 +80,7 @@ export function listMigrationFiles(migrationsDir: string): string[] {
     .sort();
 }
 
-export async function applyMigrations(
-  executor: SqlExecutor,
-  migrationsDir: string = DEFAULT_MIGRATIONS_DIR,
-): Promise<readonly string[]> {
-  const files = listMigrationFiles(migrationsDir);
-  const applied: string[] = [];
-
+async function isSchemaEmpty(executor: SqlExecutor): Promise<boolean> {
   const anyTableRes = await executor.query<{ exists_flag: number }>(
     `SELECT 1 AS exists_flag
        FROM pg_class c
@@ -94,17 +88,49 @@ export async function applyMigrations(
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
       LIMIT 1`,
   );
-  const schemaEmpty = anyTableRes.rows.length === 0;
+  return anyTableRes.rows.length === 0;
+}
+
+/** True when the sentinel object of `file` is present; files without a sentinel are never assumed. */
+async function isMigrationApplied(
+  executor: SqlExecutor,
+  file: string,
+  schemaEmpty: boolean,
+): Promise<boolean> {
+  if (schemaEmpty) return false;
+  const sentinel = MIGRATION_SENTINEL_CHECKS[file];
+  if (!sentinel) return false;
+  const check = await executor.query<{ reg: string | null }>(sentinel);
+  return check.rows[0]?.reg !== null && check.rows[0]?.reg !== undefined;
+}
+
+/** Read-only report of migrations whose sentinel objects are not present (release dry run). */
+export async function listPendingMigrations(
+  executor: SqlExecutor,
+  migrationsDir: string = DEFAULT_MIGRATIONS_DIR,
+): Promise<readonly string[]> {
+  const files = listMigrationFiles(migrationsDir);
+  const schemaEmpty = await isSchemaEmpty(executor);
+  const pending: string[] = [];
+  for (const file of files) {
+    if (!(await isMigrationApplied(executor, file, schemaEmpty))) {
+      pending.push(file);
+    }
+  }
+  return pending;
+}
+
+export async function applyMigrations(
+  executor: SqlExecutor,
+  migrationsDir: string = DEFAULT_MIGRATIONS_DIR,
+): Promise<readonly string[]> {
+  const files = listMigrationFiles(migrationsDir);
+  const applied: string[] = [];
+  const schemaEmpty = await isSchemaEmpty(executor);
 
   for (const file of files) {
-    if (!schemaEmpty) {
-      const sentinel = MIGRATION_SENTINEL_CHECKS[file];
-      if (sentinel) {
-        const check = await executor.query<{ reg: string | null }>(sentinel);
-        if (check.rows[0]?.reg !== null && check.rows[0]?.reg !== undefined) {
-          continue;
-        }
-      }
+    if (await isMigrationApplied(executor, file, schemaEmpty)) {
+      continue;
     }
     const sql = readMigrationSql(migrationsDir, file);
     await executor.exec(sql);

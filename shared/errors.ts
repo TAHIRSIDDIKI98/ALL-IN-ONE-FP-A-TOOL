@@ -39,6 +39,9 @@ export const ERROR_CODES = [
   'BI_READONLY_VIOLATION',
   'SYNC_CONFLICT_MANUAL_REVIEW',
   'AUDIT_CHAIN_BROKEN',
+  'INTEGRATION_NOT_CONFIGURED',
+  'SCHEMA_NOT_READY',
+  'DSR_RESIDUE_REMAINS',
   'INTERNAL_ERROR',
 ] as const;
 
@@ -266,6 +269,25 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorSpec> = {
     retryable: false,
     defaultUserMessage: 'BI serving datasets are read-only and block modifications.',
     hint: 'Use GET requests to query BI export manifests and serving views.',
+  },
+  INTEGRATION_NOT_CONFIGURED: {
+    httpStatus: 503,
+    retryable: true,
+    defaultUserMessage: 'This integration is not configured on the server.',
+    hint: 'Set the integration signing secret in the server environment and retry.',
+  },
+  SCHEMA_NOT_READY: {
+    httpStatus: 503,
+    retryable: true,
+    defaultUserMessage: 'The database schema is behind this build of the server.',
+    hint: 'Run the release migration step (npm run db:migrate) against this database, then retry.',
+  },
+  DSR_RESIDUE_REMAINS: {
+    httpStatus: 500,
+    retryable: false,
+    defaultUserMessage:
+      'The erasure could not remove every record linked to the data subject, so the request was not completed.',
+    hint: 'Inspect details.residue, extend the erasure cascade, and execute the request again; it stays open until no residue remains.',
   },
   INTERNAL_ERROR: {
     httpStatus: 500,
