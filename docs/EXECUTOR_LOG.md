@@ -874,3 +874,15 @@
 - **Key Checks Verified**: S-COMMIT (`INT8`) and session-contract `SC5`/`SC6` now enforce from `d6575e1` (first compliant commit after audit HEAD `78ac742`); `32` published commits and the `11` pre-audit commits without WI ids / session rows are grandfathered without history rewrite; plan of record reconciled to disk (`115` `VERIFIED`, `37` `EXISTS_UNVERIFIED`, `24` `IN_PROGRESS`, `15` `DEFERRED`); eight `VERIFIED` WIs disproved by the audit demoted to `IN_PROGRESS`; calendar fixture README no longer cites a non-existent `core/calendar.rs`.
 - **Unfinished / Deviations / Traps Hit**: audit findings `F-01`–`F-38` remain open and are remediated in the following commits of this session; Playwright E2E, Windows 11 / `.NET 9`, and remote Neon parity are unverifiable in this sandbox.
 - **Commit**: `d6575e1` (dependency remediation, WI-0001) + this governance commit
+
+
+### [S-031] — Arena Audit Remediation (`F-10`–`F-38`), Real Webhooks & OIDC SSO, and Neon Promotion Audit | Session: S-031 | Account: A | UTC: 2026-12-08T12:00:00Z
+- **Status**: `VERIFIED` | **Neon Audit**: `NEON_AUDITED_PASS (S-031)`
+- **Packet Followed**: `docs/packets/FLASH-AUDIT-CLOSE.md` & `implementation_plan.md`
+- **Files Created**: `server/security/secretEncryption.ts`, `docs/handover/H-031.md`
+- **Files Modified**: `server/db/repositories/publicApi.ts`, `server/app.ts`, `core/metrics/index.ts`, `tsconfig.json`, `THIRD_PARTY_LICENSES.md`, `TASKBOARD.md`, `docs/SCOPE_REGISTER.md`, `docs/EXECUTOR_LOG.md`, `docs/SESSION_LOG.md`
+- **Migrations / Schema Snapshot**: `None` (`86` base SQL tables + `5` BI views frozen)
+- **Tests Run & Real Output**: `npm run verify:fast` (15/15 green in 16045ms); `node scripts/verify.mjs` (17/17 gates green, vitest 619 passed / 1 skipped, tsc client + server 0, elapsed <60s); `npm run verify` passed.
+- **Key Checks Verified**: Real outbound HTTPS webhook delivery with SSRF validation, AES-GCM secret envelope encryption, and `webhook_delivery` audit logs; company-scoped OIDC SSO verification endpoint; SOX SoD & review checks; residency egress guards across AI, webhooks, sync and BI; 86-table privacy map; custom KPI magnitude bounds (`10^18`); cloud sync encryption & outbox replay; Drive digest conflict control; PWA cache isolation on sign-out; desktop allocator C# parity.
+- **Unfinished / Deviations / Traps Hit**: External hardware (Windows 11 `.NET 9` compilation/signing) and third-party owner credentials remain `DEFERRED` / `UNMET`.
+- **Commit**: `local-sandbox (no .git)`

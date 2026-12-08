@@ -4444,17 +4444,20 @@ export function createSpineApp(context: SpineContext) {
     },
   );
 
-  // Verify SSO assertion
+  // Verify SSO assertion (global and company-scoped)
   app.post(
-    '/api/auth/sso/verify',
+    ['/api/auth/sso/verify', '/api/companies/:companyId/auth/sso/verify'],
     requireAuth,
     standardJson,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const parsed = parseBody(VerifySsoAssertionRequestSchema, req.body);
+        const routeCompanyId = req.params['companyId'];
+        const resolvedRouteCompanyId = Array.isArray(routeCompanyId) ? routeCompanyId[0] : routeCompanyId;
+        const companyId = resolvedRouteCompanyId ? resolvedRouteCompanyId : parsed.companyId;
         const { userId } = await requireCompanyActor(req);
 
-        const config = await getSsoConfig(db, parsed.companyId);
+        const config = await getSsoConfig(db, companyId);
         if (!config) {
           throw new AppError('NOT_FOUND', { userMessage: 'Enterprise SSO is not configured for this company.' });
         }
@@ -4469,7 +4472,7 @@ export function createSpineApp(context: SpineContext) {
 
         await db.transaction(async (tx) => {
           await appendAuditLog(tx, {
-            companyId: parsed.companyId,
+            companyId,
             actorId: userId,
             action: 'sso.login_verified',
             targetTable: 'sso_provider_config',

@@ -1466,6 +1466,17 @@ export function evaluateCustomKpiFormula(params: {
 
   try {
     const result = parseExpression();
+    const absRes = result.isNegative() ? negate(result) : result;
+    const MAX_MAGNITUDE = money('1000000000000000000');
+    if (compare(absRes, MAX_MAGNITUDE) > 0) {
+      return {
+        ok: false,
+        errorCode: 'UNSAFE_TOKEN',
+        value: null,
+        note: null,
+        message: 'Formula result exceeds maximum magnitude bound (10^18).',
+      };
+    }
     if (cursor !== tokens.length) {
       return {
         ok: false,
